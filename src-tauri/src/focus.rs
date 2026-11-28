@@ -1,0 +1,97 @@
+//! Windows focus helpers: remember the window (the game) that was in front when the reply
+//! hotkey was pressed, bring the reply box to the front, and hand the focus back after
+//! sending. On other systems these are no-ops and the normal window focus is used.
+
+/// A window handle as a plain number (0 = none).
+pub type Hwnd = isize;
+
+#[cfg(windows)]
+mod imp {
+    use super::Hwnd;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_MENU};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, IsIconic, IsWindow, SetForegroundWindow, SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE,
+    };
+
+    fn h(v: Hwnd) -> HWND {
+        HWND(v as *mut core::ffi::c_void)
+    }
+
+    pub fn foreground() -> Hwnd {
+        unsafe { GetForegroundWindow().0 as Hwnd }
+    }
+
+    /// Pressing the global hotkey normally allows us to take the foreground; if Windows still
+    /// refuses, the usual "tap Alt" trick unlocks SetForegroundWindow.
+    pub fn bring_to_front(own: Hwnd) {
+        unsafe {
+            if GetForegroundWindow().0 as Hwnd == own {
+                return;
+            }
+            keybd_event(VK_MENU.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+            let _ = SetForegroundWindow(h(own));
+            keybd_event(VK_MENU.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        }
+    }
+
+    pub fn restore(target: Hwnd) -> bool {
+        if target == 0 {
+            return false;
+        }
+        unsafe {
+            if !IsWindow(Some(h(target))).as_bool() || IsIconic(h(target)).as_bool() {
+                return false;
+            }
+            SetForegroundWindow(h(target)).as_bool()
+        }
+    }
+
+    pub fn show_no_activate(w: Hwnd) -> bool {
+        unsafe {
+            let _ = ShowWindow(h(w), SW_SHOWNOACTIVATE);
+        }
+        true
+    }
+
+    /// Some games push themselves above other topmost windows; put us back on top.
+    pub fn keep_on_top(w: Hwnd) {
+        unsafe {
+            let _ = SetWindowPos(h(w), Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    }
+
+    pub const AVAILABLE: bool = true;
+}
+
+#[cfg(not(windows))]
+mod imp {
+    use super::Hwnd;
+    pub fn foreground() -> Hwnd {
+        0
+    }
+    pub fn bring_to_front(_: Hwnd) {}
+    pub fn restore(_: Hwnd) -> bool {
+        false
+    }
+    pub fn show_no_activate(_: Hwnd) -> bool {
+        false
+    }
+    pub fn keep_on_top(_: Hwnd) {}
+    pub const AVAILABLE: bool = false;
+}
+
+pub use imp::*;
+
+/// The native handle of a Tauri window as a number.
+pub fn hwnd_of(w: &tauri::WebviewWindow) -> Hwnd {
+    #[cfg(windows)]
+    {
+        w.hwnd().map(|h| h.0 as Hwnd).unwrap_or(0)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = w;
+        0
+    }
+}

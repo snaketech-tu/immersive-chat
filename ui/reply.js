@@ -440,7 +440,7 @@
   api.on('chat:state', applyState);
   api.on('chat:emotes', () => loadEmotes(true));
   api.on('chat:message', (m) => {
-    if (m.kind !== 'chat' || m.self) return;
+    if (m.kind !== 'chat' || m.isSelf || m.self || !m.canReply) return;
     targets.push(m);
     if (targets.length > 30) {
       targets.shift();

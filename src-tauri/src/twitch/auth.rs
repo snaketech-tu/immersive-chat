@@ -154,23 +154,21 @@ pub async fn revoke(client_id: &str, token: &str) {
 }
 
 /// Validate the saved tokens, refreshing them when needed.
-/// Returns the (possibly new) tokens and the user, or None when the login is gone.
-pub async fn ensure_valid(client_id: &str, tokens: &Tokens) -> Option<(Tokens, User)> {
-    match validate(&tokens.access_token).await {
-        Ok(Some(user)) => return Some((tokens.clone(), user)),
-        Ok(None) => {}
-        Err(e) => {
-            // Network problem: keep the login, try again later.
-            log::warn!("Twitch: {e}");
-            return None;
-        }
+/// Ok(Some) = the (possibly new) tokens and the user, Ok(None) = the login is gone,
+/// Err = network problem (keep the login and try again later).
+pub async fn ensure_valid(client_id: &str, tokens: &Tokens) -> Result<Option<(Tokens, User)>, String> {
+    if let Some(user) = validate(&tokens.access_token).await? {
+        return Ok(Some((tokens.clone(), user)));
     }
     if tokens.refresh_token.is_empty() || client_id.is_empty() {
-        return None;
+        return Ok(None);
     }
-    let fresh = refresh(client_id, &tokens.refresh_token).await.ok()?;
-    let user = validate(&fresh.access_token).await.ok()??;
-    Some((fresh, user))
+    let fresh = match refresh(client_id, &tokens.refresh_token).await {
+        Ok(f) => f,
+        Err(e) if e.starts_with("Sitzung abgelaufen") => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    Ok(validate(&fresh.access_token).await?.map(|u| (fresh, u)))
 }
 
 // ------------------------------------------------------------------ token file (encrypted)

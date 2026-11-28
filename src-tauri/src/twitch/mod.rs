@@ -149,7 +149,7 @@ impl Twitch {
                     // Set when we pinged; any incoming data clears it. Still set at the next
                     // tick = no answer for 30 s = dead socket (common after Wi-Fi drops).
                     let mut ping_open = false;
-                    while ok {
+                    while ok && !orx.is_closed() {
                         tokio::select! {
                             frame = read.next() => match frame {
                                 Some(Ok(WsMessage::Text(t))) => {
@@ -196,6 +196,7 @@ impl Twitch {
             }
             if auth_failed {
                 self.set_state(&ctx, "error");
+                ctx.emit(Ev::TwitchAuthFailed);
                 return;
             }
             self.set_state(&ctx, "disconnected");
@@ -359,7 +360,7 @@ impl Twitch {
         let login = if m.tag("login").is_empty() { m.nick.clone().unwrap_or_default() } else { m.tag("login").to_string() }.to_lowercase();
         let ranges = irc::parse_emotes_tag(m.tag("emotes"));
         let badges_raw = irc::parse_badges_tag(m.tag("badges"));
-        let settings = SETTINGS_VIEW.lock().unwrap().clone();
+        let settings = *SETTINGS_VIEW.lock().unwrap();
         let mut d = self.data.lock().unwrap();
         let mut msg = Message::new(Platform::Twitch, kind, if m.tag("id").is_empty() { unique_id("tw") } else { m.tag("id").to_string() });
         msg.display_name = if m.tag("display-name").is_empty() { login.clone() } else { m.tag("display-name").to_string() };
@@ -477,7 +478,7 @@ impl Twitch {
         if state != "connected" {
             return Err("Keine Verbindung zum Chat.".into());
         }
-        let (action, body) = validate_outgoing(text)?;
+        let (action, body) = validate_outgoing(&crate::emoji::replace_shortcodes(text))?;
         let privileged = self.privileged();
         self.safety.lock().unwrap().check(&format!("{action}{body}"), privileged, Instant::now())?;
         let payload = if action { format!("\u{1}ACTION {body}\u{1}") } else { body.clone() };

@@ -161,7 +161,7 @@ mod tests {
         let e = seventv(&json!({ "id": "a", "name": "Hat", "flags": 1, "data": { "host": { "url": "//cdn.7tv.app/emote/a" } } }), "channel");
         assert!(e.zero_width);
         assert_eq!(e.url, "https://cdn.7tv.app/emote/a/1x.webp");
-        assert_eq!(bttv(&json!({ "id": "b", "code": "SoSnowy" }), "global").zero_width, true);
+        assert!(bttv(&json!({ "id": "b", "code": "SoSnowy" }), "global").zero_width);
         let f = ffz_sets(&json!({ "sets": { "3": { "emoticons": [{ "id": 9, "name": "F", "urls": { "1": "//cdn.ffz/9/1" } }] }, "4": { "emoticons": [{ "id": 1, "name": "X", "urls": { "1": "x" } }] } } }), Some(&[3]), "global");
         assert_eq!(f.len(), 1);
         assert_eq!(f[0].url, "https://cdn.ffz/9/1");

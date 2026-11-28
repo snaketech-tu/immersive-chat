@@ -8,6 +8,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, RwLock};
 use tokio::sync::mpsc::UnboundedSender;
 
+#[allow(clippy::large_enum_variant)] // chat messages are the common case
 pub enum Ev {
     Status(Platform, SourceStatus),
     Msg(Message),
@@ -16,6 +17,8 @@ pub enum Ev {
     Delivery(Delivery),
     Avatar { platform: Platform, login: String, url: String },
     Emotes,
+    /// Twitch refused the login: the app refreshes the token and restarts Twitch.
+    TwitchAuthFailed,
 }
 
 /// What every source gets: a way to report events and read the current settings.
