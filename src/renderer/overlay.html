@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: data:; frame-src https: http:;" />
+  <title>Immersive Chat Overlay</title>
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="overlay.css" />
+</head>
+<body>
+  <div id="frame">
+    <div id="edit-bar">
+      <span class="grip">⠿</span>
+      <span class="edit-title" id="edit-title"></span>
+      <button id="edit-done" type="button"></button>
+    </div>
+    <div id="status" hidden></div>
+    <div id="messages" aria-live="polite"></div>
+    <iframe id="custom" hidden referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin"></iframe>
+    <div id="waiting" hidden></div>
+    <div id="resize"></div>
+  </div>
+  <script src="common.js"></script>
+  <script src="overlay.js"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "name": "immersive-chat",
+  "productName": "Immersive Chat",
+  "version": "0.1.0",
+  "description": "Twitch-, YouTube- und Kick-Chat als unsichtbares Overlay über dem Spiel – mit Schnellantwort per Hotkey, ohne Alt-Tab.",
+  "main": "src/main/main.js",
+  "author": "SnakeTech",
+  "license": "MIT",
+  "private": true,
+  "repository": { "type": "git", "url": "https://github.com/snaketech-tu/immersive-chat.git" },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "lint": "node scripts/check-syntax.js",
+    "dist": "electron-builder --win",
+    "dist:dir": "electron-builder --win --dir"
+  },
+  "dependencies": {
+    "koffi": "^2.16.4",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "de.snaketech.immersivechat",
+    "productName": "Immersive Chat",
+    "files": ["src/**/*", "assets/**/*", "package.json"],
+    "asarUnpack": ["node_modules/koffi/**"],
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Immersive Chat"
+    },
+    "portable": { "artifactName": "ImmersiveChat-${version}-portable.exe" }
+  }
+}
