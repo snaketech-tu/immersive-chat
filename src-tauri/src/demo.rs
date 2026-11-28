@@ -21,7 +21,8 @@ fn line(i: usize) -> (Platform, &'static str, &'static str, Vec<Part>) {
 
 pub fn start(ctx: Ctx) {
     tokio::spawn(async move {
-        for i in 0.. {
+        let mut i: usize = 0;
+        loop {
             let (p, name, color, parts) = line(i);
             let mut m = Message::new(p, Kind::Chat, format!("demo-{i}"));
             m.login = name.to_lowercase();
@@ -67,6 +68,7 @@ pub fn start(ctx: Ctx) {
                 });
             }
             tokio::time::sleep(Duration::from_millis(if i < 6 { 50 } else { 4000 })).await;
+            i += 1;
         }
     });
 }
