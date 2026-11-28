@@ -13,7 +13,7 @@ const RECENT_LIMIT = 150;
  * Events: 'state', 'message', 'remove', 'avatar', 'emotes'
  */
 class ChatHub extends EventEmitter {
-  constructor({ store, auth, fetchImpl = fetch, webFetch, WebSocketImpl }) {
+  constructor({ store, auth, fetchImpl = fetch, webFetch, browserJson, WebSocketImpl }) {
     super();
     this.store = store;
     this.auth = auth;
@@ -22,7 +22,7 @@ class ChatHub extends EventEmitter {
     this.sources = {
       twitch: new TwitchSource({ auth, getSettings, fetchImpl, WebSocketImpl }),
       youtube: new YouTubeSource({ getSettings, fetchImpl: webFetch || fetchImpl }),
-      kick: new KickSource({ getSettings, fetchImpl: webFetch || fetchImpl, WebSocketImpl }),
+      kick: new KickSource({ getSettings, fetchImpl: webFetch || fetchImpl, WebSocketImpl, browserJson }),
     };
     this.status = {};
     this.recent = [];

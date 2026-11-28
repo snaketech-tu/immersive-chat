@@ -12,8 +12,9 @@ const BADGE_SETS = { broadcaster: 'broadcaster', moderator: 'moderator', vip: 'v
  * Events: 'status', 'message', 'remove'
  */
 class KickSource extends EventEmitter {
-  constructor({ getSettings, fetchImpl = fetch, WebSocketImpl }) {
+  constructor({ getSettings, fetchImpl = fetch, WebSocketImpl, browserJson }) {
     super();
+    this.browserJson = browserJson; // optional fallback when Cloudflare blocks the API call
     this.platform = 'kick';
     this.getSettings = getSettings;
     this.fetch = fetchImpl;
@@ -63,12 +64,13 @@ class KickSource extends EventEmitter {
   }
 
   async _lookup(slug) {
-    const res = await this.fetch(`https://kick.com/api/v2/channels/${encodeURIComponent(slug)}`, {
-      headers: { Accept: 'application/json' },
-    });
+    const url = `https://kick.com/api/v2/channels/${encodeURIComponent(slug)}`;
+    const res = await this.fetch(url, { headers: { Accept: 'application/json' } });
     if (res.status === 404) throw new Error(`Kanal „${slug}“ gibt es auf Kick nicht.`);
-    if (!res.ok) throw new Error(`Kanal konnte nicht geladen werden (${res.status}).`);
-    const j = await res.json();
+    let j;
+    if (res.ok) j = await res.json();
+    else if ((res.status === 403 || res.status === 429) && this.browserJson) j = await this.browserJson(url);
+    else throw new Error(`Kanal konnte nicht geladen werden (${res.status}).`);
     if (!j?.chatroom?.id) throw new Error('Kick hat keine Chat-ID geliefert.');
     const subBadges = (j.subscriber_badges || [])
       .map((b) => ({ months: b.months, url: b.badge_image?.src }))

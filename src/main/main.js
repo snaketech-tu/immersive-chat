@@ -2,11 +2,12 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, shell, Tray, Menu, nativeImage, safeStorage, dialog, net, clipboard } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, screen, shell, Tray, Menu, nativeImage, safeStorage, dialog, clipboard } = require('electron');
 const { Store } = require('./store');
 const { AuthManager, startDeviceFlow, pollDeviceToken } = require('./twitch-auth');
 const { ChatHub } = require('./chat-hub');
 const { checkForUpdate } = require('./updates');
+const { prepareSession, webFetch, browserJson } = require('./web-fetch');
 const logbuf = require('./logbuf');
 const focus = require('./focus');
 const { EMOJI, GROUPS } = require('../shared/emoji');
@@ -512,7 +513,8 @@ app.whenReady().then(async () => {
       updateTrayMenu();
     },
   });
-  hub = new ChatHub({ store, auth, webFetch: (url, opts) => net.fetch(String(url), opts) });
+  await prepareSession();
+  hub = new ChatHub({ store, auth, webFetch, browserJson });
   hub.on('state', (st) => { broadcast('chat:state', st); updateTrayMenu(); });
   hub.on('message', (m) => { send(overlayWin, 'chat:message', m); send(replyWin, 'chat:message', m); });
   hub.on('remove', (r) => { send(overlayWin, 'chat:remove', r); send(replyWin, 'chat:remove', r); });
