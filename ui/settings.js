@@ -224,12 +224,15 @@
     for (const [k, p] of Object.entries(state.platforms)) {
       const line = document.createElement('div');
       const cls = p.state === 'connected' ? 'ok' : p.state === 'off' ? '' : 'bad';
-      line.innerHTML = '';
-      line.append(`${names[k]}: `);
+      const dot = document.createElement('span');
+      dot.className = `dot pf-icon-${k}`;
+      const name = document.createElement('span');
+      name.className = 'pname';
+      name.textContent = names[k];
       const s = document.createElement('span');
-      s.className = cls;
+      s.className = `pstate ${cls}`;
       s.textContent = js(`js.state.${p.state}`);
-      line.append(s);
+      line.append(dot, name, s);
       if (p.state === 'error' && p.detail) line.title = p.detail;
       box.appendChild(line);
     }
