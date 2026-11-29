@@ -1,6 +1,6 @@
 [package]
 name = "immersive-chat"
-version = "0.2.1"
+version = "0.3.0"
 description = "Twitch, YouTube and Kick chat as an overlay streams cannot see, with quick reply"
 authors = ["SnakeTech"]
 license = "MIT"
