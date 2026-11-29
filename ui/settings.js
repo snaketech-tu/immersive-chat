@@ -539,8 +539,9 @@
     const b = $('#update-banner');
     b.hidden = !u;
     if (u) {
-      b.textContent = js('js.update', { version: u.version });
-      b.onclick = () => api.send('open-external', u.url);
+      const key = u.installing ? 'js.updating' : u.installable ? 'js.updateInstall' : 'js.update';
+      b.textContent = js(key, { version: u.version });
+      b.onclick = u.installing ? null : () => api.invoke('update:install').catch(() => {});
     }
   }
   api.on('app:update', renderUpdate);
