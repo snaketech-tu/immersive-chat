@@ -12,6 +12,9 @@ use std::sync::LazyLock;
 #[serde(rename_all = "camelCase")]
 pub struct General {
     pub language: String,
+    /// Set once the user picks a language themselves. Older versions saved German as the
+    /// default without asking, so a "de" without this flag is read as English.
+    pub language_chosen: bool,
     pub show_timestamps: bool,
     pub show_waiting_message: bool,
     pub max_messages: u32,
@@ -222,11 +225,13 @@ pub fn sanitize(input: &Value) -> Settings {
     let hk = s.get("hotkeys");
     let p = s.get("providers");
     let lang = g.str("language", "en", 5);
+    let language_chosen = g.bool("languageChosen", false);
     Settings {
         client_id: s.str("clientId", "", 64).chars().filter(char::is_ascii_alphanumeric).collect(),
         setup_done: s.bool("setupDone", false),
         general: General {
-            language: if lang == "de" { "de".into() } else { "en".into() },
+            language: if lang == "de" && language_chosen { "de".into() } else { "en".into() },
+            language_chosen,
             show_timestamps: g.bool("showTimestamps", false),
             show_waiting_message: g.bool("showWaitingMessage", true),
             max_messages: g.int("maxMessages", 5.0, 300.0, 60.0),
@@ -240,7 +245,7 @@ pub fn sanitize(input: &Value) -> Settings {
         twitch: Twitch {
             channel: normalize_channel(&tw.str("channel", "", 200), "twitch.tv"),
             fade: tw.bool("fade", true),
-            fade_timeout: tw.int("fadeTimeout", 1.0, 300.0, 30.0),
+            fade_timeout: tw.int("fadeTimeout", 1.0, 3600.0, 30.0),
             show_bots: tw.bool("showBots", true),
             hide_commands: tw.bool("hideCommands", false),
             hide_badges: tw.bool("hideBadges", false),
@@ -256,7 +261,7 @@ pub fn sanitize(input: &Value) -> Settings {
         youtube: YouTube {
             source: yt.str("source", "", 300),
             fade: yt.bool("fade", true),
-            fade_timeout: yt.int("fadeTimeout", 1.0, 300.0, 30.0),
+            fade_timeout: yt.int("fadeTimeout", 1.0, 3600.0, 30.0),
             blacklist: parse_list(yt.0.get("blacklist")),
             hide_badges: yt.bool("hideBadges", false),
             events: yt.bool("events", true),
@@ -264,7 +269,7 @@ pub fn sanitize(input: &Value) -> Settings {
         kick: Kick {
             channel: normalize_channel(&k.str("channel", "", 200), "kick.com"),
             fade: k.bool("fade", true),
-            fade_timeout: k.int("fadeTimeout", 1.0, 300.0, 30.0),
+            fade_timeout: k.int("fadeTimeout", 1.0, 3600.0, 30.0),
             blacklist: parse_list(k.0.get("blacklist")),
             hide_badges: k.bool("hideBadges", false),
             events: k.bool("events", true),
@@ -312,6 +317,10 @@ impl Settings {
     pub fn patched(&self, patch: &Value) -> Settings {
         let mut v = self.to_value();
         deep_merge(&mut v, patch);
+        // Picking a language in the setup or the settings is the user's own choice.
+        if patch.get("general").and_then(|g| g.get("language")).is_some() {
+            v["general"]["languageChosen"] = json!(true);
+        }
         sanitize(&v)
     }
 }
@@ -366,11 +375,11 @@ mod tests {
 
     #[test]
     fn clamps_and_rejects() {
-        let s = sanitize(&json!({ "general": { "opacity": 5, "maxMessages": "x", "language": "fr" }, "twitch": { "fadeTimeout": 999, "channel": "https://www.twitch.tv/SnakeTech" }, "overlay": { "bounds": { "x": 1, "y": 2, "width": 10, "height": 10 } } }));
+        let s = sanitize(&json!({ "general": { "opacity": 5, "maxMessages": "x", "language": "fr" }, "twitch": { "fadeTimeout": 9999, "channel": "https://www.twitch.tv/SnakeTech" }, "overlay": { "bounds": { "x": 1, "y": 2, "width": 10, "height": 10 } } }));
         assert_eq!(s.general.opacity, 1.0);
         assert_eq!(s.general.max_messages, 60);
         assert_eq!(s.general.language, "en");
-        assert_eq!(s.twitch.fade_timeout, 300);
+        assert_eq!(s.twitch.fade_timeout, 3600);
         assert_eq!(s.twitch.channel, "snaketech");
         assert_eq!(s.overlay.bounds, None);
     }
@@ -392,7 +401,18 @@ mod tests {
         assert!(!p.twitch.events.raids);
         assert!(p.twitch.events.subscriptions);
         assert_eq!(p.general.language, "de");
+        assert!(p.general.language_chosen);
         assert_eq!(sanitize(&p.to_value()), p);
+    }
+
+    #[test]
+    fn german_saved_as_the_old_default_becomes_english() {
+        // Written by older versions, which defaulted to German without asking.
+        assert_eq!(sanitize(&json!({ "general": { "language": "de" } })).general.language, "en");
+        // Picked by the user: stays German, also after saving and loading.
+        let s = sanitize(&json!({ "general": { "language": "de", "languageChosen": true } }));
+        assert_eq!(s.general.language, "de");
+        assert_eq!(sanitize(&s.to_value()).general.language, "de");
     }
 
     #[test]

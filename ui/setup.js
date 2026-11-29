@@ -14,7 +14,7 @@
 
   const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   /** Text as HTML (the tables hold a little markup); values filled in are escaped. */
-  const tr = (key, vars = {}) => ((S[lang] && S[lang][key]) || S.de[key] || key).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? esc(vars[k]) : m));
+  const tr = (key, vars = {}) => ((S[lang] && S[lang][key]) || S.en[key] || key).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? esc(vars[k]) : m));
 
   const STEPS = ['welcome', 'channel', 'login', 'hotkeys', 'overlay', 'done'];
   let step = 0;

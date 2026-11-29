@@ -164,8 +164,8 @@
   }
 
   function translator(strings, lang) {
-    const table = strings[lang] || strings.de;
-    return (key, vars = {}) => (table[key] ?? strings.de[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
+    const table = strings[lang] || strings.en;
+    return (key, vars = {}) => (table[key] ?? strings.en[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
   }
 
   window.UI = { el, img, renderParts, renderBadges, renderMessage, setDelivery, setRejectedText, time, applyTheme, translator };

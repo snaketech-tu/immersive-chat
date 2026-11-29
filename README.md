@@ -36,7 +36,7 @@ You can run the setup again any time from the tray icon. Left-click the tray ico
 | --- | --- |
 | `Ctrl+Shift+Enter` | Reply from the game |
 | `Ctrl+Shift+O` | Show or hide the overlay |
-| `Ctrl+Shift+L` | Move and resize the overlay (hold `Shift` to place it freely without snapping) |
+| `Ctrl+Shift+L` | Move and resize the overlay (it snaps to screen edges, keep dragging to pull it off; hold `Shift` to skip snapping) |
 
 In the reply box:
 

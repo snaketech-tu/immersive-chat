@@ -31,7 +31,7 @@ pub fn t(key: &str, vars: &[(&str, &str)]) -> String {
 }
 
 pub fn t_in(lang: &str, key: &str, vars: &[(&str, &str)]) -> String {
-    let s = STRINGS[lang][key].as_str().or_else(|| STRINGS["de"][key].as_str()).unwrap_or(key).to_string();
+    let s = STRINGS[lang][key].as_str().or_else(|| STRINGS["en"][key].as_str()).unwrap_or(key).to_string();
     vars.iter().fold(s, |acc, (k, v)| acc.replace(&format!("{{{k}}}"), v))
 }
 
@@ -49,7 +49,7 @@ mod tests {
     fn fills_placeholders_and_falls_back() {
         assert_eq!(t_in("en", "kick.giftedN", &[("user", "Zed"), ("n", "2")]), "Zed gifted 2 subs");
         assert_eq!(t_in("de", "kick.giftedN", &[("user", "Zed"), ("n", "2")]), "Zed hat 2 Abos verschenkt");
-        assert_eq!(t_in("fr", "send.empty", &[]), "Leere Nachricht.");
+        assert_eq!(t_in("fr", "send.empty", &[]), "Empty message.");
         assert_eq!(t_in("en", "no.such.key", &[]), "no.such.key");
     }
 }
