@@ -1,0 +1,380 @@
+//! Settings: a typed struct built from (possibly partial, old or broken) JSON, plus
+//! the settings file on disk. The UI sends partial JSON patches that are deep-merged.
+
+use crate::themes;
+use regex::Regex;
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::LazyLock;
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct General {
+    pub language: String,
+    pub show_timestamps: bool,
+    pub show_waiting_message: bool,
+    pub max_messages: u32,
+    pub opacity: f64,
+    pub hide_from_capture: bool,
+    pub restore_focus: bool,
+    pub highlight_mentions: bool,
+    pub launch_at_startup: bool,
+    pub show_platform_icons: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TwitchEvents {
+    pub subscriptions: bool,
+    pub raids: bool,
+    pub announcements: bool,
+    pub other: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Twitch {
+    pub channel: String,
+    pub fade: bool,
+    pub fade_timeout: u32,
+    pub show_bots: bool,
+    pub hide_commands: bool,
+    pub hide_badges: bool,
+    pub blacklist: Vec<String>,
+    pub events: TwitchEvents,
+    pub redemptions: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct YouTube {
+    pub source: String,
+    pub fade: bool,
+    pub fade_timeout: u32,
+    pub blacklist: Vec<String>,
+    pub hide_badges: bool,
+    pub events: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Kick {
+    pub channel: String,
+    pub fade: bool,
+    pub fade_timeout: u32,
+    pub blacklist: Vec<String>,
+    pub hide_badges: bool,
+    pub events: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct CustomSource {
+    pub enabled: bool,
+    pub url: String,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq)]
+pub struct Bounds {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Overlay {
+    pub bounds: Option<Bounds>,
+    pub visible: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Hotkeys {
+    pub reply: String,
+    pub toggle_overlay: String,
+    pub edit_mode: String,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Providers {
+    pub seventv: bool,
+    pub bttv: bool,
+    pub ffz: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub client_id: String,
+    pub general: General,
+    pub twitch: Twitch,
+    pub youtube: YouTube,
+    pub kick: Kick,
+    pub custom_source: CustomSource,
+    pub theme: String,
+    pub themes: Vec<Value>,
+    pub overlay: Overlay,
+    pub hotkeys: Hotkeys,
+    pub providers: Providers,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        sanitize(&Value::Null)
+    }
+}
+
+// ------------------------------------------------------------------ lenient readers
+
+struct R<'a>(&'a Value);
+
+impl<'a> R<'a> {
+    fn get(&self, k: &str) -> R<'a> {
+        R(self.0.get(k).unwrap_or(&Value::Null))
+    }
+    fn bool(&self, k: &str, d: bool) -> bool {
+        self.0.get(k).and_then(Value::as_bool).unwrap_or(d)
+    }
+    fn num(&self, k: &str, min: f64, max: f64, d: f64) -> f64 {
+        let v = self.0.get(k);
+        let n = v.and_then(Value::as_f64).or_else(|| v.and_then(Value::as_str).and_then(|s| s.trim().parse().ok()));
+        match n {
+            Some(n) if n.is_finite() => n.clamp(min, max),
+            _ => d,
+        }
+    }
+    fn int(&self, k: &str, min: f64, max: f64, d: f64) -> u32 {
+        self.num(k, min, max, d).round() as u32
+    }
+    fn str(&self, k: &str, d: &str, max: usize) -> String {
+        match self.0.get(k).and_then(Value::as_str) {
+            Some(s) => s.trim().chars().take(max).collect(),
+            None => d.to_string(),
+        }
+    }
+}
+
+/// Normalise a channel name: strip "#", "@", URLs and whitespace.
+pub fn normalize_channel(v: &str, host: &str) -> String {
+    let mut c = v.trim().to_lowercase();
+    let re = Regex::new(&format!(r"{}/(?:popout/)?([a-z0-9_-]+)", regex::escape(host))).unwrap();
+    if let Some(m) = re.captures(&c) {
+        c = m[1].to_string();
+    }
+    let c = c.trim_start_matches(['#', '@']).to_string();
+    static OK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9_-]{1,30}$").unwrap());
+    if OK.is_match(&c) {
+        c
+    } else {
+        String::new()
+    }
+}
+
+/// "a, b c" or ["a","b"] → unique lower-case names.
+pub fn parse_list(v: Option<&Value>) -> Vec<String> {
+    let raw = match v {
+        Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(","),
+        Some(Value::String(s)) => s.clone(),
+        _ => String::new(),
+    };
+    let mut out: Vec<String> = vec![];
+    for x in raw.split([' ', ',', ';', '\n', '\t']) {
+        let x = x.trim().trim_start_matches('@').to_lowercase();
+        if !x.is_empty() && !out.contains(&x) {
+            out.push(x);
+        }
+    }
+    out.truncate(500);
+    out
+}
+
+pub fn sanitize_url(v: &str) -> String {
+    match url::Url::parse(v.trim()) {
+        Ok(u) if u.scheme() == "https" || u.scheme() == "http" => u.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn bounds(v: &Value) -> Option<Bounds> {
+    let g = |k: &str| v.get(k).and_then(Value::as_f64).filter(|n| n.is_finite());
+    let (x, y, w, h) = (g("x")?, g("y")?, g("width")?, g("height")?);
+    if w < 150.0 || h < 80.0 {
+        return None;
+    }
+    Some(Bounds { x: x.round() as i32, y: y.round() as i32, width: w.round() as u32, height: h.round() as u32 })
+}
+
+/// Build settings from any JSON value, falling back to defaults field by field.
+pub fn sanitize(input: &Value) -> Settings {
+    let s = R(input);
+    let g = s.get("general");
+    let tw = s.get("twitch");
+    let ev = tw.get("events");
+    let yt = s.get("youtube");
+    let k = s.get("kick");
+    let cs = s.get("customSource");
+    let ov = s.get("overlay");
+    let hk = s.get("hotkeys");
+    let p = s.get("providers");
+    let lang = g.str("language", "de", 5);
+    Settings {
+        client_id: s.str("clientId", "", 64).chars().filter(char::is_ascii_alphanumeric).collect(),
+        general: General {
+            language: if lang == "en" { "en".into() } else { "de".into() },
+            show_timestamps: g.bool("showTimestamps", false),
+            show_waiting_message: g.bool("showWaitingMessage", true),
+            max_messages: g.int("maxMessages", 5.0, 300.0, 60.0),
+            opacity: g.num("opacity", 0.2, 1.0, 1.0),
+            hide_from_capture: g.bool("hideFromCapture", true),
+            restore_focus: g.bool("restoreFocus", true),
+            highlight_mentions: g.bool("highlightMentions", true),
+            launch_at_startup: g.bool("launchAtStartup", false),
+            show_platform_icons: g.bool("showPlatformIcons", true),
+        },
+        twitch: Twitch {
+            channel: normalize_channel(&tw.str("channel", "", 200), "twitch.tv"),
+            fade: tw.bool("fade", true),
+            fade_timeout: tw.int("fadeTimeout", 1.0, 300.0, 30.0),
+            show_bots: tw.bool("showBots", true),
+            hide_commands: tw.bool("hideCommands", false),
+            hide_badges: tw.bool("hideBadges", false),
+            blacklist: parse_list(tw.0.get("blacklist")),
+            events: TwitchEvents {
+                subscriptions: ev.bool("subscriptions", true),
+                raids: ev.bool("raids", true),
+                announcements: ev.bool("announcements", true),
+                other: ev.bool("other", true),
+            },
+            redemptions: tw.bool("redemptions", true),
+        },
+        youtube: YouTube {
+            source: yt.str("source", "", 300),
+            fade: yt.bool("fade", true),
+            fade_timeout: yt.int("fadeTimeout", 1.0, 300.0, 30.0),
+            blacklist: parse_list(yt.0.get("blacklist")),
+            hide_badges: yt.bool("hideBadges", false),
+            events: yt.bool("events", true),
+        },
+        kick: Kick {
+            channel: normalize_channel(&k.str("channel", "", 200), "kick.com"),
+            fade: k.bool("fade", true),
+            fade_timeout: k.int("fadeTimeout", 1.0, 300.0, 30.0),
+            blacklist: parse_list(k.0.get("blacklist")),
+            hide_badges: k.bool("hideBadges", false),
+            events: k.bool("events", true),
+        },
+        custom_source: CustomSource { enabled: cs.bool("enabled", false), url: sanitize_url(&cs.str("url", "", 2000)) },
+        theme: Some(s.str("theme", "default", 80)).filter(|t| !t.is_empty()).unwrap_or_else(|| "default".into()),
+        themes: input
+            .get("themes")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().take(50).map(themes::sanitize_theme).collect())
+            .unwrap_or_default(),
+        overlay: Overlay { bounds: bounds(ov.0), visible: ov.bool("visible", true) },
+        hotkeys: Hotkeys {
+            reply: hk.str("reply", "Control+Shift+Enter", 60),
+            toggle_overlay: hk.str("toggleOverlay", "Control+Shift+O", 60),
+            edit_mode: hk.str("editMode", "Control+Shift+L", 60),
+        },
+        providers: Providers { seventv: p.bool("seventv", true), bttv: p.bool("bttv", true), ffz: p.bool("ffz", true) },
+    }
+}
+
+/// Merge plain objects recursively; arrays and scalars in `patch` replace the old value.
+pub fn deep_merge(base: &mut Value, patch: &Value) {
+    match (base, patch) {
+        (Value::Object(b), Value::Object(p)) => {
+            for (k, v) in p {
+                match b.get_mut(k) {
+                    Some(existing) if existing.is_object() && v.is_object() => deep_merge(existing, v),
+                    _ => {
+                        b.insert(k.clone(), v.clone());
+                    }
+                }
+            }
+        }
+        (b, p) => *b = p.clone(),
+    }
+}
+
+impl Settings {
+    pub fn to_value(&self) -> Value {
+        serde_json::to_value(self).unwrap_or_else(|_| json!({}))
+    }
+
+    /// Apply a partial JSON patch from the UI.
+    pub fn patched(&self, patch: &Value) -> Settings {
+        let mut v = self.to_value();
+        deep_merge(&mut v, patch);
+        sanitize(&v)
+    }
+}
+
+pub struct SettingsFile {
+    pub path: PathBuf,
+}
+
+impl SettingsFile {
+    pub fn load(&self) -> Settings {
+        let v = std::fs::read_to_string(&self.path).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(Value::Null);
+        sanitize(&v)
+    }
+
+    pub fn save(&self, s: &Settings) {
+        let tmp = self.path.with_extension("json.tmp");
+        let data = serde_json::to_string_pretty(s).unwrap_or_default();
+        if let Some(dir) = self.path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if std::fs::write(&tmp, data).is_ok() {
+            let _ = std::fs::rename(&tmp, &self.path);
+        } else {
+            log::error!("Einstellungen konnten nicht gespeichert werden");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults() {
+        let s = Settings::default();
+        assert_eq!(s.general.language, "de");
+        assert_eq!(s.twitch.fade_timeout, 30);
+        assert_eq!(s.hotkeys.reply, "Control+Shift+Enter");
+    }
+
+    #[test]
+    fn clamps_and_rejects() {
+        let s = sanitize(&json!({ "general": { "opacity": 5, "maxMessages": "x", "language": "fr" }, "twitch": { "fadeTimeout": 999, "channel": "https://www.twitch.tv/SnakeTech" }, "overlay": { "bounds": { "x": 1, "y": 2, "width": 10, "height": 10 } } }));
+        assert_eq!(s.general.opacity, 1.0);
+        assert_eq!(s.general.max_messages, 60);
+        assert_eq!(s.general.language, "de");
+        assert_eq!(s.twitch.fade_timeout, 300);
+        assert_eq!(s.twitch.channel, "snaketech");
+        assert_eq!(s.overlay.bounds, None);
+    }
+
+    #[test]
+    fn helpers() {
+        assert_eq!(normalize_channel("#Foo_Bar", "twitch.tv"), "foo_bar");
+        assert_eq!(normalize_channel("kick.com/some-one", "kick.com"), "some-one");
+        assert_eq!(normalize_channel("bad name!", "twitch.tv"), "");
+        assert_eq!(parse_list(Some(&json!("Nightbot, @Foo  foo;bar"))), vec!["nightbot", "foo", "bar"]);
+        assert_eq!(sanitize_url("javascript:alert(1)"), "");
+        assert_eq!(sanitize_url("https://example.com/x"), "https://example.com/x");
+    }
+
+    #[test]
+    fn patch_round_trip() {
+        let s = Settings::default();
+        let p = s.patched(&json!({ "twitch": { "events": { "raids": false } }, "general": { "language": "en" } }));
+        assert!(!p.twitch.events.raids);
+        assert!(p.twitch.events.subscriptions);
+        assert_eq!(p.general.language, "en");
+        assert_eq!(sanitize(&p.to_value()), p);
+    }
+}

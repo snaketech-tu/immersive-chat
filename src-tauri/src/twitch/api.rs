@@ -1,0 +1,124 @@
+//! Small Helix client: badges, emotes the user may use, profile pictures.
+
+use crate::http::client;
+use crate::model::{Badge, Emote};
+use crate::text::twitch_emote;
+use serde_json::Value;
+use std::collections::HashMap;
+
+#[derive(Clone)]
+pub struct Helix {
+    pub client_id: String,
+    pub token: String,
+}
+
+impl Helix {
+    async fn get(&self, path: &str, query: &[(&str, &str)]) -> Result<Value, String> {
+        let res = client()
+            .get(format!("https://api.twitch.tv/helix{path}"))
+            .query(query)
+            .header("Client-Id", &self.client_id)
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        if !res.status().is_success() {
+            return Err(format!("Helix {path} → {}", res.status().as_u16()));
+        }
+        res.json().await.map_err(|e| e.to_string())
+    }
+
+    /// Everything the user can send in the broadcaster's chat (globals, subs, follower emotes …).
+    pub async fn user_emotes(&self, user_id: &str, broadcaster_id: &str) -> Result<Vec<Emote>, String> {
+        let mut out = vec![];
+        let mut after = String::new();
+        for _ in 0..30 {
+            let mut q = vec![("user_id", user_id), ("broadcaster_id", broadcaster_id)];
+            if !after.is_empty() {
+                q.push(("after", after.as_str()));
+            }
+            let j = self.get("/chat/emotes/user", &q).await?;
+            for e in j["data"].as_array().into_iter().flatten() {
+                let scope = if e["emote_type"] == "globals" {
+                    "global"
+                } else if e["owner_id"].as_str() == Some(broadcaster_id) {
+                    "channel"
+                } else {
+                    "other"
+                };
+                out.push(twitch_emote(e["id"].as_str().unwrap_or_default(), e["name"].as_str().unwrap_or_default(), scope));
+            }
+            after = j["pagination"]["cursor"].as_str().unwrap_or_default().to_string();
+            if after.is_empty() {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    /// "set/version" → badge image, channel badges override globals.
+    pub async fn badges(&self, broadcaster_id: &str) -> HashMap<String, Badge> {
+        let mut map = HashMap::new();
+        let mut add = |j: Value| {
+            for set in j["data"].as_array().into_iter().flatten() {
+                let sid = set["set_id"].as_str().unwrap_or_default();
+                for v in set["versions"].as_array().into_iter().flatten() {
+                    map.insert(
+                        format!("{sid}/{}", v["id"].as_str().unwrap_or_default()),
+                        Badge {
+                            set: sid.into(),
+                            url: v["image_url_1x"].as_str().map(String::from),
+                            url2x: v["image_url_2x"].as_str().map(String::from),
+                            title: v["title"].as_str().map(String::from),
+                        },
+                    );
+                }
+            }
+        };
+        match self.get("/chat/badges/global", &[]).await {
+            Ok(j) => add(j),
+            Err(e) => log::warn!("{e}"),
+        }
+        match self.get("/chat/badges", &[("broadcaster_id", broadcaster_id)]).await {
+            Ok(j) => add(j),
+            Err(e) => log::warn!("{e}"),
+        }
+        map
+    }
+
+    /// Profile pictures for up to 100 logins.
+    pub async fn avatars(&self, logins: &[String]) -> Result<HashMap<String, String>, String> {
+        let q: Vec<(&str, &str)> = logins.iter().take(100).map(|l| ("login", l.as_str())).collect();
+        let j = self.get("/users", &q).await?;
+        Ok(j["data"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|u| (u["login"].as_str().unwrap_or_default().to_string(), u["profile_image_url"].as_str().unwrap_or_default().to_string()))
+            .collect())
+    }
+
+    /// Subscribe an EventSub websocket session to channel point redemptions.
+    pub async fn subscribe_redemptions(&self, session_id: &str, broadcaster_id: &str) -> Result<(), String> {
+        let body = serde_json::json!({
+            "type": "channel.channel_points_custom_reward_redemption.add",
+            "version": "1",
+            "condition": { "broadcaster_user_id": broadcaster_id },
+            "transport": { "method": "websocket", "session_id": session_id },
+        });
+        let res = client()
+            .post("https://api.twitch.tv/helix/eventsub/subscriptions")
+            .header("Client-Id", &self.client_id)
+            .header("Authorization", format!("Bearer {}", self.token))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        if res.status().is_success() {
+            return Ok(());
+        }
+        let status = res.status().as_u16();
+        let detail = res.json::<Value>().await.ok().and_then(|j| j["message"].as_str().map(String::from)).unwrap_or_default();
+        Err(format!("Kanalpunkte nicht verfügbar ({status}{})", if detail.is_empty() { String::new() } else { format!(": {detail}") }))
+    }
+}

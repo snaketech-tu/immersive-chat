@@ -30,22 +30,28 @@ Inspiriert von [Ghost Chat](https://getghostchat.com/) und mit allen seinen Funk
 - `Strg+↑/↓` wählt eine Nachricht im Chat aus und antwortet als Twitch-Antwort-Thread darauf
 - `Enter` sendet und gibt den Fokus **sofort ans Spiel zurück**, `Esc` bricht ab (der Entwurf bleibt), `↑` holt gesendete Nachrichten zurück
 - Antworten gehen in den Twitch-Chat. YouTube und Kick werden nur gelesen
+- **Twitch-Schutz**: Die App bleibt unter Twitchs Limit (20 Nachrichten pro 30 s, als Mod/VIP/Streamer 100) und blockt eine gleiche Nachricht innerhalb von 30 s schon vorher. Lehnt Twitch eine Nachricht trotzdem ab (Duplikat, Slow-Mode, Follower-Modus, AutoMod, Timeout …), wird sie im Overlay durchgestrichen und mit dem Grund markiert
+
+**Verbindung**: Nach dem Aufwachen aus Standby/Ruhezustand verbinden sich alle Chats sofort neu. Tote Verbindungen (z. B. nach WLAN-Wechsel) werden innerhalb einer Minute erkannt
 
 **Sonst**: Tray-Menü (Antworten, Overlay ein/aus, Unsichtbar-Modus, Zentrieren, Einstellungen, Konfigurationsordner), Deutsch/Englisch, „Fehler melden“ mit Diagnose, Update-Hinweis bei neuen Releases, Autostart
 
 ## Installieren
 
-Unter [Releases](https://github.com/snaketech-tu/immersive-chat/releases) bzw. unter **Actions → Build → Artifacts** liegen ein Installer und eine portable `.exe`. Windows SmartScreen warnt, weil die App nicht signiert ist: „Weitere Informationen“ → „Trotzdem ausführen“.
+Unter [Releases](https://github.com/snaketech-tu/immersive-chat/releases) bzw. unter **Actions → Build → Artifacts** liegt der Installer (`.exe`, installiert ohne Adminrechte). Windows SmartScreen warnt, weil die App nicht signiert ist: „Weitere Informationen“ → „Trotzdem ausführen“.
 
 Selbst bauen:
 
+Voraussetzungen: [Rust](https://rustup.rs) und Node.js. Unter Windows ist WebView2 schon dabei.
+
 ```bash
 npm install
-npm start          # starten
-npm run dist       # Windows-Installer + portable .exe in dist/
+npm run dev        # starten (Entwicklung)
+npm run build      # Windows-Installer in src-tauri/target/release/bundle/nsis/
+npm test           # Rust-Tests
 ```
 
-Zum Ausprobieren ohne Livestream: `IMMERSIVE_CHAT_DEMO=1 npm start` schickt Beispielnachrichten ins Overlay.
+Zum Ausprobieren ohne Livestream: `IMMERSIVE_CHAT_DEMO=1` setzen, dann kommen Beispielnachrichten ins Overlay (PowerShell: `$env:IMMERSIVE_CHAT_DEMO=1; npm run dev`).
 
 ## Einrichten
 
@@ -67,21 +73,21 @@ Zum Ausprobieren ohne Livestream: `IMMERSIVE_CHAT_DEMO=1 npm start` schickt Beis
 
 ## Wie es funktioniert
 
-- **Electron** (Windows). Das Overlay ist ein rahmenloses, transparentes Fenster mit `setIgnoreMouseEvents` (Klicks gehen durch) und `setContentProtection` (Windows `WDA_EXCLUDEFROMCAPTURE`, deshalb unsichtbar für OBS & Co.).
-- **Fokus zurück ins Spiel**: Beim Hotkey merkt sich die App das Vordergrundfenster (das Spiel) und setzt es nach dem Senden per `SetForegroundWindow` wieder nach vorne ([koffi](https://koffi.dev), kein Compiler nötig).
-- **Twitch**: IRC über WebSocket, Login per OAuth *Device Code Flow* (kein Client-Secret, kein lokaler Server), Kanalpunkte per EventSub-WebSocket.
-- **YouTube**: die Live-Chat-Schnittstelle der YouTube-Webseite (Polling). **Kick**: Kicks öffentlicher Pusher-WebSocket.
-- Einstellungen: `%APPDATA%/Immersive Chat/settings.json` (Löschen setzt alles zurück).
+- **Tauri 2 + Rust** (Windows). Kleiner Installer, wenig Speicher: die Oberfläche läuft im WebView2 von Windows, alles andere in Rust.
+- Das Overlay ist ein rahmenloses, transparentes Fenster, das keine Klicks annimmt und den Fokus nicht nimmt. Der Capture-Schutz ist Windows `WDA_EXCLUDEFROMCAPTURE`, deshalb sieht OBS & Co. es nicht.
+- **Fokus zurück ins Spiel**: Beim Hotkey merkt sich die App das Vordergrundfenster (das Spiel) und setzt es nach dem Senden per `SetForegroundWindow` wieder nach vorne.
+- **Twitch**: IRC über WebSocket, Login per OAuth *Device Code Flow* (kein Client-Secret, kein lokaler Server), Token verschlüsselt mit Windows DPAPI, Kanalpunkte per EventSub-WebSocket.
+- **YouTube**: die Live-Chat-Schnittstelle der YouTube-Webseite (Polling). **Kick**: Kicks öffentlicher Pusher-WebSocket; blockt Cloudflare die Kanal-Abfrage, lädt ein unsichtbares Browserfenster sie wie ein normaler Browser.
+- Einstellungen: `%APPDATA%/de.snaketech.immersivechat/settings.json` (Löschen setzt alles zurück).
 
 ```
-src/main/        Hauptprozess: Fenster, Hotkeys, Tray, Twitch/YouTube/Kick, Login
-src/main/platforms/  eine Datei pro Plattform
-src/shared/      reine Logik (Parser, Filter, Themes, Einstellungen), komplett getestet
-src/renderer/    Overlay, Antwortfeld, Einstellungen (HTML/CSS/JS ohne Framework)
-test/            node --test
+src-tauri/src/app.rs        Fenster, Tray, Hotkeys, Login, Verbindung zur Oberfläche
+src-tauri/src/twitch/       Chat, Login, Helix, 7TV/BTTV/FFZ, Kanalpunkte, Sendeschutz
+src-tauri/src/platforms/    YouTube und Kick
+src-tauri/src/power.rs      erkennt das Aufwachen aus dem Standby
+src-tauri/src/*.rs          reine Logik (IRC, Text, Filter, Themes, Einstellungen), mit Tests
+ui/                         Overlay, Antwortfeld, Einstellungen (HTML/CSS/JS ohne Framework)
 ```
-
-`npm test` führt die Tests aus, `npm run lint` prüft die Syntax aller Dateien.
 
 ## Lizenz
 

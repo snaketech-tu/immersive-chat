@@ -1,0 +1,1177 @@
+//! The Tauri side: windows (overlay, reply box, settings), tray, global hotkeys, the IPC
+//! channels the pages use, Twitch login, and wiring the chat sources to the UI.
+
+use crate::focus::{self, Hwnd};
+use crate::hub::{Ctx, Ev, Hub};
+use crate::model::{Platform, Removal};
+use crate::platforms::kick::{BrowserJson, Kick};
+use crate::platforms::youtube::{self, YouTube};
+use crate::settings::{Bounds, Settings, SettingsFile};
+use crate::themes;
+use crate::twitch::auth::{self, TokenFile, Tokens, User};
+use crate::twitch::{Login, Twitch, MAX_MESSAGE_LENGTH};
+use crate::updates::{self, Update};
+use serde_json::{json, Value};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::Duration;
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_opener::OpenerExt;
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+
+const REPO: &str = "snaketech-tu/immersive-chat";
+const REPLY_WIDTH_MIN: f64 = 400.0;
+static STRINGS: &str = include_str!("i18n.json");
+
+#[derive(Default)]
+struct Ui {
+    edit_mode: bool,
+    reply_open: bool,
+    game_hwnd: Hwnd,
+    reply_height: f64,
+}
+
+pub struct App {
+    handle: AppHandle,
+    settings: Arc<RwLock<Settings>>,
+    file: SettingsFile,
+    tokens: TokenFile,
+    login: Mutex<Option<(Tokens, User)>>,
+    hub: Hub,
+    ctx: Ctx,
+    twitch: Arc<Twitch>,
+    youtube: Arc<YouTube>,
+    kick: Arc<Kick>,
+    ui: Mutex<Ui>,
+    update: Mutex<Option<Update>>,
+    device: Mutex<Option<JoinHandle<()>>>,
+    tray: Mutex<Option<TrayIcon>>,
+    shortcuts: Mutex<Vec<(Shortcut, &'static str)>>,
+    save_tx: mpsc::UnboundedSender<()>,
+    strings: Value,
+}
+
+type Shared = Arc<App>;
+
+fn t(app: &App, key: &str, vars: &[(&str, &str)]) -> String {
+    let lang = app.settings().general.language;
+    let s = app.strings[&lang][key].as_str().or_else(|| app.strings["de"][key].as_str()).unwrap_or(key).to_string();
+    vars.iter().fold(s, |acc, (k, v)| acc.replace(&format!("{{{k}}}"), v))
+}
+
+impl App {
+    pub fn settings(&self) -> Settings {
+        self.settings.read().unwrap().clone()
+    }
+
+    fn update_settings(&self, patch: &Value) -> Settings {
+        let s = {
+            let mut w = self.settings.write().unwrap();
+            *w = w.patched(patch);
+            w.clone()
+        };
+        *crate::twitch::SETTINGS_VIEW.lock().unwrap() = Some((s.twitch.hide_badges, s.general.highlight_mentions));
+        let _ = self.save_tx.send(());
+        s
+    }
+
+    fn win(&self, label: &str) -> Option<WebviewWindow> {
+        self.handle.get_webview_window(label)
+    }
+
+    fn emit(&self, ev: &str, payload: impl serde::Serialize + Clone) {
+        let _ = self.handle.emit(ev, payload);
+    }
+
+    fn view(&self) -> Value {
+        let s = self.settings();
+        let theme = themes::find_theme(&s.theme, &s.themes);
+        json!({ "settings": s, "themeCss": themes::theme_css(&theme), "theme": theme })
+    }
+
+    fn state(&self) -> Value {
+        let p = self.hub.status.lock().unwrap().clone();
+        let states = [&p.twitch.state, &p.youtube.state, &p.kick.state];
+        let active = states.iter().filter(|s| s.as_str() != "off").count();
+        let user = self.login.lock().unwrap().as_ref().map(|(_, u)| json!({ "login": u.login }));
+        json!({
+            "platforms": p,
+            "user": user,
+            "canSend": self.twitch.can_send(),
+            "twitchChannel": self.twitch.channel(),
+            "anyActive": active > 0,
+            "activeCount": active,
+        })
+    }
+
+    // ------------------------------------------------------------------ sources
+
+    fn start_twitch(&self) {
+        let login = self.login.lock().unwrap().clone();
+        let client_id = self.settings().client_id;
+        self.twitch.start(self.ctx.clone(), login.map(|(tk, user)| Login { token: tk.access_token, user, client_id }));
+    }
+
+    fn restart(&self, p: Platform) {
+        let r = Removal { platform: Some(p), all: true, ..Default::default() };
+        self.hub.remove(&r);
+        self.emit("chat:remove", r);
+        match p {
+            Platform::Twitch => self.start_twitch(),
+            Platform::Youtube => self.youtube.start(self.ctx.clone()),
+            Platform::Kick => self.kick.start(self.ctx.clone()),
+        }
+    }
+
+    fn apply_settings(&self, before: &Settings, after: &Settings) {
+        if before.twitch.channel != after.twitch.channel
+            || before.client_id != after.client_id
+            || before.providers != after.providers
+            || before.twitch.redemptions != after.twitch.redemptions
+        {
+            self.restart(Platform::Twitch);
+        }
+        if before.youtube.source != after.youtube.source {
+            self.restart(Platform::Youtube);
+        }
+        if before.kick.channel != after.kick.channel {
+            self.restart(Platform::Kick);
+        }
+    }
+
+    fn set_login(&self, l: Option<(Tokens, User)>) {
+        let changed = self.login.lock().unwrap().as_ref().map(|(t, u)| (t.access_token.clone(), u.login.clone())) != l.as_ref().map(|(t, u)| (t.access_token.clone(), u.login.clone()));
+        self.tokens.save(l.as_ref().map(|(t, _)| t));
+        *self.login.lock().unwrap() = l;
+        if changed {
+            self.restart(Platform::Twitch);
+            self.emit("chat:state", self.state());
+            self.update_tray();
+        }
+    }
+
+    /// Check the saved Twitch login (Twitch asks apps to do this hourly) and refresh it.
+    async fn revalidate(&self) {
+        let Some((tk, _)) = self.login.lock().unwrap().clone() else { return };
+        match auth::ensure_valid(&self.settings().client_id, &tk).await {
+            Ok(l) => {
+                if l.is_none() {
+                    self.system("Twitch: Anmeldung abgelaufen. Bitte in den Einstellungen neu anmelden.");
+                }
+                self.set_login(l);
+            }
+            Err(e) => log::warn!("Twitch-Login prüfen: {e}"),
+        }
+    }
+
+    fn system(&self, text: &str) {
+        self.ctx.system(Platform::Twitch, text);
+    }
+
+    // ------------------------------------------------------------------ overlay
+
+    fn monitors(&self) -> Vec<(f64, f64, f64, f64)> {
+        let mut out = vec![];
+        if let Ok(list) = self.handle.available_monitors() {
+            for m in list {
+                let f = m.scale_factor();
+                let wa = m.work_area();
+                out.push((wa.position.x as f64 / f, wa.position.y as f64 / f, wa.size.width as f64 / f, wa.size.height as f64 / f));
+            }
+        }
+        out
+    }
+
+    fn primary_area(&self) -> (f64, f64, f64, f64) {
+        self.handle
+            .primary_monitor()
+            .ok()
+            .flatten()
+            .map(|m| {
+                let f = m.scale_factor();
+                let wa = m.work_area();
+                (wa.position.x as f64 / f, wa.position.y as f64 / f, wa.size.width as f64 / f, wa.size.height as f64 / f)
+            })
+            .unwrap_or((0.0, 0.0, 1920.0, 1040.0))
+    }
+
+    fn area_for(&self, b: Bounds) -> (f64, f64, f64, f64) {
+        let (cx, cy) = (b.x as f64 + b.width as f64 / 2.0, b.y as f64 + b.height as f64 / 2.0);
+        self.monitors().into_iter().find(|(x, y, w, h)| cx >= *x && cx < x + w && cy >= *y && cy < y + h).unwrap_or_else(|| self.primary_area())
+    }
+
+    fn default_bounds(&self) -> Bounds {
+        let (x, y, w, h) = self.primary_area();
+        let width = 380.0;
+        let height = 520f64.min((h * 0.55).round());
+        Bounds { x: (x + w - width - 24.0) as i32, y: (y + ((h - height) / 2.0).round()) as i32, width: width as u32, height: height as u32 }
+    }
+
+    /// Keep saved bounds usable when monitors changed since the last run.
+    fn visible_bounds(&self, b: Option<Bounds>) -> Bounds {
+        let Some(b) = b else { return self.default_bounds() };
+        let (bx, by) = (b.x as f64, b.y as f64);
+        let on = self.monitors().iter().any(|(x, y, w, h)| bx + 60.0 > *x && bx < x + w - 60.0 && by + 40.0 > *y && by < y + h - 40.0);
+        if on {
+            b
+        } else {
+            self.default_bounds()
+        }
+    }
+
+    fn overlay_bounds(&self) -> Bounds {
+        let Some(w) = self.win("overlay") else { return self.default_bounds() };
+        let f = w.scale_factor().unwrap_or(1.0);
+        match (w.outer_position(), w.inner_size()) {
+            (Ok(p), Ok(s)) => Bounds { x: (p.x as f64 / f).round() as i32, y: (p.y as f64 / f).round() as i32, width: (s.width as f64 / f).round() as u32, height: (s.height as f64 / f).round() as u32 },
+            _ => self.default_bounds(),
+        }
+    }
+
+    fn set_overlay_bounds(&self, b: Bounds) {
+        if let Some(w) = self.win("overlay") {
+            let _ = w.set_position(tauri::LogicalPosition::new(b.x as f64, b.y as f64));
+            let _ = w.set_size(tauri::LogicalSize::new(b.width as f64, b.height as f64));
+        }
+        self.save_overlay_bounds(Some(b));
+    }
+
+    fn save_overlay_bounds(&self, b: Option<Bounds>) {
+        let b = b.unwrap_or_else(|| self.overlay_bounds());
+        self.update_settings(&json!({ "overlay": { "bounds": b } }));
+    }
+
+    fn overlay_visible(&self) -> bool {
+        self.win("overlay").and_then(|w| w.is_visible().ok()).unwrap_or(false)
+    }
+
+    fn show_inactive(w: &WebviewWindow) {
+        if !focus::show_no_activate(focus::hwnd_of(w)) {
+            let _ = w.show();
+        }
+    }
+
+    /// Show without taking the focus from the game; click-through unless in edit mode.
+    fn show_overlay(&self, w: &WebviewWindow) {
+        Self::show_inactive(w);
+        // (GTK can only set the input shape once the window exists on screen.)
+        let _ = w.set_ignore_cursor_events(!self.ui.lock().unwrap().edit_mode);
+    }
+
+    fn set_overlay_visible(&self, visible: bool) {
+        let Some(w) = self.win("overlay") else { return };
+        if visible {
+            self.show_overlay(&w);
+        } else {
+            if self.ui.lock().unwrap().edit_mode {
+                self.set_edit_mode(false);
+            }
+            let _ = w.hide();
+        }
+        self.update_settings(&json!({ "overlay": { "visible": visible } }));
+        self.update_tray();
+    }
+
+    /// Edit mode = the opposite of Ghost Chat's "vanish": visible frame, draggable, clickable.
+    fn set_edit_mode(&self, on: bool) {
+        let Some(w) = self.win("overlay") else { return };
+        self.ui.lock().unwrap().edit_mode = on;
+        if on && !self.overlay_visible() {
+            self.set_overlay_visible(true);
+        }
+        let _ = w.set_ignore_cursor_events(!on);
+        let _ = w.set_focusable(on);
+        if on {
+            let _ = w.set_focus();
+        } else {
+            self.save_overlay_bounds(None);
+        }
+        self.emit("overlay:edit-mode", on);
+        self.update_tray();
+    }
+
+    fn center_overlay(&self) {
+        let b = self.overlay_bounds();
+        let (x, y, w, h) = self.area_for(b);
+        self.set_overlay_bounds(Bounds { x: (x + (w - b.width as f64) / 2.0).round() as i32, y: (y + (h - b.height as f64) / 2.0).round() as i32, ..b });
+        if !self.overlay_visible() {
+            self.set_overlay_visible(true);
+        }
+    }
+
+    fn apply_capture_protection(&self) {
+        let hide = self.settings().general.hide_from_capture;
+        for l in ["overlay", "reply"] {
+            if let Some(w) = self.win(l) {
+                let _ = w.set_content_protected(hide);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ reply box
+
+    fn place_reply(&self, height: f64) {
+        let Some(w) = self.win("reply") else { return };
+        self.ui.lock().unwrap().reply_height = height;
+        let ob = self.overlay_bounds();
+        let (dx, dy, dw, dh) = self.area_for(ob);
+        let width = REPLY_WIDTH_MIN.max((ob.width as f64).min(640.0));
+        let x = (ob.x as f64).max(dx).min(dx + dw - width);
+        let below = dy + dh - (ob.y as f64 + ob.height as f64);
+        let y = if below >= height + 8.0 { ob.y as f64 + ob.height as f64 + 6.0 } else { ob.y as f64 - height - 6.0 };
+        let y = y.max(dy).min(dy + dh - height);
+        let _ = w.set_size(tauri::LogicalSize::new(width.round(), height.round()));
+        let _ = w.set_position(tauri::LogicalPosition::new(x.round(), y.round()));
+    }
+
+    fn open_reply(&self) {
+        let Some(w) = self.win("reply") else { return };
+        if self.ui.lock().unwrap().reply_open {
+            return self.close_reply(true);
+        }
+        let own = focus::hwnd_of(&w);
+        let fg = focus::foreground();
+        let height = {
+            let mut ui = self.ui.lock().unwrap();
+            ui.game_hwnd = if fg != 0 && fg != own { fg } else { 0 };
+            ui.reply_open = true;
+            ui.reply_height
+        };
+        self.place_reply(if height > 0.0 { height } else { 120.0 });
+        self.emit("reply:open", json!({ "targets": self.hub.reply_targets(), "state": self.state(), "maxLength": MAX_MESSAGE_LENGTH }));
+        let _ = w.show();
+        let _ = w.set_focus();
+        focus::bring_to_front(own);
+        self.emit("overlay:reply-mode", json!({ "active": true }));
+    }
+
+    fn close_reply(&self, restore_focus: bool) {
+        let game = {
+            let mut ui = self.ui.lock().unwrap();
+            if !ui.reply_open {
+                return;
+            }
+            ui.reply_open = false;
+            std::mem::take(&mut ui.game_hwnd)
+        };
+        self.emit("overlay:reply-mode", json!({ "active": false }));
+        self.emit("reply:closed", ());
+        if let Some(w) = self.win("reply") {
+            let _ = w.hide();
+        }
+        if restore_focus && self.settings().general.restore_focus && game != 0 {
+            focus::restore(game);
+        }
+    }
+
+    // ------------------------------------------------------------------ settings window
+
+    fn open_settings(self: &Arc<Self>, tab: Option<&str>) {
+        if let Some(w) = self.win("settings") {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+            if let Some(tab) = tab {
+                self.emit("settings:tab", tab);
+            }
+            return;
+        }
+        let script = tab.map(|t| format!("if (!location.hash) history.replaceState(null, '', '#{t}');")).unwrap_or_default();
+        let me = self.clone();
+        let built = WebviewWindowBuilder::new(&self.handle, "settings", WebviewUrl::App("settings.html".into()))
+            .title("Immersive Chat")
+            .inner_size(860.0, 820.0)
+            .min_inner_size(680.0, 520.0)
+            .background_color(tauri::window::Color(24, 24, 27, 255))
+            .initialization_script(&script)
+            .build();
+        match built {
+            Ok(w) => w.on_window_event(move |e| {
+                if let WindowEvent::Destroyed = e {
+                    me.register_hotkeys(); // in case recording a hotkey was interrupted
+                }
+            }),
+            Err(e) => log::error!("Einstellungen: {e}"),
+        }
+    }
+
+    // ------------------------------------------------------------------ hotkeys & tray
+
+    fn register_hotkeys(&self) -> Vec<Value> {
+        let gs = self.handle.global_shortcut();
+        let _ = gs.unregister_all();
+        let hk = self.settings().hotkeys;
+        let mut failed = vec![];
+        let mut list = vec![];
+        for (name, accel) in [("reply", &hk.reply), ("toggleOverlay", &hk.toggle_overlay), ("editMode", &hk.edit_mode)] {
+            if accel.is_empty() {
+                continue;
+            }
+            match to_shortcut(accel) {
+                Some(sc) if gs.register(sc).is_ok() => list.push((sc, name)),
+                _ => failed.push(json!({ "name": name, "accel": accel })),
+            }
+        }
+        *self.shortcuts.lock().unwrap() = list;
+        failed
+    }
+
+    fn on_shortcut(self: &Arc<Self>, sc: &Shortcut) {
+        let action = self.shortcuts.lock().unwrap().iter().find(|(s, _)| s == sc).map(|(_, a)| *a);
+        match action {
+            Some("reply") => self.open_reply(),
+            Some("toggleOverlay") => self.set_overlay_visible(!self.overlay_visible()),
+            Some("editMode") => {
+                let on = !self.ui.lock().unwrap().edit_mode;
+                self.set_edit_mode(on)
+            }
+            _ => {}
+        }
+    }
+
+    fn status_line(&self) -> String {
+        let p = self.hub.status.lock().unwrap().clone();
+        let on: Vec<String> = [("Twitch", &p.twitch), ("YouTube", &p.youtube), ("Kick", &p.kick)]
+            .into_iter()
+            .filter(|(_, s)| s.state != "off")
+            .map(|(n, s)| format!("{n}: {}", t(self, &format!("state.{}", s.state), &[])))
+            .collect();
+        if on.is_empty() {
+            t(self, "tray.noSource", &[])
+        } else {
+            on.join(" · ")
+        }
+    }
+
+    fn build_menu(&self) -> tauri::Result<Menu<tauri::Wry>> {
+        let h = &self.handle;
+        let hk = self.settings().hotkeys;
+        let user = self.login.lock().unwrap().as_ref().map(|(_, u)| u.login.clone());
+        let edit = self.ui.lock().unwrap().edit_mode;
+        let menu = Menu::new(h)?;
+        menu.append(&MenuItem::with_id(h, "status", self.status_line(), false, None::<&str>)?)?;
+        let who = match &user {
+            Some(l) => t(self, "tray.loggedIn", &[("login", l)]),
+            None => t(self, "tray.loggedOut", &[]),
+        };
+        menu.append(&MenuItem::with_id(h, "user", who, false, None::<&str>)?)?;
+        if let Some(u) = self.update.lock().unwrap().as_ref() {
+            menu.append(&MenuItem::with_id(h, "update", t(self, "tray.update", &[("version", &u.version)]), true, None::<&str>)?)?;
+        }
+        menu.append(&PredefinedMenuItem::separator(h)?)?;
+        menu.append(&MenuItem::with_id(h, "reply", format!("{}  ({})", t(self, "tray.reply", &[]), hk.reply), true, None::<&str>)?)?;
+        menu.append(&CheckMenuItem::with_id(h, "show", t(self, "tray.show", &[]), true, self.overlay_visible(), None::<&str>)?)?;
+        menu.append(&CheckMenuItem::with_id(h, "vanish", t(self, "tray.vanish", &[]), true, !edit, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(h, "center", t(self, "tray.center", &[]), true, None::<&str>)?)?;
+        menu.append(&PredefinedMenuItem::separator(h)?)?;
+        menu.append(&MenuItem::with_id(h, "settings", t(self, "tray.settings", &[]), true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(h, "config", t(self, "tray.config", &[]), true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(h, "quit", t(self, "tray.quit", &[]), true, None::<&str>)?)?;
+        Ok(menu)
+    }
+
+    fn update_tray(&self) {
+        let Some(tray) = self.tray.lock().unwrap().clone() else { return };
+        match self.build_menu() {
+            Ok(m) => {
+                let _ = tray.set_menu(Some(m));
+            }
+            Err(e) => log::warn!("Tray: {e}"),
+        }
+        let _ = tray.set_tooltip(Some(format!("Immersive Chat – {}", self.status_line())));
+    }
+
+    fn on_menu(self: &Arc<Self>, id: &str) {
+        match id {
+            "update" => {
+                if let Some(u) = self.update.lock().unwrap().clone() {
+                    let _ = self.handle.opener().open_url(u.url, None::<&str>);
+                }
+            }
+            "reply" => self.open_reply(),
+            "show" => self.set_overlay_visible(!self.overlay_visible()),
+            "vanish" => {
+                let on = !self.ui.lock().unwrap().edit_mode;
+                self.set_edit_mode(on)
+            }
+            "center" => self.center_overlay(),
+            "settings" => self.open_settings(None),
+            "config" => self.open_config_folder(),
+            "quit" => {
+                self.twitch.stop();
+                self.youtube.stop();
+                self.kick.stop();
+                self.handle.exit(0);
+            }
+            _ => {}
+        }
+    }
+
+    fn config_dir(&self) -> std::path::PathBuf {
+        self.file.path.parent().map(|p| p.to_path_buf()).unwrap_or_default()
+    }
+
+    fn open_config_folder(&self) {
+        let _ = self.handle.opener().open_path(self.config_dir().to_string_lossy(), None::<&str>);
+    }
+
+    // ------------------------------------------------------------------ diagnostics
+
+    fn diagnostics(&self) -> String {
+        let st = self.state();
+        let s = self.settings();
+        let p = &st["platforms"];
+        let mut lines = vec![
+            format!("Immersive Chat {} · Tauri {} · {} {}", self.handle.package_info().version, tauri::VERSION, std::env::consts::OS, std::env::consts::ARCH),
+            format!(
+                "Twitch: {} {} ({})",
+                p["twitch"]["state"].as_str().unwrap_or(""),
+                if s.twitch.channel.is_empty() { "-" } else { &s.twitch.channel },
+                if st["user"].is_null() { "anonym" } else { "angemeldet" }
+            ),
+            format!("YouTube: {} {}", p["youtube"]["state"].as_str().unwrap_or(""), p["youtube"]["detail"].as_str().unwrap_or("")),
+            format!("Kick: {} {}", p["kick"]["state"].as_str().unwrap_or(""), p["kick"]["detail"].as_str().unwrap_or("")),
+            format!("Capture-Schutz: {} · Fokus-Helfer: {}", s.general.hide_from_capture, focus::AVAILABLE),
+            "--- Log ---".into(),
+        ];
+        lines.extend(crate::logbuf::lines(40));
+        lines.join("\n")
+    }
+
+    // ------------------------------------------------------------------ IPC
+
+    async fn ipc(self: Arc<Self>, label: String, channel: String, p: Value) -> Result<Value, String> {
+        let from = |l: &str| label == l;
+        let ok = json!({ "ok": true });
+        Ok(match channel.as_str() {
+            "app:init" => {
+                let s = self.settings();
+                let mut v = self.view();
+                let extra = json!({
+                    "state": self.state(),
+                    "recent": self.hub.recent(s.general.max_messages as usize),
+                    "editMode": self.ui.lock().unwrap().edit_mode,
+                    "platform": if cfg!(windows) { "win32" } else { std::env::consts::OS },
+                    "focusHelper": focus::AVAILABLE,
+                    "version": self.handle.package_info().version.to_string(),
+                    "strings": self.strings,
+                    "themes": { "builtIn": *themes::BUILT_IN, "fields": themes::fields_json() },
+                    "update": *self.update.lock().unwrap(),
+                    "configPath": self.config_dir(),
+                });
+                if let (Some(o), Some(e)) = (v.as_object_mut(), extra.as_object()) {
+                    o.extend(e.clone());
+                }
+                v
+            }
+            // overlay
+            "overlay:set-size" => {
+                if from("overlay") && self.ui.lock().unwrap().edit_mode {
+                    if let Some(w) = self.win("overlay") {
+                        let width = p["width"].as_f64().unwrap_or(380.0).max(220.0).round();
+                        let height = p["height"].as_f64().unwrap_or(400.0).max(120.0).round();
+                        let _ = w.set_size(tauri::LogicalSize::new(width, height));
+                    }
+                }
+                Value::Null
+            }
+            "overlay:edit-done" => {
+                self.set_edit_mode(false);
+                Value::Null
+            }
+            "overlay:toggle-edit" => {
+                let on = !self.ui.lock().unwrap().edit_mode;
+                self.set_edit_mode(on);
+                Value::Null
+            }
+            "overlay:center" => {
+                self.center_overlay();
+                Value::Null
+            }
+            "overlay:reset-position" => {
+                self.set_overlay_bounds(self.default_bounds());
+                Value::Null
+            }
+            // reply
+            "reply:get-emotes" => json!({ "emotes": self.twitch.emote_list(), "emoji": crate::emoji::DATA["emoji"], "groups": crate::emoji::DATA["groups"] }),
+            "reply:send" => {
+                let parent = p["replyTo"].as_str().and_then(|id| self.hub.find(id)).filter(|m| m.platform == Platform::Twitch);
+                match self.twitch.send(&self.ctx, p["text"].as_str().unwrap_or_default(), parent) {
+                    Ok(()) => ok,
+                    Err(e) => json!({ "ok": false, "error": e }),
+                }
+            }
+            "reply:close" => {
+                self.close_reply(p["restoreFocus"].as_bool() != Some(false));
+                Value::Null
+            }
+            "reply:resize" => {
+                if from("reply") {
+                    self.place_reply(p.as_f64().unwrap_or(120.0).clamp(60.0, 700.0).round());
+                }
+                Value::Null
+            }
+            "reply:target" => {
+                self.emit("overlay:reply-target", p.as_str());
+                Value::Null
+            }
+            "reply:open-settings" => {
+                self.close_reply(false);
+                self.open_settings(Some("twitch"));
+                Value::Null
+            }
+            // settings
+            "settings:update" => {
+                let before = self.settings();
+                let s = self.update_settings(&p);
+                let mut hotkey_errors = vec![];
+                if before.hotkeys != s.hotkeys {
+                    hotkey_errors = self.register_hotkeys();
+                }
+                if before.general.hide_from_capture != s.general.hide_from_capture {
+                    self.apply_capture_protection();
+                }
+                if before.general.launch_at_startup != s.general.launch_at_startup && !cfg!(debug_assertions) {
+                    use tauri_plugin_autostart::ManagerExt;
+                    let al = self.handle.autolaunch();
+                    let r = if s.general.launch_at_startup { al.enable() } else { al.disable() };
+                    if let Err(e) = r {
+                        log::warn!("Autostart: {e}");
+                    }
+                }
+                self.apply_settings(&before, &s);
+                self.emit("settings:changed", self.view());
+                self.update_tray();
+                json!({ "settings": s, "hotkeyErrors": hotkey_errors })
+            }
+            "hotkeys:suspend" => {
+                if p.as_bool() == Some(true) {
+                    let _ = self.handle.global_shortcut().unregister_all();
+                } else {
+                    self.register_hotkeys();
+                }
+                Value::Null
+            }
+            "hotkeys:check" => json!(self.register_hotkeys()),
+            // themes
+            "theme:export" => {
+                let s = self.settings();
+                let mut theme = themes::find_theme(p.as_str().unwrap_or(&s.theme), &s.themes);
+                let name: String = theme["name"].as_str().unwrap_or("theme").chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+                use tauri_plugin_dialog::DialogExt;
+                let path = self
+                    .handle
+                    .dialog()
+                    .file()
+                    .set_title("Theme exportieren")
+                    .set_file_name(format!("{name}.theme.json"))
+                    .add_filter("Immersive Chat Theme", &["json"])
+                    .blocking_save_file();
+                let Some(path) = path.and_then(|p| p.into_path().ok()) else { return Ok(json!({ "ok": false })) };
+                if let Some(o) = theme.as_object_mut() {
+                    o.remove("builtIn");
+                    o.insert("immersiveChatTheme".into(), json!(1));
+                }
+                std::fs::write(&path, serde_json::to_string_pretty(&theme).unwrap_or_default()).map_err(|e| e.to_string())?;
+                ok
+            }
+            "theme:import" => {
+                use tauri_plugin_dialog::DialogExt;
+                let path = self.handle.dialog().file().set_title("Theme importieren").add_filter("Theme", &["json"]).blocking_pick_file();
+                let Some(path) = path.and_then(|p| p.into_path().ok()) else { return Ok(json!({ "ok": false })) };
+                let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()));
+                match raw {
+                    Ok(mut raw) if raw.is_object() => {
+                        let id = themes::new_id();
+                        raw["id"] = json!(id);
+                        let theme = themes::sanitize_theme(&raw);
+                        let mut list = self.settings().themes;
+                        list.push(theme);
+                        let s = self.update_settings(&json!({ "themes": list, "theme": id }));
+                        self.emit("settings:changed", self.view());
+                        json!({ "ok": true, "settings": s, "id": id })
+                    }
+                    Ok(_) => json!({ "ok": false, "error": "Datei ist kein gültiges Theme." }),
+                    Err(e) => json!({ "ok": false, "error": format!("Datei ist kein gültiges Theme: {e}") }),
+                }
+            }
+            "youtube:detect" => match youtube::detect(p.as_str().unwrap_or_default()).await {
+                Ok(id) => json!({ "ok": true, "videoId": id }),
+                Err(e) => json!({ "ok": false, "error": e }),
+            },
+            // Twitch login
+            "auth:start" => {
+                let client_id = self.settings().client_id;
+                if let Some(t) = self.device.lock().unwrap().take() {
+                    t.abort();
+                }
+                let device = match auth::start_device_flow(&client_id).await {
+                    Ok(d) => d,
+                    Err(e) => return Ok(json!({ "ok": false, "error": e })),
+                };
+                let _ = self.handle.opener().open_url(&device.verification_uri, None::<&str>);
+                let out = json!({ "ok": true, "userCode": device.user_code, "verificationUri": device.verification_uri });
+                let me = self.clone();
+                let task = tokio::spawn(async move {
+                    let r = async {
+                        let tokens = auth::poll_device_token(&client_id, &device).await?;
+                        auth::validate(&tokens.access_token).await?.map(|u| (tokens, u)).ok_or_else(|| "Token wurde von Twitch nicht bestätigt.".to_string())
+                    }
+                    .await;
+                    match r {
+                        Ok((tk, user)) => {
+                            let login = user.login.clone();
+                            me.set_login(Some((tk, user)));
+                            me.emit("auth:status", json!({ "status": "success", "login": login }));
+                        }
+                        Err(e) => me.emit("auth:status", json!({ "status": "error", "message": e })),
+                    }
+                });
+                *self.device.lock().unwrap() = Some(task);
+                out
+            }
+            "auth:cancel" => {
+                if let Some(t) = self.device.lock().unwrap().take() {
+                    t.abort();
+                }
+                Value::Null
+            }
+            "auth:logout" => {
+                let old = self.login.lock().unwrap().clone();
+                self.set_login(None);
+                if let Some((tk, _)) = old {
+                    let cid = self.settings().client_id;
+                    tokio::spawn(async move { auth::revoke(&cid, &tk.access_token).await });
+                }
+                Value::Null
+            }
+            // help
+            "diagnostics:get" => json!(self.diagnostics()),
+            "bug:report" => {
+                let body = format!("{}\n\n<details><summary>Diagnose</summary>\n\n```\n{}\n```\n</details>", p["body"].as_str().unwrap_or(""), self.diagnostics());
+                let body: String = body.chars().take(6000).collect();
+                let enc = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
+                let title = p["title"].as_str().filter(|t| !t.is_empty()).unwrap_or("Fehler");
+                let u = format!("https://github.com/{REPO}/issues/new?title={}&body={}", enc(title), enc(&body));
+                let _ = self.handle.opener().open_url(u, None::<&str>);
+                json!(true)
+            }
+            "open-config-folder" => {
+                self.open_config_folder();
+                Value::Null
+            }
+            "open-external" => {
+                if let Some(u) = p.as_str().and_then(|s| url::Url::parse(s).ok()) {
+                    let host = u.host_str().unwrap_or_default();
+                    let allowed = ["twitch.tv", "github.com", "youtube.com", "kick.com"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")));
+                    if u.scheme() == "https" && allowed {
+                        let _ = self.handle.opener().open_url(u.as_str(), None::<&str>);
+                    }
+                }
+                Value::Null
+            }
+            other => return Err(format!("unbekannter Kanal: {other}")),
+        })
+    }
+}
+
+/// Settings use Electron-style accelerators ("Control+Shift+Enter", "num5", "Plus").
+pub fn to_shortcut(accel: &str) -> Option<Shortcut> {
+    let mapped: Vec<String> = accel
+        .split('+')
+        .filter(|k| !k.is_empty())
+        .map(|k| match k {
+            "Plus" => "NumpadAdd".to_string(),
+            "CommandOrControl" | "CmdOrCtrl" => "Control".to_string(),
+            k => k.to_string(),
+        })
+        .collect();
+    mapped.join("+").parse().ok()
+}
+
+#[tauri::command]
+async fn ipc(window: WebviewWindow, state: tauri::State<'_, Shared>, channel: String, payload: Value) -> Result<Value, String> {
+    let app = state.inner().clone();
+    app.ipc(window.label().to_string(), channel, payload).await
+}
+
+/// Kick sits behind Cloudflare. When the plain request is refused, load the URL in a hidden
+/// browser window (which passes the check like a normal browser) and read the JSON from it.
+fn browser_json(handle: AppHandle) -> BrowserJson {
+    Arc::new(move |url: String| {
+        let handle = handle.clone();
+        Box::pin(async move {
+            let (tx, rx) = tokio::sync::oneshot::channel::<String>();
+            let tx = Arc::new(Mutex::new(Some(tx)));
+            let label = format!("fetch-{}", fastrand::u32(..));
+            // Once the page is JSON, hand it over through a navigation we intercept.
+            let script = r#"(function () {
+  function check() {
+    try {
+      var t = (document.body && document.body.innerText || '').trim();
+      if (t[0] === '{' || t[0] === '[') { JSON.parse(t); location.href = 'https://ic-result.invalid/#' + encodeURIComponent(t); return; }
+    } catch (e) {}
+    setTimeout(check, 750);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', check); else check();
+})();"#;
+            let target: url::Url = url.parse().map_err(|_| "ungültige Adresse".to_string())?;
+            let tx2 = tx.clone();
+            let w = WebviewWindowBuilder::new(&handle, &label, WebviewUrl::External(target))
+                .visible(false)
+                .skip_taskbar(true)
+                .initialization_script(script)
+                .on_navigation(move |u| {
+                    if u.host_str() == Some("ic-result.invalid") {
+                        let text = url::form_urlencoded::parse(format!("v={}", u.fragment().unwrap_or("")).as_bytes()).next().map(|(_, v)| v.into_owned()).unwrap_or_default();
+                        if let Some(t) = tx2.lock().unwrap().take() {
+                            let _ = t.send(text);
+                        }
+                        return false;
+                    }
+                    true
+                })
+                .build()
+                .map_err(|e| e.to_string())?;
+            let r = tokio::time::timeout(Duration::from_secs(25), rx).await;
+            let _ = w.destroy();
+            match r {
+                Ok(Ok(text)) => serde_json::from_str(&text).map_err(|e| e.to_string()),
+                _ => Err("Zeitüberschreitung beim Laden".into()),
+            }
+        })
+    })
+}
+
+fn build_windows(app: &Shared) -> tauri::Result<()> {
+    let s = app.settings();
+    let b = app.visible_bounds(s.overlay.bounds);
+    let overlay = WebviewWindowBuilder::new(&app.handle, "overlay", WebviewUrl::App("overlay.html".into()))
+        .title("Immersive Chat Overlay")
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .focused(false)
+        .focusable(false)
+        .visible(false)
+        .content_protected(s.general.hide_from_capture)
+        .position(b.x as f64, b.y as f64)
+        .inner_size(b.width as f64, b.height as f64)
+        .build()?;
+    if cfg!(windows) {
+        let _ = overlay.set_ignore_cursor_events(true);
+    }
+    {
+        let me = app.clone();
+        overlay.on_window_event(move |e| {
+            if let WindowEvent::Moved(_) | WindowEvent::Resized(_) = e {
+                me.save_overlay_bounds(None);
+            }
+        });
+    }
+    if s.overlay.visible {
+        // Give the page a moment to paint so it doesn't flash white.
+        let me = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            let h = me.handle.clone();
+            let _ = h.run_on_main_thread(move || {
+                if let Some(w) = me.win("overlay") {
+                    me.show_overlay(&w);
+                }
+                me.update_tray();
+            });
+        });
+    }
+
+    let reply = WebviewWindowBuilder::new(&app.handle, "reply", WebviewUrl::App("reply.html".into()))
+        .title("Immersive Chat Antwort")
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .focused(false)
+        .visible(false)
+        .content_protected(s.general.hide_from_capture)
+        .inner_size(REPLY_WIDTH_MIN, 120.0)
+        .build()?;
+    let me = app.clone();
+    reply.on_window_event(move |e| {
+        // Clicking back into the game closes the box without stealing focus again.
+        if let WindowEvent::Focused(false) = e {
+            if me.ui.lock().unwrap().reply_open {
+                me.close_reply(false);
+            }
+        }
+    });
+    Ok(())
+}
+
+fn build_tray(app: &Shared) -> tauri::Result<()> {
+    let menu = app.build_menu()?;
+    let me = app.clone();
+    let me2 = app.clone();
+    let mut b = TrayIconBuilder::with_id("main")
+        .menu(&menu)
+        .tooltip("Immersive Chat")
+        .show_menu_on_left_click(false)
+        .on_menu_event(move |_, ev| me.on_menu(ev.id().as_ref()))
+        .on_tray_icon_event(move |_, ev| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+                me2.open_settings(None);
+            }
+        });
+    if let Some(icon) = app.handle.default_window_icon() {
+        b = b.icon(icon.clone());
+    }
+    *app.tray.lock().unwrap() = Some(b.build(&app.handle)?);
+    Ok(())
+}
+
+/// Routes events from the chat sources to the hub and the pages.
+fn spawn_event_loop(app: Shared, mut rx: mpsc::UnboundedReceiver<Ev>) {
+    tauri::async_runtime::spawn(async move {
+        while let Some(ev) = rx.recv().await {
+            match ev {
+                Ev::Status(p, s) => {
+                    app.hub.set_status(p, s);
+                    app.emit("chat:state", app.state());
+                    let me = app.clone();
+                    let _ = app.handle.run_on_main_thread(move || me.update_tray());
+                }
+                Ev::Msg(m) => {
+                    if let Some(m) = app.hub.accept(m, &app.settings()) {
+                        app.emit("chat:message", m);
+                    }
+                }
+                Ev::Remove(r) => {
+                    app.hub.remove(&r);
+                    app.emit("chat:remove", r);
+                }
+                Ev::Delivery(d) => {
+                    app.hub.delivery(&d);
+                    app.emit("chat:delivery", d);
+                }
+                Ev::Avatar { platform, login, url } => app.emit("chat:avatar", json!({ "platform": platform, "login": login, "url": url })),
+                Ev::Emotes => app.emit("chat:emotes", ()),
+                Ev::TwitchAuthFailed => {
+                    let me = app.clone();
+                    tokio::spawn(async move {
+                        me.revalidate().await;
+                        // Still logged in (token refreshed or only a hiccup): try again.
+                        if me.login.lock().unwrap().is_some() {
+                            tokio::time::sleep(Duration::from_secs(5)).await;
+                            me.start_twitch();
+                        }
+                    });
+                }
+            }
+        }
+    });
+}
+
+/// Writes settings at most twice a second (dragging the overlay sends many moves).
+fn spawn_saver(app: std::sync::Weak<App>, mut rx: mpsc::UnboundedReceiver<()>) {
+    tauri::async_runtime::spawn(async move {
+        while rx.recv().await.is_some() {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            while rx.try_recv().is_ok() {}
+            let Some(app) = app.upgrade() else { return };
+            let s = app.settings();
+            app.file.save(&s);
+        }
+    });
+}
+
+pub fn run() {
+    crate::logbuf::install();
+    // Lets the sources use tokio::spawn from any thread, including the UI thread.
+    let tauri::async_runtime::RuntimeHandle::Tokio(rt) = tauri::async_runtime::handle();
+    let _guard = rt.enter();
+
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(a) = app.try_state::<Shared>() {
+                a.open_settings(None);
+            }
+        }))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, sc, ev| {
+                    if ev.state() == ShortcutState::Pressed {
+                        if let Some(a) = app.try_state::<Shared>() {
+                            a.on_shortcut(sc);
+                        }
+                    }
+                })
+                .build(),
+        )
+        .invoke_handler(tauri::generate_handler![ipc])
+        .setup(|tapp| {
+            let handle = tapp.handle().clone();
+            let dir = handle.path().app_config_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            let file = SettingsFile { path: dir.join("settings.json") };
+            let settings = file.load();
+            *crate::twitch::SETTINGS_VIEW.lock().unwrap() = Some((settings.twitch.hide_badges, settings.general.highlight_mentions));
+            let settings = Arc::new(RwLock::new(settings));
+            let (tx, rx) = mpsc::unbounded_channel();
+            *crate::twitch::AVATAR_SINK.lock().unwrap() = Some(tx.clone());
+            let (save_tx, save_rx) = mpsc::unbounded_channel();
+            let kick = Arc::new(Kick::default());
+            *kick.browser_json.lock().unwrap() = Some(browser_json(handle.clone()));
+            let app: Shared = Arc::new(App {
+                handle: handle.clone(),
+                ctx: Ctx { tx, settings: settings.clone() },
+                settings,
+                file,
+                tokens: TokenFile { path: dir.join("twitch-token.bin") },
+                login: Mutex::new(None),
+                hub: Hub::default(),
+                twitch: Arc::new(Twitch::default()),
+                youtube: Arc::new(YouTube::default()),
+                kick,
+                ui: Mutex::new(Ui::default()),
+                update: Mutex::new(None),
+                device: Mutex::new(None),
+                tray: Mutex::new(None),
+                shortcuts: Mutex::new(vec![]),
+                save_tx,
+                strings: serde_json::from_str(STRINGS).unwrap_or_default(),
+            });
+            handle.manage(app.clone());
+            spawn_saver(Arc::downgrade(&app), save_rx);
+            spawn_event_loop(app.clone(), rx);
+            build_windows(&app)?;
+            build_tray(&app)?;
+            let failed = app.register_hotkeys();
+            if !failed.is_empty() {
+                log::warn!("Hotkeys belegt: {failed:?}");
+            }
+
+            // After sleep: the sources reconnect themselves; the Twitch login is checked again.
+            {
+                let me = app.clone();
+                crate::power::spawn_watchdog(move || {
+                    let me = me.clone();
+                    tokio::spawn(async move { me.revalidate().await });
+                });
+            }
+
+            let me = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let s = me.settings();
+                if let Some(tk) = me.tokens.load() {
+                    match auth::ensure_valid(&s.client_id, &tk).await {
+                        Ok(l) => {
+                            me.tokens.save(l.as_ref().map(|(t, _)| t));
+                            *me.login.lock().unwrap() = l;
+                        }
+                        // Offline at start: keep the token, Twitch connects read-only for now.
+                        Err(e) => log::warn!("Twitch-Login prüfen: {e}"),
+                    }
+                }
+                me.start_twitch();
+                me.youtube.start(me.ctx.clone());
+                me.kick.start(me.ctx.clone());
+                if std::env::var_os("IMMERSIVE_CHAT_DEMO").is_some() {
+                    crate::demo::start(me.ctx.clone());
+                }
+                let has_source = !s.twitch.channel.is_empty() || !s.youtube.source.is_empty() || !s.kick.channel.is_empty() || me.login.lock().unwrap().is_some();
+                let m2 = me.clone();
+                let _ = me.handle.run_on_main_thread(move || {
+                    m2.update_tray();
+                    if !has_source {
+                        m2.open_settings(None);
+                    }
+                });
+
+                // Hourly token check (Twitch requires it) and the z-order keeper.
+                let m3 = me.clone();
+                tokio::spawn(async move {
+                    let mut tick = tokio::time::interval(Duration::from_secs(3600));
+                    tick.tick().await;
+                    loop {
+                        tick.tick().await;
+                        m3.revalidate().await;
+                    }
+                });
+                if cfg!(windows) {
+                    let m4 = me.clone();
+                    tokio::spawn(async move {
+                        loop {
+                            tokio::time::sleep(Duration::from_secs(4)).await;
+                            let m = m4.clone();
+                            let _ = m4.handle.run_on_main_thread(move || {
+                                let (edit, reply) = {
+                                    let ui = m.ui.lock().unwrap();
+                                    (ui.edit_mode, ui.reply_open)
+                                };
+                                if let Some(w) = m.win("overlay") {
+                                    if !edit && w.is_visible().unwrap_or(false) {
+                                        focus::keep_on_top(focus::hwnd_of(&w));
+                                    }
+                                }
+                                if reply {
+                                    if let Some(w) = m.win("reply") {
+                                        focus::keep_on_top(focus::hwnd_of(&w));
+                                    }
+                                }
+                            });
+                        }
+                    });
+                }
+
+                let version = me.handle.package_info().version.to_string();
+                if let Some(u) = updates::check(REPO, &version).await {
+                    *me.update.lock().unwrap() = Some(u.clone());
+                    me.emit("app:update", u);
+                    let m5 = me.clone();
+                    let _ = me.handle.run_on_main_thread(move || m5.update_tray());
+                }
+            });
+            Ok(())
+        });
+
+    let app = builder.build(tauri::generate_context!()).expect("Immersive Chat konnte nicht starten");
+    app.run(|handle, ev| match ev {
+        // Keep running in the tray when the settings window closes.
+        tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+        tauri::RunEvent::Exit => {
+            if let Some(a) = handle.try_state::<Shared>() {
+                a.file.save(&a.settings());
+                let _ = handle.global_shortcut().unregister_all();
+            }
+        }
+        _ => {}
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn accelerators() {
+        assert!(super::to_shortcut("Control+Shift+Enter").is_some());
+        assert!(super::to_shortcut("Alt+num5").is_some());
+        assert!(super::to_shortcut("Control+Plus").is_some());
+        assert!(super::to_shortcut("F9").is_some());
+        assert!(super::to_shortcut("Control+Nope").is_none());
+    }
+}
