@@ -290,7 +290,7 @@ mod tests {
         assert_eq!(m.parts.len(), 2);
 
         let Some(Ev::Msg(g)) = handle_event("App\\Events\\GiftedSubscriptionsEvent", &json!({ "gifter_username": "Zed", "gifted_usernames": ["a", "b"] }), &info, false) else { panic!() };
-        assert_eq!(g.system, "Zed hat 2 Abos verschenkt");
+        assert_eq!(g.system, "Zed gifted 2 subs");
         assert!(matches!(handle_event("App\\Events\\ChatroomClearEvent", &json!({}), &info, false), Some(Ev::Remove(r)) if r.all));
         assert!(handle_event("App\\Events\\Other", &json!({}), &info, false).is_none());
     }

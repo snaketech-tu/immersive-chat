@@ -221,12 +221,12 @@ pub fn sanitize(input: &Value) -> Settings {
     let ov = s.get("overlay");
     let hk = s.get("hotkeys");
     let p = s.get("providers");
-    let lang = g.str("language", "de", 5);
+    let lang = g.str("language", "en", 5);
     Settings {
         client_id: s.str("clientId", "", 64).chars().filter(char::is_ascii_alphanumeric).collect(),
         setup_done: s.bool("setupDone", false),
         general: General {
-            language: if lang == "en" { "en".into() } else { "de".into() },
+            language: if lang == "de" { "de".into() } else { "en".into() },
             show_timestamps: g.bool("showTimestamps", false),
             show_waiting_message: g.bool("showWaitingMessage", true),
             max_messages: g.int("maxMessages", 5.0, 300.0, 60.0),
@@ -347,7 +347,7 @@ mod tests {
     #[test]
     fn defaults() {
         let s = Settings::default();
-        assert_eq!(s.general.language, "de");
+        assert_eq!(s.general.language, "en");
         assert_eq!(s.twitch.fade_timeout, 30);
         assert_eq!(s.hotkeys.reply, "Control+Shift+Enter");
         assert!(!s.setup_done);
@@ -369,7 +369,7 @@ mod tests {
         let s = sanitize(&json!({ "general": { "opacity": 5, "maxMessages": "x", "language": "fr" }, "twitch": { "fadeTimeout": 999, "channel": "https://www.twitch.tv/SnakeTech" }, "overlay": { "bounds": { "x": 1, "y": 2, "width": 10, "height": 10 } } }));
         assert_eq!(s.general.opacity, 1.0);
         assert_eq!(s.general.max_messages, 60);
-        assert_eq!(s.general.language, "de");
+        assert_eq!(s.general.language, "en");
         assert_eq!(s.twitch.fade_timeout, 300);
         assert_eq!(s.twitch.channel, "snaketech");
         assert_eq!(s.overlay.bounds, None);
@@ -388,10 +388,10 @@ mod tests {
     #[test]
     fn patch_round_trip() {
         let s = Settings::default();
-        let p = s.patched(&json!({ "twitch": { "events": { "raids": false } }, "general": { "language": "en" } }));
+        let p = s.patched(&json!({ "twitch": { "events": { "raids": false } }, "general": { "language": "de" } }));
         assert!(!p.twitch.events.raids);
         assert!(p.twitch.events.subscriptions);
-        assert_eq!(p.general.language, "en");
+        assert_eq!(p.general.language, "de");
         assert_eq!(sanitize(&p.to_value()), p);
     }
 
