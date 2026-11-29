@@ -31,7 +31,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "PASTE_THE_PUBLIC_KEY_HERE",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENERTQ0MzZCNkMzNjFEMUUKUldRZUhUWnNhMFBremJxZi9hQXYyVlUrVkd1YzEwSUpWZkZvZEpoOXZya2RrblJ1Z2hMekh6OWsK",
       "endpoints": ["https://github.com/snaketech-tu/immersive-chat/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
     }
