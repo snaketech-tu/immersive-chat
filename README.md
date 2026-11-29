@@ -1,94 +1,94 @@
 # Immersive Chat
 
-Twitch-, YouTube- und Kick-Chat als durchsichtiges Overlay direkt über deinem Spiel. **Nur du siehst es**: Im Stream, in Aufnahmen und auf Screenshots taucht es nicht auf. Dazu kommt eine **Schnellantwort per Hotkey**: Taste drücken, tippen (mit Emotes und Emojis), Enter, und du bist wieder im Spiel. Kein Alt-Tab.
+Twitch, YouTube and Kick chat as a see-through overlay right on top of your game. **Only you can see it**: it doesn't show up in your stream, recordings or screenshots. On top of that you get a **quick reply hotkey**: press a key, type (with emotes and emoji), hit Enter, and you're back in the game. No Alt-Tab.
 
-Inspiriert von [Ghost Chat](https://getghostchat.com/) und mit allen seinen Funktionen, plus Antworten im Spiel.
+Inspired by [Ghost Chat](https://getghostchat.com/), with all of its features, plus replying from inside the game.
 
-## Funktionen
+## Features
 
 **Overlay**
-- Transparent, immer im Vordergrund, alle Klicks gehen durchs Overlay ins Spiel („Unsichtbar-Modus“)
-- **Unsichtbar für OBS, Discord und Aufnahmen** (Windows-Capture-Schutz). Abschaltbar, falls du den Chat doch per Fensteraufnahme zeigen willst
-- Position und Größe werden gespeichert. Bearbeiten-Modus zum Verschieben/Größe ändern, „Auf Bildschirm zentrieren“
-- Nachrichten blenden nach einer einstellbaren Zeit aus (pro Plattform, 1–300 s). Beim Antworten erscheinen sie wieder
-- „Warte auf Nachrichten …“, Zeitstempel, Deckkraft, maximale Anzahl, Plattform-Symbole
+- Transparent, always on top, every click passes through the overlay into the game ("vanish mode")
+- **Invisible to OBS, Discord and recordings** (Windows capture protection). Can be turned off if you do want to show the chat via window capture
+- Position and size are saved. Edit mode to move and resize it, plus "Center on screen"
+- Messages fade out after a configurable time (per platform, 1–300 s) and come back while you reply
+- "Waiting for chat messages …", timestamps, opacity, maximum message count, platform icons
 
-**Plattformen (gleichzeitig)**
-- **Twitch**: Chat, Twitch-Emotes plus **7TV, BetterTTV, FrankerFaceZ** (global und Kanal, inkl. Zero-Width), Abzeichen, Profilbilder, Abos/Raids/Ankündigungen/andere Events, **Kanalpunkte-Einlösungen**, gelöschte Nachrichten und Bans werden entfernt, Erwähnungen hervorgehoben
-- **YouTube**: per @Handle, Kanal-ID oder Video-Link, mit „Livestream erkennen“. Super Chats, Super Sticker, Mitgliedschaften, Kanal-Emojis, Abzeichen (Inhaber, Moderator, Mitglied)
-- **Kick**: per Kanalname, Kick-Emotes, Abzeichen, Abos, Geschenk-Abos, Hosts
-- **Eigene Quelle**: beliebige Webseite (z. B. ein StreamElements-Chat-Widget) statt des eingebauten Chats
+**Platforms (all at once)**
+- **Twitch**: chat, Twitch emotes plus **7TV, BetterTTV, FrankerFaceZ** (global and channel, including zero-width), badges, profile pictures, subs/raids/announcements/other events, **channel point redemptions**, deleted messages and bans are removed, mentions are highlighted
+- **YouTube**: by @handle, channel ID or video link, with "Detect live stream". Super Chats, Super Stickers, memberships, channel emoji, badges (owner, moderator, member)
+- **Kick**: by channel name, Kick emotes, badges, subs, gifted subs, hosts
+- **Custom source**: any web page (e.g. a StreamElements chat widget) instead of the built-in chat
 
-**Filter (pro Plattform)**: ausgeblendete Nutzer, Bots ein/aus, `!Befehle` ausblenden, Abzeichen ausblenden, Events einzeln ein/aus
+**Filters (per platform)**: hidden users, bots on/off, hide `!commands`, hide badges, toggle each event type
 
-**Themes**: Default, Compact, Bubble. Duplizieren und alles anpassen (Schrift, Größe, Zeilenhöhe, Hintergrund, Abstände, Ecken, Textfarbe/-stärke/-schatten, neueste oben, Namen-Stärke, Doppelpunkt, Abzeichen-/Emote-/Profilbild-Größe). Export und Import als Datei, Live-Vorschau
+**Themes**: Default, Compact, Bubble. Duplicate one and customize everything (font, size, line height, background, spacing, corners, text color/weight/shadow, newest on top, name weight, colon, badge/emote/avatar size). Export and import as a file, live preview
 
-**Schnellantwort (das Extra gegenüber Ghost Chat)**
-- Hotkey (Standard `Strg+Umschalt+Enter`) öffnet ein Eingabefeld direkt am Overlay
-- `Tab` ergänzt Emotes wie im Twitch-Chat, `:fire` + `Tab` wird zu 🔥, `@na` + `Tab` ergänzt Chatter
-- `Strg+E` öffnet die Emote-/Emoji-Auswahl (Kanal, Twitch, 7TV, BTTV, FFZ, Emoji), bedienbar mit Pfeiltasten
-- `Strg+↑/↓` wählt eine Nachricht im Chat aus und antwortet als Twitch-Antwort-Thread darauf
-- `Enter` sendet und gibt den Fokus **sofort ans Spiel zurück**, `Esc` bricht ab (der Entwurf bleibt), `↑` holt gesendete Nachrichten zurück
-- Antworten gehen in den Twitch-Chat. YouTube und Kick werden nur gelesen
-- **Twitch-Schutz**: Die App bleibt unter Twitchs Limit (20 Nachrichten pro 30 s, als Mod/VIP/Streamer 100) und blockt eine gleiche Nachricht innerhalb von 30 s schon vorher. Lehnt Twitch eine Nachricht trotzdem ab (Duplikat, Slow-Mode, Follower-Modus, AutoMod, Timeout …), wird sie im Overlay durchgestrichen und mit dem Grund markiert
+**Quick reply (the extra over Ghost Chat)**
+- A hotkey (default `Ctrl+Shift+Enter`) opens an input box right next to the overlay
+- `Tab` completes emotes like in Twitch chat, `:fire` + `Tab` becomes 🔥, `@na` + `Tab` completes chatters
+- `Ctrl+E` opens the emote/emoji picker (channel, Twitch, 7TV, BTTV, FFZ, emoji), usable with the arrow keys
+- `Ctrl+↑/↓` picks a chat message and replies to it as a Twitch reply thread
+- `Enter` sends and **hands focus straight back to the game**, `Esc` cancels (the draft is kept), `↑` brings back sent messages
+- Replies go to Twitch chat. YouTube and Kick are read-only
+- **Twitch safety**: the app stays under Twitch's limit (20 messages per 30 s, 100 as mod/VIP/broadcaster) and blocks an identical message within 30 s before sending it. If Twitch still refuses a message (duplicate, slow mode, followers-only, AutoMod, timeout …), the overlay strikes it through and shows the reason
 
-**Verbindung**: Nach dem Aufwachen aus Standby/Ruhezustand verbinden sich alle Chats sofort neu. Tote Verbindungen (z. B. nach WLAN-Wechsel) werden innerhalb einer Minute erkannt
+**Connection**: after waking from sleep or hibernation, all chats reconnect right away. Dead connections (e.g. after switching Wi-Fi) are detected within a minute
 
-**Sonst**: Tray-Menü (Antworten, Overlay ein/aus, Unsichtbar-Modus, Zentrieren, Einstellungen, Konfigurationsordner), Deutsch/Englisch, „Fehler melden“ mit Diagnose, Update-Hinweis bei neuen Releases, Autostart
+**Also**: tray menu (reply, overlay on/off, vanish mode, center, settings, config folder), English/German UI, "Report a bug" with diagnostics, update notice for new releases, launch at startup
 
-## Installieren
+## Install
 
-Unter [Releases](https://github.com/snaketech-tu/immersive-chat/releases) bzw. unter **Actions → Build → Artifacts** liegt der Installer (`.exe`, installiert ohne Adminrechte). Windows SmartScreen warnt, weil die App nicht signiert ist: „Weitere Informationen“ → „Trotzdem ausführen“.
+Get the installer (`.exe`, installs without admin rights) from [Releases](https://github.com/snaketech-tu/immersive-chat/releases) or from **Actions → Build → Artifacts**. Windows SmartScreen warns because the app isn't signed: "More info" → "Run anyway".
 
-Selbst bauen:
+Build it yourself:
 
-Voraussetzungen: [Rust](https://rustup.rs) und Node.js. Unter Windows ist WebView2 schon dabei.
+Requirements: [Rust](https://rustup.rs) and Node.js. WebView2 already ships with Windows.
 
 ```bash
 npm install
-npm run dev        # starten (Entwicklung)
-npm run build      # Windows-Installer in src-tauri/target/release/bundle/nsis/
-npm test           # Rust-Tests
+npm run dev        # run (development)
+npm run build      # Windows installer in src-tauri/target/release/bundle/nsis/
+npm test           # Rust tests
 ```
 
-Zum Ausprobieren ohne Livestream: `IMMERSIVE_CHAT_DEMO=1` setzen, dann kommen Beispielnachrichten ins Overlay (PowerShell: `$env:IMMERSIVE_CHAT_DEMO=1; npm run dev`).
+To try it without a live stream, set `IMMERSIVE_CHAT_DEMO=1` and sample messages appear in the overlay (PowerShell: `$env:IMMERSIVE_CHAT_DEMO=1; npm run dev`).
 
-## Einrichten
+## Setup
 
-1. App starten, die Einstellungen öffnen sich. Später: Rechtsklick aufs Tray-Symbol.
-2. **Twitch**: Kanal eintragen. Zum **Antworten** einmalig eine kostenlose Client-ID anlegen:
-   [Twitch Developer Console](https://dev.twitch.tv/console/apps/create) → Name beliebig, OAuth-Redirect-URL `http://localhost`, Kategorie „Chat Bot“, Client-Typ **Öffentlich** → Client-ID kopieren, einfügen, „Mit Twitch anmelden“, Code im Browser bestätigen. Fertig, das Login bleibt gespeichert (verschlüsselt über Windows).
-3. **YouTube / Kick**: Handle bzw. Kanalname eintragen. Kein Login nötig.
-4. **Spiel auf „Randloses Fenster“ stellen.** Kein Overlay (auch nicht Ghost Chat oder Discord) kann über *exklusivem* Vollbild liegen. Randlos sieht genauso aus.
+1. Start the app and the settings open. Later: right-click the tray icon.
+2. **Twitch**: enter your channel. To **reply**, create a free Client ID once:
+   [Twitch Developer Console](https://dev.twitch.tv/console/apps/create) → any name, OAuth redirect URL `http://localhost`, category "Chat Bot", client type **Public** → copy the Client ID, paste it in, click "Log in with Twitch" and confirm the code in your browser. Done; the login is saved (encrypted by Windows).
+3. **YouTube / Kick**: enter the handle or channel name. No login needed.
+4. **Set your game to "Borderless window".** No overlay (not Ghost Chat, not Discord either) can draw on top of *exclusive* fullscreen. Borderless looks exactly the same.
 
-## Grenzen, ehrlich gesagt
+## Limits, honestly
 
-- **Exklusiver Vollbildmodus** geht nicht (siehe oben). Mit randlosem Fenster klappt alles.
-- Während das Antwortfeld offen ist, hat das Spiel kurz keinen Fokus. Manche Spiele pausieren dann oder zeigen den Mauszeiger. Nach Enter/Esc geht der Fokus zurück.
-- Spiele mit Anti-Cheat, die *alle* fremden Fenster überdecken, können das Overlay verdecken. Dann hilft der Hotkey „Overlay ein/aus“ einmal aus und an.
-- Der Capture-Schutz braucht Windows 10 (Version 2004) oder neuer. Älteres Windows zeigt im Stream ein schwarzes Rechteck statt nichts.
-- Kanalpunkte gibt es nur für den eigenen Kanal (Twitch erlaubt das Auslesen nur dem Streamer).
-- YouTube und Kick werden ohne offizielle API über die gleichen Schnittstellen gelesen wie deren Web-Chat. Ändern die Seiten etwas, kann ein Update nötig sein.
-- Twitch-Chat-Befehle wie `/ban` funktionieren über diesen Weg nicht (Twitch hat sie für Drittanbieter abgeschaltet). `/me` geht.
+- **Exclusive fullscreen** doesn't work (see above). With a borderless window everything works.
+- While the reply box is open, the game briefly loses focus. Some games pause or show the mouse cursor then. Focus goes back after Enter/Esc.
+- Games with anti-cheat that cover *all* other windows can hide the overlay. Toggling it off and on with the "Overlay on/off" hotkey helps.
+- Capture protection needs Windows 10 (version 2004) or newer. Older Windows shows a black rectangle in the stream instead of nothing.
+- Channel points only work for your own channel (Twitch only lets the broadcaster read them).
+- YouTube and Kick are read without an official API, through the same endpoints their web chats use. If the sites change something, an update may be needed.
+- Twitch chat commands like `/ban` don't work this way (Twitch turned them off for third-party apps). `/me` works.
 
-## Wie es funktioniert
+## How it works
 
-- **Tauri 2 + Rust** (Windows). Kleiner Installer, wenig Speicher: die Oberfläche läuft im WebView2 von Windows, alles andere in Rust.
-- Das Overlay ist ein rahmenloses, transparentes Fenster, das keine Klicks annimmt und den Fokus nicht nimmt. Der Capture-Schutz ist Windows `WDA_EXCLUDEFROMCAPTURE`, deshalb sieht OBS & Co. es nicht.
-- **Fokus zurück ins Spiel**: Beim Hotkey merkt sich die App das Vordergrundfenster (das Spiel) und setzt es nach dem Senden per `SetForegroundWindow` wieder nach vorne.
-- **Twitch**: IRC über WebSocket, Login per OAuth *Device Code Flow* (kein Client-Secret, kein lokaler Server), Token verschlüsselt mit Windows DPAPI, Kanalpunkte per EventSub-WebSocket.
-- **YouTube**: die Live-Chat-Schnittstelle der YouTube-Webseite (Polling). **Kick**: Kicks öffentlicher Pusher-WebSocket; blockt Cloudflare die Kanal-Abfrage, lädt ein unsichtbares Browserfenster sie wie ein normaler Browser.
-- Einstellungen: `%APPDATA%/de.snaketech.immersivechat/settings.json` (Löschen setzt alles zurück).
+- **Tauri 2 + Rust** (Windows). Small installer, little memory: the UI runs in Windows' WebView2, everything else in Rust.
+- The overlay is a frameless, transparent window that ignores clicks and never takes focus. Capture protection is Windows' `WDA_EXCLUDEFROMCAPTURE`, which is why OBS & co. can't see it.
+- **Focus back to the game**: when the hotkey is pressed, the app remembers the foreground window (the game) and brings it back with `SetForegroundWindow` after sending.
+- **Twitch**: IRC over WebSocket, login via the OAuth *Device Code Flow* (no client secret, no local server), token encrypted with Windows DPAPI, channel points via an EventSub WebSocket.
+- **YouTube**: the live chat endpoint of the YouTube website (polling). **Kick**: Kick's public Pusher WebSocket; if Cloudflare blocks the channel lookup, a hidden browser window loads it like a normal browser.
+- Settings: `%APPDATA%/de.snaketech.immersivechat/settings.json` (deleting it resets everything).
 
 ```
-src-tauri/src/app.rs        Fenster, Tray, Hotkeys, Login, Verbindung zur Oberfläche
-src-tauri/src/twitch/       Chat, Login, Helix, 7TV/BTTV/FFZ, Kanalpunkte, Sendeschutz
-src-tauri/src/platforms/    YouTube und Kick
-src-tauri/src/power.rs      erkennt das Aufwachen aus dem Standby
-src-tauri/src/*.rs          reine Logik (IRC, Text, Filter, Themes, Einstellungen), mit Tests
-ui/                         Overlay, Antwortfeld, Einstellungen (HTML/CSS/JS ohne Framework)
+src-tauri/src/app.rs        windows, tray, hotkeys, login, link to the UI
+src-tauri/src/twitch/       chat, login, Helix, 7TV/BTTV/FFZ, channel points, send safety
+src-tauri/src/platforms/    YouTube and Kick
+src-tauri/src/power.rs      detects waking from sleep
+src-tauri/src/*.rs          pure logic (IRC, text, filters, themes, settings), with tests
+ui/                         overlay, reply box, settings (HTML/CSS/JS, no framework)
 ```
 
-## Lizenz
+## License
 
 MIT
