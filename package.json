@@ -6,10 +6,7 @@
   "author": "SnakeTech",
   "license": "MIT",
   "private": true,
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/snaketech-tu/immersive-chat.git"
-  },
+  "repository": { "type": "git", "url": "https://github.com/snaketech-tu/immersive-chat.git" },
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",
