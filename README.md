@@ -88,12 +88,10 @@ On the first start, a short setup walks you through everything in about a minute
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/setup-welcome.png" alt="Setup: welcome"><br><sub>1. Welcome</sub></td>
-    <td align="center"><img src="docs/screenshots/setup-channel.png" alt="Setup: pick your channel"><br><sub>2. Pick your channel</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/screenshots/setup-hotkeys.png" alt="Setup: hotkeys"><br><sub>3. Choose your hotkeys</sub></td>
-    <td align="center"><img src="docs/screenshots/setup-done.png" alt="Setup: all set"><br><sub>4. All set</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-welcome.png" alt="Setup: welcome"><br><sub>1. Welcome</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-channel.png" alt="Setup: pick your channel"><br><sub>2. Pick your channel</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-hotkeys.png" alt="Setup: hotkeys"><br><sub>3. Choose hotkeys</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-done.png" alt="Setup: all set"><br><sub>4. All set</sub></td>
   </tr>
 </table>
 
