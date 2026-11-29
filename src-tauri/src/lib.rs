@@ -16,6 +16,7 @@ pub mod platforms;
 pub mod power;
 pub mod secret;
 pub mod settings;
+pub mod snap;
 pub mod text;
 pub mod themes;
 pub mod twitch;

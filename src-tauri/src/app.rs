@@ -8,6 +8,7 @@ use crate::model::{Platform, Removal};
 use crate::platforms::kick::{BrowserJson, Kick};
 use crate::platforms::youtube::{self, YouTube};
 use crate::settings::{Bounds, Settings, SettingsFile};
+use crate::snap;
 use crate::themes;
 use crate::twitch::auth::{self, TokenFile, Tokens, User};
 use crate::twitch::{Login, Twitch, MAX_MESSAGE_LENGTH};
@@ -48,6 +49,8 @@ struct Ui {
     edit_mode: bool,
     reply_open: bool,
     game_hwnd: Hwnd,
+    /// The window that was in front when edit mode started; it gets the focus back after.
+    edit_return_hwnd: Hwnd,
     reply_height: f64,
 }
 
@@ -295,6 +298,22 @@ impl App {
         self.monitors().into_iter().find(|a| cx >= a.x && cx < a.x + a.w && cy >= a.y && cy < a.y + a.h).unwrap_or_else(|| self.primary_area())
     }
 
+    /// Monitors for edge snapping: Windows' own list, else the one from the window library.
+    fn snap_screens(&self) -> Vec<snap::Screen> {
+        let live = snap::current_screens();
+        if !live.is_empty() {
+            return live;
+        }
+        let rect = |x: i32, y: i32, w: u32, h: u32| snap::Rect { left: x, top: y, right: x + w as i32, bottom: y + h as i32 };
+        let list = self.handle.available_monitors().unwrap_or_default();
+        list.iter()
+            .map(|m| {
+                let (p, s, wa) = (m.position(), m.size(), m.work_area());
+                snap::Screen { full: rect(p.x, p.y, s.width, s.height), work: rect(wa.position.x, wa.position.y, wa.size.width, wa.size.height), scale: m.scale_factor() }
+            })
+            .collect()
+    }
+
     fn default_bounds(&self) -> Bounds {
         default_bounds_in(self.primary_area())
     }
@@ -337,10 +356,11 @@ impl App {
         self.win("overlay").and_then(|w| w.is_visible().ok()).unwrap_or(false)
     }
 
+    /// Always through the window library: a window shown behind its back still counts as
+    /// hidden there, and its next style change (click-through, focusable) hides it again.
+    /// The overlay is not focusable outside edit mode, so this does not take the game's focus.
     fn show_inactive(w: &WebviewWindow) {
-        if !focus::show_no_activate(focus::hwnd_of(w)) {
-            let _ = w.show();
-        }
+        let _ = w.show();
     }
 
     /// Show without taking the focus from the game; click-through unless in edit mode.
@@ -367,7 +387,18 @@ impl App {
     /// Edit mode = the opposite of Ghost Chat's "vanish": visible frame, draggable, clickable.
     fn set_edit_mode(&self, on: bool) {
         let Some(w) = self.win("overlay") else { return };
-        self.ui.lock().unwrap().edit_mode = on;
+        let own = focus::hwnd_of(&w);
+        let back_to = {
+            let mut ui = self.ui.lock().unwrap();
+            ui.edit_mode = on;
+            if on {
+                let fg = focus::foreground();
+                ui.edit_return_hwnd = if fg != own { fg } else { 0 };
+                0
+            } else {
+                std::mem::take(&mut ui.edit_return_hwnd)
+            }
+        };
         if on && !self.overlay_visible() {
             self.set_overlay_visible(true);
         }
@@ -377,6 +408,10 @@ impl App {
             let _ = w.set_focus();
         } else {
             self.save_overlay_bounds(None);
+            // Hand the focus back (game or settings) while the overlay still has it.
+            if focus::foreground() == own {
+                focus::restore(back_to);
+            }
         }
         self.emit("overlay:edit-mode", on);
         self.update_tray();
@@ -670,9 +705,17 @@ impl App {
             "overlay:set-size" => {
                 if from("overlay") && self.ui.lock().unwrap().edit_mode {
                     if let Some(w) = self.win("overlay") {
-                        let width = p["width"].as_f64().unwrap_or(380.0).max(220.0).round();
-                        let height = p["height"].as_f64().unwrap_or(400.0).max(120.0).round();
-                        let _ = w.set_size(tauri::LogicalSize::new(width, height));
+                        let scale = w.scale_factor().unwrap_or(1.0);
+                        let (min_w, min_h) = ((220.0 * scale).round() as i32, (120.0 * scale).round() as i32);
+                        let width = (p["width"].as_f64().unwrap_or(380.0) * scale).round().max(min_w as f64);
+                        let height = (p["height"].as_f64().unwrap_or(400.0) * scale).round().max(min_h as f64);
+                        if let Ok(pos) = w.outer_position() {
+                            let mut b = Bounds { x: pos.x, y: pos.y, width: width as u32, height: height as u32 };
+                            if !snap::bypass() {
+                                b = snap::resized(snap::Rect::of(b), &self.snap_screens(), min_w, min_h).bounds();
+                            }
+                            let _ = w.set_size(tauri::PhysicalSize::new(b.width, b.height));
+                        }
                     }
                 }
                 Value::Null
@@ -1035,6 +1078,8 @@ fn build_windows(app: &Shared) -> tauri::Result<()> {
         .inner_size(b.width as f64 / scale, b.height as f64 / scale)
         .build()?;
     place_window(&overlay, b);
+    // Stick to the monitor borders while it is dragged in edit mode.
+    snap::install(focus::hwnd_of(&overlay));
     if cfg!(windows) {
         let _ = overlay.set_ignore_cursor_events(true);
     }

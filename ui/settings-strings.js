@@ -13,7 +13,7 @@ window.SETTINGS_STRINGS = {
     'nav.help': 'Help & report a bug',
     'general.title': 'General',
     'general.overlay': 'Overlay',
-    'general.overlayHint': 'The overlay always stays on top of your game and lets every click through. Open edit mode to move and resize it – position and size are saved.',
+    'general.overlayHint': 'The overlay always stays on top of your game and lets every click through. Open edit mode to move and resize it – it snaps to the screen edges (hold Shift to place it freely), and position and size are saved.',
     'general.edit': 'Move / resize overlay',
     'general.center': 'Center on screen',
     'general.reset': 'Reset position',
