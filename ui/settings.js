@@ -439,17 +439,19 @@
 
   const KAPPA = 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0';
   const B = init.sampleBadges || {};
-  const SAMPLE = [
-    { platform: 'twitch', kind: 'chat', id: 's1', login: 'snaketech', displayName: 'SnakeTech', color: '#A970FF', badges: [B.broadcaster || { set: 'broadcaster' }, B.subscriber || { set: 'subscriber' }], parts: [{ type: 'text', text: 'Willkommen im Stream! ' }, { type: 'emote', name: 'Kappa', url: KAPPA }], timestamp: Date.now() },
-    { platform: 'youtube', kind: 'chat', id: 's2', login: 'mia', displayName: 'Mia', color: '#2BA640', badges: [{ set: 'member' }], parts: [{ type: 'text', text: 'Was für ein Clutch 🔥🔥' }], timestamp: Date.now() },
-    { platform: 'twitch', kind: 'event', id: 's3', login: 'gamer42', displayName: 'Gamer42', badges: [], system: 'Gamer42 hat für 12 Monate abonniert!', parts: [{ type: 'text', text: 'Bester Stream 💜' }], color: '#FF7F50', timestamp: Date.now() },
-    { platform: 'twitch', kind: 'chat', id: 's5', login: 'nightowl', displayName: 'NightOwl', color: '#1E90FF', badges: [B.vip || { set: 'vip' }], parts: [{ type: 'text', text: 'GG, nächste Runde! ' }, { type: 'emote', name: 'Kappa', url: KAPPA }], timestamp: Date.now() },
-    { platform: 'kick', kind: 'chat', id: 's4', login: 'lena', displayName: 'Lena', color: '#53FC18', badges: [{ set: 'moderator' }], parts: [{ type: 'mention', text: '@SnakeTech', login: 'snaketech' }, { type: 'text', text: ' wann kommt das nächste Video?' }], timestamp: Date.now() },
+  // Sample messages for the previews, in the current UI language.
+  const L = (de, en) => (lang === 'de' ? de : en);
+  const SAMPLE = () => [
+    { platform: 'twitch', kind: 'chat', id: 's1', login: 'snaketech', displayName: 'SnakeTech', color: '#A970FF', badges: [B.broadcaster || { set: 'broadcaster' }, B.subscriber || { set: 'subscriber' }], parts: [{ type: 'text', text: L('Willkommen im Stream! ', 'Welcome to the stream! ') }, { type: 'emote', name: 'Kappa', url: KAPPA }], timestamp: Date.now() },
+    { platform: 'youtube', kind: 'chat', id: 's2', login: 'mia', displayName: 'Mia', color: '#2BA640', badges: [{ set: 'member' }], parts: [{ type: 'text', text: L('Was für ein Clutch 🔥🔥', 'What a clutch 🔥🔥') }], timestamp: Date.now() },
+    { platform: 'twitch', kind: 'event', id: 's3', login: 'gamer42', displayName: 'Gamer42', badges: [], system: L('Gamer42 hat für 12 Monate abonniert!', 'Gamer42 subscribed for 12 months!'), parts: [{ type: 'text', text: L('Bester Stream 💜', 'Best stream 💜') }], color: '#FF7F50', timestamp: Date.now() },
+    { platform: 'twitch', kind: 'chat', id: 's5', login: 'nightowl', displayName: 'NightOwl', color: '#1E90FF', badges: [B.vip || { set: 'vip' }], parts: [{ type: 'text', text: L('GG, nächste Runde! ', 'GG, next round! ') }, { type: 'emote', name: 'Kappa', url: KAPPA }], timestamp: Date.now() },
+    { platform: 'kick', kind: 'chat', id: 's4', login: 'lena', displayName: 'Lena', color: '#53FC18', badges: [{ set: 'moderator' }], parts: [{ type: 'mention', text: '@SnakeTech', login: 'snaketech' }, { type: 'text', text: L(' wann kommt das nächste Video?', ' when is the next video?') }], timestamp: Date.now() },
   ];
   // The gallery cards show two short lines.
-  const CARD_SAMPLE = [
+  const CARD_SAMPLE = () => [
     { platform: 'twitch', kind: 'chat', id: 'c1', login: 'nightowl', displayName: 'NightOwl', color: '#1E90FF', badges: [B.moderator || { set: 'moderator' }], parts: [{ type: 'text', text: 'GG! ' }, { type: 'emote', name: 'Kappa', url: KAPPA }], timestamp: Date.now() },
-    { platform: 'twitch', kind: 'chat', id: 'c2', login: 'snaketech', displayName: 'SnakeTech', color: '#A970FF', badges: [B.broadcaster || { set: 'broadcaster' }], parts: [{ type: 'text', text: 'Danke fürs Zuschauen 💜' }], timestamp: Date.now() },
+    { platform: 'twitch', kind: 'chat', id: 'c2', login: 'snaketech', displayName: 'SnakeTech', color: '#A970FF', badges: [B.broadcaster || { set: 'broadcaster' }], parts: [{ type: 'text', text: L('Danke fürs Zuschauen 💜', 'Thanks for watching 💜') }], timestamp: Date.now() },
   ];
 
   function sampleAvatar(t, m) {
@@ -468,7 +470,7 @@
       stage.className = 'stage';
       UI.applyTheme(themeCss(t), stage);
       if (t.topToBottom) stage.style.justifyContent = 'flex-start';
-      const msgs = t.topToBottom ? [...CARD_SAMPLE].reverse() : CARD_SAMPLE;
+      const msgs = t.topToBottom ? [...CARD_SAMPLE()].reverse() : CARD_SAMPLE();
       for (const m of msgs) stage.appendChild(UI.renderMessage({ ...m, avatar: sampleAvatar(t, m) }, {}));
       const label = document.createElement('div');
       label.className = 'label';
@@ -493,7 +495,7 @@
     UI.applyTheme(css, $('#preview'));
     const list = $('#preview-list');
     list.replaceChildren();
-    const msgs = t.topToBottom ? [...SAMPLE].reverse() : SAMPLE;
+    const msgs = t.topToBottom ? [...SAMPLE()].reverse() : SAMPLE();
     for (const m of msgs) {
       const node = UI.renderMessage({ ...m, avatar: sampleAvatar(t, m) }, { timestamps: settings.general.showTimestamps, platformIcon: settings.general.showPlatformIcons });
       list.appendChild(node);
