@@ -67,6 +67,8 @@ pub struct App {
     kick: Arc<Kick>,
     ui: Mutex<Ui>,
     update: Mutex<Option<Update>>,
+    /// The signed update behind `update`, when it can be installed in place.
+    pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
     device: Mutex<Option<JoinHandle<()>>>,
     tray: Mutex<Option<TrayIcon>>,
     shortcuts: Mutex<Vec<(Shortcut, &'static str)>>,
@@ -629,7 +631,14 @@ impl App {
         };
         menu.append(&MenuItem::with_id(h, "user", who, false, None::<&str>)?)?;
         if let Some(u) = self.update.lock().unwrap().as_ref() {
-            menu.append(&MenuItem::with_id(h, "update", t("tray.update", &[("version", &u.version)]), true, None::<&str>)?)?;
+            let label = if u.installing {
+                t("tray.updating", &[("version", &u.version)])
+            } else if u.installable {
+                t("tray.updateInstall", &[("version", &u.version)])
+            } else {
+                t("tray.update", &[("version", &u.version)])
+            };
+            menu.append(&MenuItem::with_id(h, "update", label, !u.installing, None::<&str>)?)?;
         }
         menu.append(&PredefinedMenuItem::separator(h)?)?;
         menu.append(&MenuItem::with_id(h, "reply", format!("{}  ({})", t("tray.reply", &[]), hk.reply), true, None::<&str>)?)?;
@@ -642,6 +651,46 @@ impl App {
         menu.append(&MenuItem::with_id(h, "config", t("tray.config", &[]), true, None::<&str>)?)?;
         menu.append(&MenuItem::with_id(h, "quit", t("tray.quit", &[]), true, None::<&str>)?)?;
         Ok(menu)
+    }
+
+    fn set_update(&self, u: Option<Update>) {
+        *self.update.lock().unwrap() = u.clone();
+        self.emit("app:update", u);
+        self.update_tray();
+    }
+
+    fn open_release_page(&self, u: &Update) {
+        if let Some(link) = safe_link(&u.url) {
+            let _ = self.handle.opener().open_url(link.as_str(), None::<&str>);
+        }
+    }
+
+    /// Downloads and installs the update, then restarts. Without a signed update (or when
+    /// installing fails) it opens the release page instead.
+    fn install_update(self: &Arc<Self>) {
+        let Some(info) = self.update.lock().unwrap().clone() else { return };
+        if info.installing {
+            return;
+        }
+        let Some(pending) = self.pending_update.lock().unwrap().clone() else {
+            self.open_release_page(&info);
+            return;
+        };
+        self.set_update(Some(Update { installing: true, ..info.clone() }));
+        let me = self.clone();
+        tauri::async_runtime::spawn(async move {
+            match updates::install(pending).await {
+                Ok(()) => me.handle.restart(),
+                Err(e) => {
+                    log::warn!("update {}: {e}", info.version);
+                    let m = me.clone();
+                    let _ = me.handle.run_on_main_thread(move || {
+                        m.set_update(Some(Update { installing: false, ..info.clone() }));
+                        m.open_release_page(&info);
+                    });
+                }
+            }
+        });
     }
 
     fn update_tray(&self) {
@@ -657,11 +706,7 @@ impl App {
 
     fn on_menu(self: &Arc<Self>, id: &str) {
         match id {
-            "update" => {
-                if let Some(u) = self.update.lock().unwrap().clone().and_then(|u| safe_link(&u.url)) {
-                    let _ = self.handle.opener().open_url(u.as_str(), None::<&str>);
-                }
-            }
+            "update" => self.install_update(),
             "reply" => self.open_reply(),
             "show" => self.set_overlay_visible(!self.overlay_visible()),
             "vanish" => {
@@ -966,6 +1011,13 @@ impl App {
             }
             "open-config-folder" => {
                 self.open_config_folder();
+                Value::Null
+            }
+            "update:install" => {
+                if from("settings") {
+                    let me = self.clone();
+                    let _ = self.handle.run_on_main_thread(move || me.install_update());
+                }
                 Value::Null
             }
             "open-external" => {
@@ -1295,6 +1347,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![ipc])
         .setup(|tapp| {
             let handle = tapp.handle().clone();
@@ -1323,6 +1376,7 @@ pub fn run() {
                 kick,
                 ui: Mutex::new(Ui::default()),
                 update: Mutex::new(None),
+                pending_update: Mutex::new(None),
                 device: Mutex::new(None),
                 tray: Mutex::new(None),
                 shortcuts: Mutex::new(vec![]),
@@ -1440,12 +1494,18 @@ pub fn run() {
                     });
                 }
 
+                // Look for updates now and then every six hours.
                 let version = me.handle.package_info().version.to_string();
-                if let Some(u) = updates::check(REPO, &version).await {
-                    *me.update.lock().unwrap() = Some(u.clone());
-                    me.emit("app:update", u);
-                    let m5 = me.clone();
-                    let _ = me.handle.run_on_main_thread(move || m5.update_tray());
+                loop {
+                    let busy = me.update.lock().unwrap().as_ref().is_some_and(|u| u.installing);
+                    if !busy {
+                        if let Some((u, pending)) = updates::check(&me.handle, REPO, &version).await {
+                            *me.pending_update.lock().unwrap() = pending;
+                            let m5 = me.clone();
+                            let _ = me.handle.run_on_main_thread(move || m5.set_update(Some(u)));
+                        }
+                    }
+                    tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
                 }
             });
             Ok(())

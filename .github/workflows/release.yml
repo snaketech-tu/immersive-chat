@@ -42,6 +42,14 @@ jobs:
             echo "::error::Tag $TAG does not match the versions in tauri.conf.json, Cargo.toml and package.json"
             exit 1
           fi
+      - name: Check the update signing key
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD repository secrets (Settings > Secrets and variables > Actions). Updates are signed with them."
+            exit 1
+          fi
       - name: Create a draft release
         id: release
         env:
@@ -95,10 +103,14 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # Signs the update files (.sig) that the in-app updater checks.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.prepare.outputs.release_id }}
           tauriScript: npx tauri
           args: ${{ matrix.args }}
+          # latest.json is written once in the publish job, after all builds are done.
           includeUpdaterJson: false
           retryAttempts: 1
 
@@ -106,6 +118,31 @@ jobs:
     needs: [prepare, build]
     runs-on: ubuntu-latest
     steps:
+      - name: Write latest.json for the in-app updater
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir sigs && cd sigs
+          gh release download "$TAG" --pattern '*.sig'
+          base="https://github.com/$GH_REPO/releases/download/$TAG"
+          # Finds the signature of the update file ending in $1 and prints {signature, url}.
+          entry() {
+            sig=$(ls | grep -F -- "$1.sig" | head -1)
+            if [ -z "$sig" ]; then echo "::error::No $1.sig in the release" >&2; exit 1; fi
+            file="${sig%.sig}"
+            jq -n --rawfile s "$sig" --arg u "$base/$(jq -rn --arg f "$file" '$f|@uri')" '{signature: ($s|rtrimstr("\n")), url: $u}'
+          }
+          win=$(entry -setup.exe)
+          mac=$(entry .app.tar.gz)
+          linux=$(entry .AppImage)
+          jq -n --arg v "${TAG#v}" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --argjson win "$win" --argjson mac "$mac" --argjson linux "$linux" \
+            '{version: $v, notes: "See the release page for what is new.", pub_date: $d,
+              platforms: {"windows-x86_64": $win, "darwin-aarch64": $mac, "darwin-x86_64": $mac, "linux-x86_64": $linux}}' > ../latest.json
+          cd ..
+          cat latest.json
+          gh release upload "$TAG" latest.json --clobber
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
