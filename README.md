@@ -20,69 +20,69 @@ Press a hotkey to reply without leaving the game: type, hit Enter, and you're ba
 
 </div>
 
-## ✨ Features
+## Features
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>👻 Invisible to your stream</h3>
+      <b>Invisible to your stream</b><br>
       Hidden from OBS, Discord and recordings. Turn that off if you do want to capture it.
     </td>
     <td width="50%" valign="top">
-      <h3>⌨️ Reply without Alt-Tab</h3>
+      <b>Reply without Alt-Tab</b><br>
       A hotkey opens a reply box over the game. Enter sends it and puts you straight back in. Replies go to Twitch.
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <h3>📺 Three platforms at once</h3>
+      <b>Three platforms at once</b><br>
       Twitch, YouTube and Kick in one chat, with 7TV, BetterTTV and FrankerFaceZ emotes, badges, subs, raids and channel points.
     </td>
     <td valign="top">
-      <h3>🖱️ Click-through</h3>
+      <b>Click-through</b><br>
       The overlay never gets in the way of your mouse or keyboard.
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <h3>🎨 11 chat designs</h3>
+      <b>11 chat designs</b><br>
       Plus a theme editor to make your own. Import and export themes as files.
     </td>
     <td valign="top">
-      <h3>📌 Stays where you put it</h3>
+      <b>Stays where you put it</b><br>
       Remembers position and size, also across several monitors, and snaps to screen edges.
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <h3>🌙 Fades out when quiet</h3>
+      <b>Fades out when quiet</b><br>
       Chat disappears when nothing happens and comes back while you reply.
     </td>
     <td valign="top">
-      <h3>🧹 Filters</h3>
+      <b>Filters</b><br>
       Hide bots, <code>!commands</code> and users you don't want to see.
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <h3>🛡️ Safe replies</h3>
+      <b>Safe replies</b><br>
       Stays under Twitch's rate limits and tells you why Twitch refused a message.
     </td>
     <td valign="top">
-      <h3>🔌 Reconnects by itself</h3>
+      <b>Reconnects by itself</b><br>
       After sleep or a Wi-Fi switch. Available in English and German.
     </td>
   </tr>
 </table>
 
-## 📥 Download
+## Download
 
 1. Get the latest installer (`…_x64-setup.exe`) from [**Releases**](https://github.com/snaketech-tu/immersive-chat/releases/latest). No admin rights needed.
 2. Windows SmartScreen may warn because the app isn't signed yet: click **More info → Run anyway**.
 
 Needs Windows 10 (2004) or newer. The app updates itself when a new version is out.
 
-## 🚀 Quick start
+## Quick start
 
 On the first start, a short setup walks you through everything in about a minute: your channel, an optional Twitch login for replying, the hotkeys and where to put the overlay.
 
@@ -95,12 +95,11 @@ On the first start, a short setup walks you through everything in about a minute
   </tr>
 </table>
 
-> [!TIP]
-> Set your game to **borderless window**. No overlay can draw over *exclusive* fullscreen, and borderless looks the same.
+**Tip:** set your game to **borderless window**. No overlay can draw over *exclusive* fullscreen, and borderless looks the same.
 
 You can run the setup again any time from the tray icon. Left-click the tray icon for all settings.
 
-## ⌨️ Hotkeys
+## Hotkeys
 
 <table>
   <tr>
@@ -143,7 +142,7 @@ All hotkeys can be changed in the settings.
   </tr>
 </table>
 
-## 💡 Good to know
+## Good to know
 
 - **Replying** works for Twitch. YouTube and Kick are read-only. To reply you need a free Twitch Client ID once; the setup shows you how, step by step.
 - While the reply box is open the game briefly loses focus. Some games pause or show the cursor then.
@@ -151,7 +150,7 @@ All hotkeys can be changed in the settings.
 - Channel point redemptions only show for your own channel (a Twitch rule).
 - Found a bug? Use **Settings → Help → Report a bug**, which collects diagnostics for you.
 
-## 🛠️ For developers
+## For developers
 
 Build instructions, demo mode and how it all works: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
