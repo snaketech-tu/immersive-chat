@@ -8,22 +8,12 @@ html, body, #frame { height: 100vh; }
 }
 body.top-to-bottom #messages { justify-content: flex-start; -webkit-mask-image: linear-gradient(to top, transparent 0, #000 28px); }
 
-.msg {
-  background: var(--msg-bg, transparent); padding: var(--msg-pad, 4px) calc(var(--msg-pad, 4px) + 4px);
-  border-radius: var(--msg-radius, 6px); transition: opacity 0.8s ease;
-}
-body.text-shadow .msg { text-shadow: 0 0 2px #000, 0 1px 3px #000, 0 0 6px rgba(0, 0, 0, 0.8); }
+.msg { transition: opacity 0.8s ease; }
 .msg.enter { animation: enter 0.18s ease-out; }
 @keyframes enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 body.top-to-bottom .msg.enter { animation-name: enter-top; }
 @keyframes enter-top { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 .msg.faded { opacity: 0; }
-.msg.is-mention { box-shadow: inset 3px 0 0 var(--mention); background-image: linear-gradient(rgba(255, 77, 109, 0.32), rgba(255, 77, 109, 0.32)); }
-.msg.is-highlighted { box-shadow: inset 3px 0 0 var(--accent); background-image: linear-gradient(rgba(169, 112, 255, 0.3), rgba(169, 112, 255, 0.3)); }
-.msg.is-first { box-shadow: inset 3px 0 0 #38bdf8; }
-.msg.kind-event { box-shadow: inset 3px 0 0 #c084fc; background-image: linear-gradient(rgba(88, 28, 135, 0.5), rgba(88, 28, 135, 0.5)); }
-.msg.kind-redemption { box-shadow: inset 3px 0 0 #38bdf8; background-image: linear-gradient(rgba(12, 74, 110, 0.55), rgba(12, 74, 110, 0.55)); }
-.msg.kind-superchat { box-shadow: inset 3px 0 0 #facc15; background-image: linear-gradient(var(--hl, rgba(161, 98, 7, 0.5)), var(--hl, rgba(161, 98, 7, 0.5))); }
 .msg.reply-target { outline: 2px solid var(--accent); background-image: linear-gradient(rgba(169, 112, 255, 0.4), rgba(169, 112, 255, 0.4)); }
 
 /* While the reply box is open every recent message is visible again. */

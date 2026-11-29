@@ -80,11 +80,24 @@ kbd { font-family: inherit; font-size: 12px; padding: 1px 6px; border-radius: 4p
   background: linear-gradient(135deg, #2b3a55, #3b2b4a 40%, #50433a 70%, #283c2e);
 }
 #preview-list { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--msg-gap); padding: 8px; overflow: hidden; }
-body.top-to-bottom #preview-list { justify-content: flex-start; }
-#preview .msg { background: var(--msg-bg); padding: var(--msg-pad) calc(var(--msg-pad) + 4px); border-radius: var(--msg-radius); font-family: var(--font); font-size: var(--font-size); }
-body.text-shadow #preview .msg { text-shadow: 0 0 2px #000, 0 1px 3px #000; }
-#preview .msg.kind-event { box-shadow: inset 3px 0 0 #c084fc; background-image: linear-gradient(rgba(88, 28, 135, 0.5), rgba(88, 28, 135, 0.5)); }
-#preview .msg.is-mention { box-shadow: inset 3px 0 0 var(--mention); background-image: linear-gradient(rgba(255, 77, 109, 0.32), rgba(255, 77, 109, 0.32)); }
+#preview.top-to-bottom #preview-list { justify-content: flex-start; }
+#preview .msg, .theme-card .msg { font-family: var(--font); font-size: var(--font-size); }
+
+/* Theme gallery: one small live preview per theme. */
+#theme-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.theme-card {
+  display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 10px; cursor: pointer; text-align: left;
+  border: 2px solid var(--line); background: #18181b; color: inherit; font: inherit;
+}
+.theme-card:hover { border-color: #52525b; }
+.theme-card.active { border-color: var(--accent); }
+.theme-card .stage {
+  height: 124px; border-radius: 7px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--msg-gap); padding: 5px;
+  background: linear-gradient(135deg, #2b3a55, #3b2b4a 40%, #50433a 70%, #283c2e); pointer-events: none;
+}
+.theme-card .stage .msg { font-size: calc(var(--font-size) * 0.82); }
+.theme-card .label { font-size: 12.5px; font-weight: 600; padding: 0 2px; display: flex; justify-content: space-between; gap: 6px; }
+.theme-card .label small { color: var(--muted); font-weight: 400; }
 
 pre#diag { background: #111114; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 11.5px; max-height: 240px; overflow: auto; white-space: pre-wrap; }
 details { margin: 6px 0 4px; }

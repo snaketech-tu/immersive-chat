@@ -2,7 +2,7 @@
 
 /* Shared rendering helpers for the overlay and reply windows (plain browser script). */
 (function () {
-  const BADGE_LABEL = { broadcaster: 'B', moderator: 'M', vip: 'V', subscriber: 'S', staff: 'T', partner: 'P' };
+  const BADGE_LABEL = { broadcaster: 'B', moderator: 'M', vip: 'V', subscriber: 'S', founder: 'F', staff: 'T', partner: 'P' };
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -20,9 +20,11 @@
     i.decoding = 'async';
     i.draggable = false;
     i.referrerPolicy = 'no-referrer';
-    // A missing image becomes its name (emotes) or disappears (badges, avatars).
+    // A missing image becomes its name (emotes), a letter (known badges) or disappears.
     i.addEventListener('error', () => {
       if (i.classList.contains('emote') && alt) i.replaceWith(document.createTextNode(alt));
+      else if (i.dataset.set && BADGE_LABEL[i.dataset.set]) i.replaceWith(badgeText(i.dataset.set));
+      else if (i.dataset.set) i.remove();
       else i.style.visibility = 'hidden';
     }, { once: true });
     return i;
@@ -52,10 +54,17 @@
     }
   }
 
+  function badgeText(set) {
+    return el('span', `badge badge-text badge-${set}`, BADGE_LABEL[set]);
+  }
+
   function renderBadges(container, badges) {
     for (const b of badges || []) {
-      if (b.url) container.appendChild(img(b.url, b.url2x, b.title || b.set, 'badge'));
-      else if (BADGE_LABEL[b.set]) container.appendChild(el('span', `badge badge-text badge-${b.set}`, BADGE_LABEL[b.set]));
+      if (b.url) {
+        const i = img(b.url, b.url2x, b.title || b.set, 'badge');
+        i.dataset.set = b.set;
+        container.appendChild(i);
+      } else if (BADGE_LABEL[b.set]) container.appendChild(badgeText(b.set));
     }
   }
 
@@ -80,6 +89,8 @@
     if (m.highlighted) row.classList.add('is-highlighted');
     if (m.firstMessage) row.classList.add('is-first');
     if (m.highlightColor) row.style.setProperty('--hl', m.highlightColor);
+    // The user's colour, for themes that use it (accent bar, glow, name tags).
+    if (m.color) row.style.setProperty('--user', m.color);
 
     if (m.kind === 'system') {
       row.appendChild(el('span', 'system-text', m.text));
@@ -106,6 +117,10 @@
     const name = el('span', 'name', m.displayName);
     name.style.color = m.color;
     line.appendChild(name);
+    // Like Twitch: a display name in another script also shows the login, e.g. "ニンジャ (ninja)".
+    if (m.platform === 'twitch' && m.login && m.displayName && m.displayName.toLowerCase() !== m.login) {
+      line.appendChild(el('span', 'login-alt', ` (${m.login})`)).style.color = m.color;
+    }
     line.appendChild(el('span', m.action ? 'sep' : 'sep sep-colon', m.action ? ' ' : ':'));
     line.appendChild(document.createTextNode(' '));
     const body = el('span', 'body');
@@ -143,7 +158,9 @@
   function applyTheme(css, target = document.documentElement) {
     const root = target.style;
     for (const [k, v] of Object.entries(css.vars)) root.setProperty(k, v);
-    for (const [k, on] of Object.entries(css.classes)) document.body.classList.toggle(k, Boolean(on));
+    // Classes go on the element itself, so several previews can show different themes.
+    const holder = target === document.documentElement ? document.body : target;
+    for (const [k, on] of Object.entries(css.classes)) holder.classList.toggle(k, Boolean(on));
   }
 
   function translator(strings, lang) {

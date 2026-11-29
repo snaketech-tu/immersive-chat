@@ -28,7 +28,15 @@ pub fn start(ctx: Ctx) {
             m.login = name.to_lowercase();
             m.color = readable(color, &m.login);
             m.display_name = name.into();
-            if i % 3 == 2 {
+            if p == Platform::Twitch {
+                let fb = |set: &str, ver: &str| crate::twitch::badges::fallback(set, ver).unwrap_or_else(|| Badge::text_only(set, set));
+                m.badges = match i % 4 {
+                    0 => vec![fb("moderator", "1"), fb("subscriber", "12")],
+                    1 => vec![fb("vip", "1"), fb("premium", "1")],
+                    2 => vec![fb("subscriber", "3")],
+                    _ => vec![],
+                };
+            } else if i % 3 == 2 {
                 m.badges = vec![Badge::text_only("moderator", "Moderator")];
             }
             m.mention = parts.iter().any(|p| matches!(p, Part::Mention { .. }));

@@ -693,6 +693,7 @@ impl App {
                     "version": self.handle.package_info().version.to_string(),
                     "strings": i18n::strings(),
                     "themes": { "builtIn": *themes::BUILT_IN, "fields": themes::fields_json() },
+                    "sampleBadges": crate::twitch::badges::samples(),
                     "update": *self.update.lock().unwrap(),
                     "configPath": self.config_dir(),
                 });
