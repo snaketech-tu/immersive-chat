@@ -1,7 +1,9 @@
 //! Edge snapping for the overlay in edit mode: when one of its edges comes close to a border
 //! of the monitor it is on, it jumps onto that border. Both the work area (screen without
 //! taskbar) and the full screen count, so the overlay can sit flush above the taskbar or
-//! flush with the screen edge in a fullscreen game. Hold Shift to place it freely.
+//! flush with the screen edge in a fullscreen game. Dragging on lets go of the border again
+//! as soon as the mouse has moved more than the snap distance past it. Hold Shift to place it
+//! freely.
 //!
 //! Everything is in physical pixels; the snap distance scales with the monitor's DPI.
 
@@ -74,6 +76,13 @@ pub fn moved(r: Rect, screens: &[Screen]) -> Rect {
     Rect { left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy }
 }
 
+/// Dragging: where the window would be without snapping (where it was when the drag started
+/// plus how far the mouse has moved since), snapped. Working from the mouse instead of the
+/// window's last, already snapped position is what lets the window leave a border again.
+pub fn dragged(start: Rect, dx: i32, dy: i32, screens: &[Screen]) -> Rect {
+    moved(Rect { left: start.left + dx, top: start.top + dy, right: start.right + dx, bottom: start.bottom + dy }, screens)
+}
+
 /// Resizing with the bottom-right grip: the top-left corner stays, the right and bottom
 /// edges snap. The size never drops below `min_w` × `min_h`.
 pub fn resized(r: Rect, screens: &[Screen], min_w: i32, min_h: i32) -> Rect {
@@ -88,13 +97,25 @@ pub fn resized(r: Rect, screens: &[Screen], min_w: i32, min_h: i32) -> Rect {
 mod imp {
     use super::{Rect, Screen};
     use crate::focus::Hwnd;
+    use std::cell::Cell;
     use windows::core::BOOL;
-    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
     use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
     use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-    use windows::Win32::UI::WindowsAndMessaging::WM_MOVING;
+    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_MOVING};
+
+    /// The current drag: the window's rectangle and the mouse position when it started.
+    #[derive(Clone, Copy)]
+    struct Drag {
+        rect: Rect,
+        mouse: POINT,
+    }
+
+    thread_local! {
+        static DRAG: Cell<Option<Drag>> = const { Cell::new(None) };
+    }
 
     fn rect(r: RECT) -> Rect {
         Rect { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
@@ -120,21 +141,47 @@ mod imp {
         out
     }
 
+    fn cursor() -> Option<POINT> {
+        let mut p = POINT::default();
+        unsafe { GetCursorPos(&mut p).ok().map(|_| p) }
+    }
+
     pub fn bypass() -> bool {
         unsafe { GetKeyState(VK_SHIFT.0 as i32) < 0 }
     }
 
     /// WM_MOVING hands over the rectangle Windows is about to use while the window is being
-    /// dragged; changing it in place makes the window stick to the border. Windows computes
-    /// each step from the mouse, not from our change, so the window lets go again as soon as
-    /// the mouse moves further than the snap distance.
-    /// Windows only sends it during a drag by the user, never for moves made by the app.
+    /// dragged; changing it in place makes the window stick to the border. Windows carries
+    /// that change into the next step, so snapping the proposed rectangle would keep pulling
+    /// the window back with every small mouse movement. Instead each step starts from where
+    /// the drag began plus how far the mouse has moved, so the window lets go as soon as the
+    /// mouse is further than the snap distance from the border.
+    /// Windows only sends these during a drag by the user, never for moves made by the app.
     unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
-        if msg == WM_MOVING && lp.0 != 0 && !bypass() {
-            let r = &mut *(lp.0 as *mut RECT);
-            let s = super::moved(rect(*r), &screens());
-            *r = RECT { left: s.left, top: s.top, right: s.right, bottom: s.bottom };
-            return LRESULT(1);
+        match msg {
+            WM_ENTERSIZEMOVE => {
+                let mut r = RECT::default();
+                let start = match (GetWindowRect(hwnd, &mut r).is_ok(), cursor()) {
+                    (true, Some(mouse)) => Some(Drag { rect: rect(r), mouse }),
+                    _ => None,
+                };
+                DRAG.with(|d| d.set(start));
+            }
+            WM_EXITSIZEMOVE => DRAG.with(|d| d.set(None)),
+            WM_MOVING if lp.0 != 0 => {
+                if let (Some(drag), Some(now)) = (DRAG.with(Cell::get), cursor()) {
+                    let (dx, dy) = (now.x - drag.mouse.x, now.y - drag.mouse.y);
+                    let s = if bypass() {
+                        Rect { left: drag.rect.left + dx, top: drag.rect.top + dy, right: drag.rect.right + dx, bottom: drag.rect.bottom + dy }
+                    } else {
+                        super::dragged(drag.rect, dx, dy, &screens())
+                    };
+                    let r = &mut *(lp.0 as *mut RECT);
+                    *r = RECT { left: s.left, top: s.top, right: s.right, bottom: s.bottom };
+                    return LRESULT(1);
+                }
+            }
+            _ => {}
         }
         DefSubclassProc(hwnd, msg, wp, lp)
     }
@@ -215,6 +262,30 @@ mod tests {
         assert_eq!(moved(r(1550, 300, 1930, 820), &s), r(1540, 300, 1920, 820));
         // Mostly on the right monitor, left edge just before it.
         assert_eq!(moved(r(1910, 300, 2480, 1080), &s), r(1920, 300, 2490, 1080));
+    }
+
+    #[test]
+    fn dragging_away_from_a_border_lets_go() {
+        let s = screens();
+        // Snapped flush to the left edge at the start of the drag.
+        let start = r(0, 300, 380, 820);
+        // Small mouse movements keep it on the border ...
+        assert_eq!(dragged(start, 5, 0, &s), start);
+        assert_eq!(dragged(start, 16, 0, &s), start);
+        // ... one pixel further and it follows the mouse again, without a jump back.
+        assert_eq!(dragged(start, 17, 0, &s), r(17, 300, 397, 820));
+        assert_eq!(dragged(start, 60, 0, &s), r(60, 300, 440, 820));
+        // Dragging along the border keeps it there.
+        assert_eq!(dragged(start, 3, 200, &s), r(0, 500, 380, 1020));
+    }
+
+    #[test]
+    fn resizing_lets_go_once_the_mouse_moves_back() {
+        // The grip reports the size from where the mouse is, so shrinking past the snap
+        // distance from the border frees the edge again.
+        let s = screens();
+        assert_eq!(resized(r(1500, 500, 1905, 900), &s, 220, 120), r(1500, 500, 1920, 900));
+        assert_eq!(resized(r(1500, 500, 1900, 900), &s, 220, 120), r(1500, 500, 1900, 900));
     }
 
     #[test]

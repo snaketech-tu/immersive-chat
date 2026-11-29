@@ -114,7 +114,7 @@ You can run the setup again any time from the tray icon. Left-click the tray ico
 | `Ctrl+Shift+O` | Show or hide the overlay |
 | `Ctrl+Shift+L` | Move and resize the overlay |
 
-Hold `Shift` while moving to place it freely without snapping.
+The overlay snaps to screen edges. Keep dragging to pull it off again, or hold `Shift` to skip snapping.
 
 </td>
     <td width="50%" valign="top">

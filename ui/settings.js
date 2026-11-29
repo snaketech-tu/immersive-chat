@@ -12,7 +12,7 @@
   const FIELDS = init.themes.fields;
   let lang = settings.general.language;
 
-  const js = (key, vars = {}) => ((S[lang] && S[lang][key]) || S.de[key] || key).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
+  const js = (key, vars = {}) => ((S[lang] && S[lang][key]) || S.en[key] || key).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
 
   // ------------------------------------------------------------------ i18n for static HTML
   function translatePage() {
@@ -320,7 +320,7 @@
     const box = $('#theme-editor');
     box.replaceChildren();
     box.classList.toggle('readonly', t.builtIn);
-    const labels = window.THEME_LABELS[lang] || window.THEME_LABELS.de;
+    const labels = window.THEME_LABELS[lang] || window.THEME_LABELS.en;
 
     const nameRow = document.createElement('label');
     nameRow.className = 'field';
