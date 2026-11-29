@@ -8,6 +8,7 @@ use crate::model::{Platform, Removal};
 use crate::platforms::kick::{BrowserJson, Kick};
 use crate::platforms::youtube::{self, YouTube};
 use crate::settings::{Bounds, Settings, SettingsFile};
+use crate::snap;
 use crate::themes;
 use crate::twitch::auth::{self, TokenFile, Tokens, User};
 use crate::twitch::{Login, Twitch, MAX_MESSAGE_LENGTH};
@@ -41,6 +42,13 @@ struct Area {
     w: f64,
     h: f64,
     scale: f64,
+}
+
+impl Area {
+    fn rect(&self) -> snap::Rect {
+        let (l, t) = (self.x.round() as i32, self.y.round() as i32);
+        snap::Rect { left: l, top: t, right: l + self.w.round() as i32, bottom: t + self.h.round() as i32 }
+    }
 }
 
 #[derive(Default)]
@@ -688,9 +696,13 @@ impl App {
             "overlay:set-size" => {
                 if from("overlay") && self.ui.lock().unwrap().edit_mode {
                     if let Some(w) = self.win("overlay") {
-                        let width = p["width"].as_f64().unwrap_or(380.0).max(220.0).round();
-                        let height = p["height"].as_f64().unwrap_or(400.0).max(120.0).round();
-                        let _ = w.set_size(tauri::LogicalSize::new(width, height));
+                        let width = p["width"].as_f64().unwrap_or(380.0).max(220.0);
+                        let height = p["height"].as_f64().unwrap_or(400.0).max(120.0);
+                        let b = self.overlay_bounds();
+                        let a = self.area_for(b);
+                        let r = snap::Rect { left: b.x, top: b.y, right: b.x + (width * a.scale).round() as i32, bottom: b.y + (height * a.scale).round() as i32 };
+                        let s = snap::snap_resize(r, a.rect(), (snap::DISTANCE * a.scale).round() as i32);
+                        let _ = w.set_size(tauri::PhysicalSize::new((s.right - s.left) as u32, (s.bottom - s.top) as u32));
                     }
                 }
                 Value::Null
@@ -1053,6 +1065,10 @@ fn build_windows(app: &Shared) -> tauri::Result<()> {
         .inner_size(b.width as f64 / scale, b.height as f64 / scale)
         .build()?;
     place_window(&overlay, b);
+    {
+        let hwnd = focus::hwnd_of(&overlay);
+        let _ = app.handle.run_on_main_thread(move || snap::install(hwnd));
+    }
     if cfg!(windows) {
         let _ = overlay.set_ignore_cursor_events(true);
     }
