@@ -1,3 +1,5 @@
+<img src="src-tauri/icons/icon.png" width="96" alt="Immersive Chat logo">
+
 # Immersive Chat
 
 **Your Twitch, YouTube and Kick chat, right on top of your game. Only you can see it.**
