@@ -109,6 +109,8 @@ pub struct Providers {
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub client_id: String,
+    /// The first-run setup was finished or skipped; it opens by itself only until then.
+    pub setup_done: bool,
     pub general: General,
     pub twitch: Twitch,
     pub youtube: YouTube,
@@ -222,6 +224,7 @@ pub fn sanitize(input: &Value) -> Settings {
     let lang = g.str("language", "de", 5);
     Settings {
         client_id: s.str("clientId", "", 64).chars().filter(char::is_ascii_alphanumeric).collect(),
+        setup_done: s.bool("setupDone", false),
         general: General {
             language: if lang == "en" { "en".into() } else { "de".into() },
             show_timestamps: g.bool("showTimestamps", false),
@@ -347,6 +350,18 @@ mod tests {
         assert_eq!(s.general.language, "de");
         assert_eq!(s.twitch.fade_timeout, 30);
         assert_eq!(s.hotkeys.reply, "Control+Shift+Enter");
+        assert!(!s.setup_done);
+    }
+
+    #[test]
+    fn setup_done_is_remembered() {
+        let s = Settings::default().patched(&json!({ "setupDone": true }));
+        assert!(s.setup_done);
+        let text = serde_json::to_string_pretty(&s).unwrap();
+        assert!(text.contains("\"setupDone\": true"));
+        assert!(sanitize(&serde_json::from_str::<Value>(&text).unwrap()).setup_done);
+        // Settings from before the setup existed: not done yet, so it shows once.
+        assert!(!sanitize(&json!({ "twitch": { "channel": "foo" } })).setup_done);
     }
 
     #[test]

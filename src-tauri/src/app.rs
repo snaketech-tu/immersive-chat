@@ -30,7 +30,7 @@ const REPLY_WIDTH_MIN: f64 = 400.0;
 const REPLY_WIDTH_MAX: f64 = 640.0;
 /// The pages that may talk to the Rust side. Every other window (the hidden one that loads
 /// Kick's channel data) shows a web page from the internet and gets no access.
-const PAGES: [&str; 3] = ["overlay", "reply", "settings"];
+const PAGES: [&str; 4] = ["overlay", "reply", "settings", "setup"];
 /// Windows refuses to open longer links (ShellExecute limit), so bug reports stay below it.
 const MAX_LINK: usize = 2000;
 
@@ -519,6 +519,45 @@ impl App {
         }
     }
 
+    // ------------------------------------------------------------------ first-run setup
+
+    /// The setup wizard: channel, optional Twitch login, hotkeys, overlay placement. It opens
+    /// by itself until it was finished or closed once, and from the tray or settings after.
+    fn open_setup(self: &Arc<Self>) {
+        if let Some(w) = self.win("setup") {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+            return;
+        }
+        let me = self.clone();
+        let built = WebviewWindowBuilder::new(&self.handle, "setup", WebviewUrl::App("setup.html".into()))
+            .title("Immersive Chat")
+            .inner_size(640.0, 680.0)
+            .min_inner_size(520.0, 560.0)
+            .center()
+            .background_color(tauri::window::Color(24, 24, 27, 255))
+            .build();
+        match built {
+            Ok(w) => w.on_window_event(move |e| {
+                if let WindowEvent::Destroyed = e {
+                    // Closed early counts as skipped: it can be opened again from the tray.
+                    me.finish_setup();
+                }
+            }),
+            Err(e) => log::error!("setup window: {e}"),
+        }
+    }
+
+    fn finish_setup(&self) {
+        if self.ui.lock().unwrap().edit_mode {
+            self.set_edit_mode(false);
+        }
+        if !self.settings().setup_done {
+            self.update_settings(&json!({ "setupDone": true }));
+        }
+    }
+
     // ------------------------------------------------------------------ hotkeys & tray
 
     fn register_hotkeys(&self) -> Vec<Value> {
@@ -599,6 +638,7 @@ impl App {
         menu.append(&MenuItem::with_id(h, "center", t("tray.center", &[]), true, None::<&str>)?)?;
         menu.append(&PredefinedMenuItem::separator(h)?)?;
         menu.append(&MenuItem::with_id(h, "settings", t("tray.settings", &[]), true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(h, "setup", t("tray.setup", &[]), true, None::<&str>)?)?;
         menu.append(&MenuItem::with_id(h, "config", t("tray.config", &[]), true, None::<&str>)?)?;
         menu.append(&MenuItem::with_id(h, "quit", t("tray.quit", &[]), true, None::<&str>)?)?;
         Ok(menu)
@@ -630,6 +670,7 @@ impl App {
             }
             "center" => self.center_overlay(),
             "settings" => self.open_settings(None),
+            "setup" => self.open_setup(),
             "config" => self.open_config_folder(),
             "quit" => {
                 self.twitch.stop();
@@ -768,8 +809,9 @@ impl App {
                 self.open_settings(Some("twitch"));
                 Value::Null
             }
-            // settings
-            "settings:update" | "auth:start" | "auth:logout" | "theme:import" | "theme:export" if !from("settings") => return Err("not allowed".into()),
+            // settings (the setup page may change settings and log in, nothing else)
+            "settings:update" | "auth:start" if !from("settings") && !from("setup") => return Err("not allowed".into()),
+            "auth:logout" | "theme:import" | "theme:export" if !from("settings") => return Err("not allowed".into()),
             "settings:update" => {
                 let before = self.settings();
                 let s = self.update_settings(&p);
@@ -893,6 +935,22 @@ impl App {
                 self.set_login(None);
                 if let Some((tk, _)) = old {
                     tokio::spawn(async move { auth::revoke(&cid, &tk.access_token).await });
+                }
+                Value::Null
+            }
+            // first-run setup
+            "setup:open" => {
+                self.open_setup();
+                Value::Null
+            }
+            "setup:finish" if !from("setup") => return Err("not allowed".into()),
+            "setup:finish" => {
+                self.finish_setup();
+                if p["openSettings"].as_bool() == Some(true) {
+                    self.open_settings(None);
+                }
+                if let Some(w) = self.win("setup") {
+                    let _ = w.close();
                 }
                 Value::Null
             }
@@ -1334,10 +1392,13 @@ pub fn run() {
                     crate::demo::start(me.ctx.clone());
                 }
                 let has_source = !s.twitch.channel.is_empty() || !s.youtube.source.is_empty() || !s.kick.channel.is_empty() || me.login.lock().unwrap().is_some();
+                let setup_done = s.setup_done;
                 let m2 = me.clone();
                 let _ = me.handle.run_on_main_thread(move || {
                     m2.update_tray();
-                    if !has_source {
+                    if !setup_done {
+                        m2.open_setup();
+                    } else if !has_source {
                         m2.open_settings(None);
                     }
                 });

@@ -34,7 +34,7 @@ Inspired by [Ghost Chat](https://getghostchat.com/), with all of its features, p
 
 **Connection**: after waking from sleep or hibernation, all chats reconnect right away. Dead connections (e.g. after switching Wi-Fi) are detected within a minute
 
-**Also**: tray menu (reply, overlay on/off, vanish mode, center, settings, config folder), English/German UI, "Report a bug" with diagnostics (also copied to the clipboard), update notice for new releases, launch at startup
+**Also**: first-run setup, tray menu (reply, overlay on/off, vanish mode, center, settings, setup, config folder), English/German UI, "Report a bug" with diagnostics (also copied to the clipboard), update notice for new releases, launch at startup
 
 ## Install
 
@@ -55,7 +55,7 @@ To try it without a live stream, set `IMMERSIVE_CHAT_DEMO=1` and sample messages
 
 ## Setup
 
-1. Start the app and the settings open. Later: right-click the tray icon.
+1. On the first start a short **setup** walks you through channel, optional Twitch login, the hotkeys and placing the overlay. Run it again any time from the tray menu ("Setup …") or Settings → Help. The steps below are the same by hand; the settings are a left-click on the tray icon.
 2. **Twitch**: enter your channel. To **reply**, create a free Client ID once:
    [Twitch Developer Console](https://dev.twitch.tv/console/apps/create) → any name, OAuth redirect URL `http://localhost`, category "Chat Bot", client type **Public** → copy the Client ID, paste it in, click "Log in with Twitch" and confirm the code in your browser. Done; the login is saved (encrypted by Windows).
 3. **YouTube / Kick**: enter the handle or channel name. No login needed.
@@ -88,7 +88,7 @@ src-tauri/src/platforms/    YouTube and Kick
 src-tauri/src/power.rs      detects waking from sleep
 src-tauri/src/i18n.json     all texts, German and English
 src-tauri/src/*.rs          pure logic (IRC, text, filters, themes, settings), with tests
-ui/                         overlay, reply box, settings (HTML/CSS/JS, no framework)
+ui/                         overlay, reply box, settings, first-run setup (HTML/CSS/JS, no framework)
 ```
 
 ## License
