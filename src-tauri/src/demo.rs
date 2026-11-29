@@ -11,11 +11,11 @@ const KAPPA: &str = "https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1
 fn line(i: usize) -> (Platform, &'static str, &'static str, Vec<Part>) {
     let kappa = Part::Emote { name: "Kappa".into(), url: KAPPA.into(), url2x: String::new(), provider: "twitch".into(), zero_width: false };
     match i % 5 {
-        0 => (Platform::Twitch, "Gamer42", "#FF7F50", vec![Part::text("Was für ein Clutch!! "), kappa]),
-        1 => (Platform::Youtube, "Mia", "#2BA640", vec![Part::text("Hallo aus YouTube 👋")]),
-        2 => (Platform::Kick, "Lena", "#53FC18", vec![Part::text("Kick-Chat ist auch da 🔥")]),
-        3 => (Platform::Twitch, "NightOwl", "#8A2BE2", vec![Part::Mention { text: "@SnakeTech".into(), login: "snaketech".into() }, Part::text(" welche Maus benutzt du?")]),
-        _ => (Platform::Twitch, "Pixel", "#1E90FF", vec![Part::text("GG, nächste Runde!")]),
+        0 => (Platform::Twitch, "Gamer42", "#FF7F50", vec![Part::text("What a clutch!! "), kappa]),
+        1 => (Platform::Youtube, "Mia", "#2BA640", vec![Part::text("Hello from YouTube 👋")]),
+        2 => (Platform::Kick, "Lena", "#53FC18", vec![Part::text("Kick chat is here too 🔥")]),
+        3 => (Platform::Twitch, "NightOwl", "#8A2BE2", vec![Part::Mention { text: "@SnakeTech".into(), login: "snaketech".into() }, Part::text(" which mouse do you use?")]),
+        _ => (Platform::Twitch, "Pixel", "#1E90FF", vec![Part::text("GG, next round!")]),
     }
 }
 
@@ -51,14 +51,14 @@ pub fn start(ctx: Ctx) {
                 let mut e = Message::new(Platform::Twitch, Kind::Event, "demo-sub");
                 e.login = "gamer42".into();
                 e.display_name = "Gamer42".into();
-                e.system = "Gamer42 hat für 12 Monate abonniert!".into();
+                e.system = "Gamer42 subscribed for 12 months!".into();
                 e.event_category = Some("subscriptions".into());
                 ctx.msg(e);
                 // An own message that Twitch refuses, to show the marking.
                 let mut own = Message::new(Platform::Twitch, Kind::Chat, "demo-self");
-                own.login = "du".into();
-                own.display_name = "Du".into();
-                own.color = readable("#A970FF", "du");
+                own.login = "you".into();
+                own.display_name = "You".into();
+                own.color = readable("#A970FF", "you");
                 own.is_self = true;
                 own.text = "GG".into();
                 own.parts = vec![Part::text("GG")];
