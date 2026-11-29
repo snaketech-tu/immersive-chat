@@ -48,6 +48,8 @@ struct Ui {
     edit_mode: bool,
     reply_open: bool,
     game_hwnd: Hwnd,
+    /// The window that was in front when edit mode started; it gets the focus back after.
+    edit_return_hwnd: Hwnd,
     reply_height: f64,
 }
 
@@ -337,10 +339,11 @@ impl App {
         self.win("overlay").and_then(|w| w.is_visible().ok()).unwrap_or(false)
     }
 
+    /// Always through the window library: a window shown behind its back still counts as
+    /// hidden there, and its next style change (click-through, focusable) hides it again.
+    /// The overlay is not focusable outside edit mode, so this does not take the game's focus.
     fn show_inactive(w: &WebviewWindow) {
-        if !focus::show_no_activate(focus::hwnd_of(w)) {
-            let _ = w.show();
-        }
+        let _ = w.show();
     }
 
     /// Show without taking the focus from the game; click-through unless in edit mode.
@@ -367,7 +370,18 @@ impl App {
     /// Edit mode = the opposite of Ghost Chat's "vanish": visible frame, draggable, clickable.
     fn set_edit_mode(&self, on: bool) {
         let Some(w) = self.win("overlay") else { return };
-        self.ui.lock().unwrap().edit_mode = on;
+        let own = focus::hwnd_of(&w);
+        let back_to = {
+            let mut ui = self.ui.lock().unwrap();
+            ui.edit_mode = on;
+            if on {
+                let fg = focus::foreground();
+                ui.edit_return_hwnd = if fg != own { fg } else { 0 };
+                0
+            } else {
+                std::mem::take(&mut ui.edit_return_hwnd)
+            }
+        };
         if on && !self.overlay_visible() {
             self.set_overlay_visible(true);
         }
@@ -377,6 +391,10 @@ impl App {
             let _ = w.set_focus();
         } else {
             self.save_overlay_bounds(None);
+            // Hand the focus back (game or settings) while the overlay still has it.
+            if focus::foreground() == own {
+                focus::restore(back_to);
+            }
         }
         self.emit("overlay:edit-mode", on);
         self.update_tray();

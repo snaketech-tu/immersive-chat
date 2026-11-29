@@ -11,7 +11,7 @@ mod imp {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_MENU};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, IsIconic, IsWindow, SetForegroundWindow, SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE,
+        GetForegroundWindow, IsIconic, IsWindow, SetForegroundWindow, SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     };
 
     fn h(v: Hwnd) -> HWND {
@@ -47,13 +47,6 @@ mod imp {
         }
     }
 
-    pub fn show_no_activate(w: Hwnd) -> bool {
-        unsafe {
-            let _ = ShowWindow(h(w), SW_SHOWNOACTIVATE);
-        }
-        true
-    }
-
     /// Some games push themselves above other topmost windows; put us back on top.
     pub fn keep_on_top(w: Hwnd) {
         unsafe {
@@ -72,9 +65,6 @@ mod imp {
     }
     pub fn bring_to_front(_: Hwnd) {}
     pub fn restore(_: Hwnd) -> bool {
-        false
-    }
-    pub fn show_no_activate(_: Hwnd) -> bool {
         false
     }
     pub fn keep_on_top(_: Hwnd) {}
