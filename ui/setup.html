@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <title>Immersive Chat</title>
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="setup.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">Immersive <b>Chat</b></div>
+    <ol id="dots" aria-hidden="true"></ol>
+  </header>
+
+  <main>
+    <!-- ======================================================= 1 WELCOME -->
+    <section data-step="welcome">
+      <h1 data-t="welcome.title"></h1>
+      <p class="lead" data-t="welcome.lead"></p>
+      <ul class="points">
+        <li data-t="welcome.p1"></li>
+        <li data-t="welcome.p2"></li>
+        <li data-t="welcome.p3"></li>
+      </ul>
+      <div class="card">
+        <h2 data-t="welcome.language"></h2>
+        <div class="choice" id="lang">
+          <button type="button" data-lang="de">Deutsch</button>
+          <button type="button" data-lang="en">English</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================= 2 CHANNEL -->
+    <section data-step="channel" hidden>
+      <h1 data-t="channel.title"></h1>
+      <p class="lead" data-t="channel.lead"></p>
+      <div class="card">
+        <label class="field col">
+          <span><span class="dot pf-icon-twitch"></span><span data-t="channel.twitch"></span></span>
+          <input id="twitch-channel" type="text" spellcheck="false" autocomplete="off" data-tp="channel.twitchPh" />
+        </label>
+        <p class="hint" data-t="channel.twitchHint"></p>
+        <p class="live" id="twitch-live"></p>
+        <details id="more-sources">
+          <summary data-t="channel.more"></summary>
+          <label class="field col">
+            <span><span class="dot pf-icon-youtube"></span>YouTube</span>
+            <input id="youtube-source" type="text" spellcheck="false" autocomplete="off" data-tp="channel.youtubePh" />
+          </label>
+          <label class="field col">
+            <span><span class="dot pf-icon-kick"></span>Kick</span>
+            <input id="kick-channel" type="text" spellcheck="false" autocomplete="off" data-tp="channel.kickPh" />
+          </label>
+        </details>
+      </div>
+      <p class="msg-error" id="channel-error" hidden></p>
+    </section>
+
+    <!-- ======================================================= 3 LOGIN -->
+    <section data-step="login" hidden>
+      <h1 data-t="login.title"></h1>
+      <p class="lead" data-t="login.lead"></p>
+      <div class="card" id="login-done" hidden>
+        <p class="ok-line" id="login-name"></p>
+        <p class="hint" data-t="login.doneHint"></p>
+      </div>
+      <div class="card" id="login-form">
+        <h2 data-t="login.clientTitle"></h2>
+        <p class="hint" data-t="login.clientWhy"></p>
+        <ol class="steps">
+          <li data-t="login.step1"></li>
+          <li data-t="login.step2"></li>
+          <li data-t="login.step3"></li>
+        </ol>
+        <label class="field col">
+          <span data-t="login.clientId"></span>
+          <input id="client-id" type="text" spellcheck="false" autocomplete="off" data-tp="login.clientIdPh" />
+        </label>
+        <div class="row">
+          <button type="button" id="btn-login" class="primary" data-t="login.button"></button>
+          <span id="auth-status"></span>
+        </div>
+        <div id="device-box" hidden>
+          <p data-t="login.device"></p>
+          <div class="code" id="device-code"></div>
+          <button type="button" id="btn-cancel-login" data-t="login.cancel"></button>
+        </div>
+      </div>
+      <p class="hint" data-t="login.later"></p>
+    </section>
+
+    <!-- ======================================================= 4 HOTKEYS -->
+    <section data-step="hotkeys" hidden>
+      <h1 data-t="hotkeys.title"></h1>
+      <p class="lead" data-t="hotkeys.lead"></p>
+      <div class="card">
+        <div class="hk-row"><div class="keys" data-hk="reply"></div><div><b data-t="hotkeys.reply"></b><p data-t="hotkeys.replyText"></p></div></div>
+        <div class="hk-row"><div class="keys" data-hk="editMode"></div><div><b data-t="hotkeys.edit"></b><p data-t="hotkeys.editText"></p></div></div>
+        <div class="hk-row"><div class="keys" data-hk="toggleOverlay"></div><div><b data-t="hotkeys.toggle"></b><p data-t="hotkeys.toggleText"></p></div></div>
+      </div>
+      <div class="card">
+        <h2 data-t="hotkeys.inBox"></h2>
+        <table class="keys-table">
+          <tr><td><kbd>Enter</kbd></td><td data-t="keys.enter"></td></tr>
+          <tr><td><kbd>Esc</kbd></td><td data-t="keys.esc"></td></tr>
+          <tr><td><kbd>Tab</kbd></td><td data-t="keys.tab"></td></tr>
+          <tr><td data-t="keys.ctrlEKeys"></td><td data-t="keys.ctrlE"></td></tr>
+          <tr><td data-t="keys.ctrlUpKeys"></td><td data-t="keys.ctrlUp"></td></tr>
+        </table>
+      </div>
+      <div class="card warn">
+        <p data-t="hotkeys.fullscreen"></p>
+      </div>
+      <p class="hint" data-t="hotkeys.change"></p>
+    </section>
+
+    <!-- ======================================================= 5 OVERLAY -->
+    <section data-step="overlay" hidden>
+      <h1 data-t="overlay.title"></h1>
+      <p class="lead" data-t="overlay.lead"></p>
+      <div class="card">
+        <div class="row">
+          <button type="button" id="btn-edit" class="primary"></button>
+          <button type="button" id="btn-center" data-t="overlay.center"></button>
+        </div>
+        <ul class="points small">
+          <li data-t="overlay.drag"></li>
+          <li data-t="overlay.resize"></li>
+          <li data-t="overlay.snap"></li>
+          <li data-t="overlay.saved"></li>
+        </ul>
+      </div>
+      <div class="card">
+        <label class="toggle"><input type="checkbox" id="hide-capture" /><span data-t="overlay.hideCapture"></span></label>
+        <p class="hint indent" data-t="overlay.hideCaptureHint"></p>
+      </div>
+    </section>
+
+    <!-- ======================================================= 6 DONE -->
+    <section data-step="done" hidden>
+      <h1 data-t="done.title"></h1>
+      <div class="card">
+        <ul class="summary" id="summary"></ul>
+      </div>
+      <div class="card">
+        <h2 data-t="done.trayTitle"></h2>
+        <p class="hint" data-t="done.tray"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <button type="button" id="btn-skip" class="link" data-t="nav.skip"></button>
+    <span class="spacer"></span>
+    <button type="button" id="btn-back" data-t="nav.back"></button>
+    <button type="button" id="btn-settings" data-t="nav.settings" hidden></button>
+    <button type="button" id="btn-next" class="primary"></button>
+  </footer>
+
+  <script src="bridge.js"></script>
+  <script src="setup-strings.js"></script>
+  <script src="setup.js"></script>
+</body>
+</html>

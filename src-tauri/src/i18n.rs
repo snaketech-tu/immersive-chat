@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
 
 static STRINGS: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("i18n.json")).expect("i18n.json"));
-/// The language chosen in the settings. German is the default, like in the settings.
-static ENGLISH: AtomicBool = AtomicBool::new(false);
+/// The language chosen in the settings. English is the default, like in the settings.
+static ENGLISH: AtomicBool = AtomicBool::new(true);
 
 pub fn strings() -> &'static Value {
     &STRINGS

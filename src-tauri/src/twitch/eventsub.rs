@@ -150,7 +150,7 @@ mod tests {
             &json!({ "id": "r1", "user_login": "bob", "user_name": "Bob", "user_input": "hi", "redeemed_at": "2024-01-01T00:00:00Z", "reward": { "title": "Hydrate", "cost": 12500 } }),
             &tw,
         );
-        assert_eq!(m.system, "Bob hat „Hydrate“ eingelöst (12.500)");
+        assert_eq!(m.system, "Bob redeemed “Hydrate” (12,500)");
         assert_eq!(m.timestamp, 1704067200000);
         assert_eq!(m.kind, Kind::Redemption);
         assert_eq!(thousands(999, "."), "999");

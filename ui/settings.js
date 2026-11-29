@@ -520,6 +520,7 @@
     setTimeout(() => { b.textContent = old; }, 1500);
   });
   $('#btn-config').addEventListener('click', () => api.send('open-config-folder'));
+  $('#btn-setup').addEventListener('click', () => api.send('setup:open'));
   $('#btn-bug').addEventListener('click', () => {
     const title = $('#bug-title').value.trim();
     let body = `**What happened?**\n${$('#bug-what').value.trim()}\n`;
