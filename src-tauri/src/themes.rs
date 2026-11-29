@@ -110,7 +110,7 @@ pub fn sanitize_theme(v: &Value) -> Value {
     if BUILT_IN.iter().any(|b| b["id"] == json!(id)) {
         id = format!("custom-{}-{}", id, fastrand::u32(..));
     }
-    let name = src.get("name").and_then(Value::as_str).map(|s| s.trim().chars().take(40).collect::<String>()).filter(|s| !s.is_empty()).unwrap_or_else(|| "Eigenes Theme".into());
+    let name = src.get("name").and_then(Value::as_str).map(|s| s.trim().chars().take(40).collect::<String>()).filter(|s| !s.is_empty()).unwrap_or_else(|| crate::i18n::t("theme.defaultName", &[]));
     let mut out = Map::new();
     out.insert("id".into(), json!(id));
     out.insert("name".into(), json!(name));

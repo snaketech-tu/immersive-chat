@@ -38,3 +38,17 @@ pub fn protect(data: &[u8]) -> Option<Vec<u8>> {
 pub fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
     Some(data.to_vec())
 }
+
+/// Development builds outside Windows store the login unencrypted: at least keep other
+/// users of the machine out. (On Windows the file is encrypted for the user account.)
+pub fn owner_only(path: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+    }
+}

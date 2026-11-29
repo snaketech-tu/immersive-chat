@@ -1,5 +1,6 @@
 :root { --bg: #18181b; --panel: #1f1f23; --line: #2e2e35; --muted: #a1a1aa; --text: #efeff1; }
 html, body { height: 100%; overflow: hidden; }
+:root { color-scheme: dark; }
 body { display: flex; background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px; user-select: auto; }
 a { color: #bf94ff; }
 code { background: #26262c; padding: 1px 5px; border-radius: 4px; }

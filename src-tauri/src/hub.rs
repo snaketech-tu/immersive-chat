@@ -88,6 +88,10 @@ impl Hub {
         m.fade_after = fade_after(&m, s);
         if m.kind != Kind::System {
             let mut r = self.recent.lock().unwrap();
+            // A source that reconnects replays its last messages (YouTube does): show each once.
+            if !m.id.is_empty() && r.iter().any(|o| o.platform == m.platform && o.id == m.id) {
+                return None;
+            }
             r.push_back(m.clone());
             while r.len() > RECENT_LIMIT {
                 r.pop_front();
@@ -156,6 +160,9 @@ mod tests {
             m
         };
         assert_eq!(hub.accept(mk(Platform::Twitch, "t1", "hello", true), &s).unwrap().fade_after, 9);
+        assert!(hub.accept(mk(Platform::Twitch, "t1", "hello", true), &s).is_none(), "same id again is a replay");
+        assert!(hub.accept(mk(Platform::Youtube, "t1", "other platform", false), &s).is_some());
+        hub.remove(&Removal { platform: Some(Platform::Youtube), all: true, ..Default::default() });
         assert!(hub.accept(mk(Platform::Twitch, "t2", "!cmd", true), &s).is_none());
         assert_eq!(hub.accept(mk(Platform::Kick, "k1", "hey", false), &s).unwrap().fade_after, 0);
         assert_eq!(hub.reply_targets().iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["t1"]);

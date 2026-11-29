@@ -9,7 +9,7 @@ Inspired by [Ghost Chat](https://getghostchat.com/), with all of its features, p
 **Overlay**
 - Transparent, always on top, every click passes through the overlay into the game ("vanish mode")
 - **Invisible to OBS, Discord and recordings** (Windows capture protection). Can be turned off if you do want to show the chat via window capture
-- Position and size are saved. Edit mode to move and resize it, plus "Center on screen"
+- Position and size are saved, exact to the pixel, also with several monitors and different scaling. Edit mode to move and resize it, plus "Center on screen"
 - Messages fade out after a configurable time (per platform, 1–300 s) and come back while you reply
 - "Waiting for chat messages …", timestamps, opacity, maximum message count, platform icons
 
@@ -34,7 +34,7 @@ Inspired by [Ghost Chat](https://getghostchat.com/), with all of its features, p
 
 **Connection**: after waking from sleep or hibernation, all chats reconnect right away. Dead connections (e.g. after switching Wi-Fi) are detected within a minute
 
-**Also**: tray menu (reply, overlay on/off, vanish mode, center, settings, config folder), English/German UI, "Report a bug" with diagnostics, update notice for new releases, launch at startup
+**Also**: tray menu (reply, overlay on/off, vanish mode, center, settings, config folder), English/German UI, "Report a bug" with diagnostics (also copied to the clipboard), update notice for new releases, launch at startup
 
 ## Install
 
@@ -78,6 +78,7 @@ To try it without a live stream, set `IMMERSIVE_CHAT_DEMO=1` and sample messages
 - **Focus back to the game**: when the hotkey is pressed, the app remembers the foreground window (the game) and brings it back with `SetForegroundWindow` after sending.
 - **Twitch**: IRC over WebSocket, login via the OAuth *Device Code Flow* (no client secret, no local server), token encrypted with Windows DPAPI, channel points via an EventSub WebSocket.
 - **YouTube**: the live chat endpoint of the YouTube website (polling). **Kick**: Kick's public Pusher WebSocket; if Cloudflare blocks the channel lookup, a hidden browser window loads it like a normal browser.
+- **Security**: only the app's own three pages can talk to the Rust side, and each one only for what it needs. Links open in the browser only if they are https links to Twitch, YouTube, Kick or GitHub. The Twitch token never appears in logs or diagnostics.
 - Settings: `%APPDATA%/de.snaketech.immersivechat/settings.json` (deleting it resets everything).
 
 ```
@@ -85,6 +86,7 @@ src-tauri/src/app.rs        windows, tray, hotkeys, login, link to the UI
 src-tauri/src/twitch/       chat, login, Helix, 7TV/BTTV/FFZ, channel points, send safety
 src-tauri/src/platforms/    YouTube and Kick
 src-tauri/src/power.rs      detects waking from sleep
+src-tauri/src/i18n.json     all texts, German and English
 src-tauri/src/*.rs          pure logic (IRC, text, filters, themes, settings), with tests
 ui/                         overlay, reply box, settings (HTML/CSS/JS, no framework)
 ```

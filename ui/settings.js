@@ -21,6 +21,11 @@
       const en = S.en[node.dataset.t];
       node.innerHTML = lang === 'en' && en ? en : node.dataset.de;
     }
+    for (const node of $$('[data-tp]')) {
+      if (node.dataset.dePh === undefined) node.dataset.dePh = node.placeholder;
+      const en = S.en[node.dataset.tp];
+      node.placeholder = lang === 'en' && en ? en : node.dataset.dePh;
+    }
     document.documentElement.lang = lang;
   }
 
@@ -467,12 +472,15 @@
   });
   $('#btn-config').addEventListener('click', () => api.send('open-config-folder'));
   $('#btn-bug').addEventListener('click', () => {
-    const title = $('#bug-title').value.trim() || 'Fehler';
-    let body = `**Was ist passiert?**\n${$('#bug-what').value.trim()}\n`;
+    const title = $('#bug-title').value.trim();
+    let body = `**What happened?**\n${$('#bug-what').value.trim()}\n`;
     const steps = $('#bug-steps').value.trim();
-    if (steps) body += `\n**Schritte**\n${steps}\n`;
-    if ($('#bug-diag').checked) api.invoke('bug:report', { title, body });
-    else api.send('open-external', `https://github.com/snaketech-tu/immersive-chat/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`);
+    if (steps) body += `\n**Steps to reproduce**\n${steps}\n`;
+    const diagnostics = $('#bug-diag').checked;
+    // The link can only carry a short excerpt (Windows limits its length), so the full
+    // diagnostics also go to the clipboard, ready to paste into the report.
+    if (diagnostics) api.invoke('diagnostics:copy').catch(() => {});
+    api.invoke('bug:report', { title, body, diagnostics });
   });
 
   function renderUpdate(u) {

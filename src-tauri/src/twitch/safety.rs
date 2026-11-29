@@ -1,6 +1,7 @@
 //! Twitch send safety: stay under the chat rate limit, block repeats Twitch would drop anyway,
 //! and match Twitch's answer (USERSTATE = accepted, NOTICE msg_* = refused) to the sent message.
 
+use crate::i18n::t;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
@@ -37,13 +38,13 @@ impl Safety {
         let limit = if privileged { LIMIT_PRIVILEGED } else { LIMIT_NORMAL };
         if self.sent.len() >= limit {
             let wait = ceil_secs(WINDOW.saturating_sub(now.duration_since(self.sent[0])));
-            return Err(format!("Twitch-Limit erreicht ({limit} Nachrichten in 30 s). Bitte noch {wait} s warten."));
+            return Err(t("safety.limit", &[("limit", &limit.to_string()), ("wait", &wait.to_string())]));
         }
         if !privileged {
             if let Some((last, at)) = &self.last_body {
                 if last == body && now.duration_since(*at) < DUPLICATE_WINDOW {
                     let wait = ceil_secs(DUPLICATE_WINDOW.saturating_sub(now.duration_since(*at)));
-                    return Err(format!("Gleiche Nachricht wie eben. Twitch blockt Wiederholungen 30 s lang (noch {wait} s)."));
+                    return Err(t("safety.duplicate", &[("wait", &wait.to_string())]));
                 }
             }
         }
@@ -96,7 +97,7 @@ impl Safety {
 
     /// After a reconnect nothing in flight will be answered any more.
     pub fn reset_pending(&mut self) -> Vec<Answer> {
-        self.pending.drain(..).map(|(id, _)| Answer::Refused(id, "Verbindung unterbrochen. Nachricht wurde evtl. nicht gesendet.".into())).collect()
+        self.pending.drain(..).map(|(id, _)| Answer::Refused(id, t("safety.lost", &[]))).collect()
     }
 }
 
@@ -110,31 +111,18 @@ pub fn is_refusal(msg_id: &str) -> bool {
 }
 
 pub fn refusal_reason(msg_id: &str, text: &str) -> String {
-    let r = match msg_id {
-        "msg_duplicate" => "Doppelte Nachricht: Twitch blockt gleiche Nachrichten innerhalb von 30 s.",
-        "msg_ratelimit" => "Zu schnell gesendet: Twitch-Limit erreicht.",
-        "msg_slowmode" => "Langsamer Modus aktiv: bitte kurz warten.",
-        "msg_followersonly" | "msg_followersonly_followed" | "msg_followersonly_zero" => "Nur-Follower-Modus aktiv.",
-        "msg_subsonly" => "Nur-Abonnenten-Modus aktiv.",
-        "msg_emoteonly" => "Nur-Emote-Modus aktiv.",
-        "msg_r9k" => "Unique-Chat-Modus: die Nachricht war nicht einzigartig.",
-        "msg_timedout" => "Du bist in diesem Kanal gerade getimeoutet.",
-        "msg_banned" => "Du bist in diesem Kanal gebannt.",
-        "msg_rejected" | "msg_rejected_mandatory" => "Von AutoMod oder den Kanalregeln abgelehnt.",
-        "msg_requires_verified_phone_number" => "Der Kanal verlangt eine verifizierte Telefonnummer.",
-        "msg_verified_email" => "Der Kanal verlangt eine bestätigte E-Mail-Adresse.",
-        "msg_channel_suspended" => "Der Kanal ist gesperrt.",
-        "msg_suspended" => "Dein Konto ist gesperrt.",
-        _ => "",
+    let key = match msg_id {
+        "msg_followersonly_followed" | "msg_followersonly_zero" => "msg_followersonly",
+        "msg_rejected_mandatory" => "msg_rejected",
+        other => other,
     };
-    if r.is_empty() {
-        if text.is_empty() {
-            "Von Twitch abgelehnt.".into()
-        } else {
-            format!("Von Twitch abgelehnt: {text}")
-        }
+    let key = format!("refusal.{key}");
+    if crate::i18n::strings()["de"].get(&key).is_some() {
+        t(&key, &[])
+    } else if text.is_empty() {
+        t("refusal.generic", &[])
     } else {
-        r.into()
+        t("refusal.genericText", &[("text", text)])
     }
 }
 
@@ -186,5 +174,7 @@ mod tests {
         assert!(s.sweep(t0 + Duration::from_secs(1)).is_empty());
         assert_eq!(s.sweep(t0 + Duration::from_secs(9)), vec![Answer::Accepted("self-3".into(), None)]);
         assert!(refusal_reason("msg_whatever", "Nope").contains("Nope"));
+        assert_eq!(refusal_reason("msg_followersonly_zero", "x"), refusal_reason("msg_followersonly", ""));
+        assert!(!refusal_reason("msg_slowmode", "").starts_with("refusal."));
     }
 }

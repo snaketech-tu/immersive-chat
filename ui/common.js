@@ -127,11 +127,16 @@
    * Own messages: "pending" (sent, waiting for Twitch), "rejected" (Twitch refused it,
    * e.g. duplicate or slow mode) or empty (delivered).
    */
+  let rejectedText = 'Refused by Twitch.';
+  function setRejectedText(text) {
+    rejectedText = text;
+  }
+
   function setDelivery(row, state, note) {
     row.classList.toggle('is-pending', state === 'pending');
     row.classList.toggle('is-rejected', state === 'rejected');
     row.querySelector('.delivery-note')?.remove();
-    if (state === 'rejected') row.appendChild(el('div', 'delivery-note', `⚠ ${note || 'Von Twitch abgelehnt.'}`));
+    if (state === 'rejected') row.appendChild(el('div', 'delivery-note', `⚠ ${note || rejectedText}`));
   }
 
   /** Apply a theme ({ vars, classes }) to the document. */
@@ -146,5 +151,5 @@
     return (key, vars = {}) => (table[key] ?? strings.de[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
   }
 
-  window.UI = { el, img, renderParts, renderBadges, renderMessage, setDelivery, time, applyTheme, translator };
+  window.UI = { el, img, renderParts, renderBadges, renderMessage, setDelivery, setRejectedText, time, applyTheme, translator };
 })();

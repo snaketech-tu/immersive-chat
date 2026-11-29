@@ -2,6 +2,7 @@
 
 use crate::http::client;
 use crate::hub::{Ctx, Ev};
+use crate::i18n::t;
 use crate::model::{now_ms, unique_id, Badge, Kind, Message, Platform, Removal, ReplyInfo};
 use crate::text::{readable, strip_kick_emotes, tokenize_kick};
 use futures_util::future::BoxFuture;
@@ -26,7 +27,7 @@ pub struct Info {
 }
 
 pub fn parse_channel(j: &Value) -> Result<Info, String> {
-    let chatroom_id = j["chatroom"]["id"].as_u64().ok_or("Kick hat keine Chat-ID geliefert.")?;
+    let chatroom_id = j["chatroom"]["id"].as_u64().ok_or_else(|| t("kick.noChatId", &[]))?;
     let mut sub_badges: Vec<(u64, String)> =
         j["subscriber_badges"].as_array().into_iter().flatten().filter_map(|b| Some((b["months"].as_u64().unwrap_or(0), b["badge_image"]["src"].as_str()?.to_string()))).collect();
     sub_badges.sort_by_key(|b| std::cmp::Reverse(b.0));
@@ -105,18 +106,19 @@ pub fn handle_event(event_name: &str, data: &Value, info: &Info, hide_badges: bo
         "App\\Events\\SubscriptionEvent" => {
             let u = s(&data["username"]);
             let months = data["months"].as_u64().unwrap_or(1);
-            let extra = if months > 1 { format!(" ({months} Monate)") } else { String::new() };
-            Ev::Msg(event(&u, format!("{u} hat abonniert{extra}")))
+            let text = if months > 1 { t("kick.subscribedMonths", &[("user", &u), ("months", &months.to_string())]) } else { t("kick.subscribed", &[("user", &u)]) };
+            Ev::Msg(event(&u, text))
         }
         "App\\Events\\GiftedSubscriptionsEvent" => {
             let g = s(&data["gifter_username"]);
             let n = data["gifted_usernames"].as_array().map(Vec::len).filter(|n| *n > 0).unwrap_or(1);
-            let who = if g.is_empty() { "Jemand".to_string() } else { g.clone() };
-            Ev::Msg(event(&g, format!("{who} hat {n} Abo{} verschenkt", if n > 1 { "s" } else { "" })))
+            let who = if g.is_empty() { t("kick.someone", &[]) } else { g.clone() };
+            let text = if n > 1 { t("kick.giftedN", &[("user", &who), ("n", &n.to_string())]) } else { t("kick.gifted1", &[("user", &who)]) };
+            Ev::Msg(event(&g, text))
         }
         "App\\Events\\StreamHostEvent" => {
             let h = s(&data["host_username"]);
-            Ev::Msg(event(&h, format!("{h} hostet mit {} Zuschauern", data["number_viewers"].as_u64().unwrap_or(0))))
+            Ev::Msg(event(&h, t("kick.host", &[("user", &h), ("viewers", &data["number_viewers"].as_u64().unwrap_or(0).to_string())])))
         }
         _ => return None,
     })
@@ -147,14 +149,24 @@ impl Kick {
             let mut retries = 0u32;
             let mut wake = crate::power::subscribe();
             let mut info: Option<Info> = None;
+            // The last lookup problem shown in the overlay, so it appears once and not on every retry.
+            let mut shown = String::new();
             loop {
-                ctx.status(Platform::Kick, "connecting", "", channel.clone());
+                if shown.is_empty() {
+                    ctx.status(Platform::Kick, "connecting", "", channel.clone());
+                }
                 if info.is_none() {
                     match lookup(&channel, fallback.as_ref()).await {
-                        Ok(i) => info = Some(i),
+                        Ok(i) => {
+                            info = Some(i);
+                            shown.clear();
+                        }
                         Err(e) => {
                             ctx.status(Platform::Kick, "error", e.clone(), channel.clone());
-                            ctx.system(Platform::Kick, format!("Kick: {e}"));
+                            if shown != e {
+                                ctx.system(Platform::Kick, t("kick.error", &[("error", &e)]));
+                                shown = e;
+                            }
                         }
                     }
                 }
@@ -179,13 +191,13 @@ impl Kick {
 
 pub async fn lookup(slug: &str, fallback: Option<&BrowserJson>) -> Result<Info, String> {
     let url = format!("https://kick.com/api/v2/channels/{}", url::form_urlencoded::byte_serialize(slug.as_bytes()).collect::<String>());
-    let res = client().get(&url).header("Accept", "application/json").send().await.map_err(|e| e.to_string())?;
+    let res = client().get(&url).header("Accept", "application/json").send().await.map_err(crate::http::describe)?;
     let status = res.status().as_u16();
     let j = match status {
-        404 => return Err(format!("Kanal „{slug}“ gibt es auf Kick nicht.")),
+        404 => return Err(t("kick.notFound", &[("channel", slug)])),
         200..=299 => res.json::<Value>().await.map_err(|e| e.to_string())?,
         403 | 429 if fallback.is_some() => (fallback.unwrap())(url).await?,
-        _ => return Err(format!("Kanal konnte nicht geladen werden ({status}).")),
+        _ => return Err(t("kick.loadFailed", &[("status", &status.to_string())])),
     };
     parse_channel(&j)
 }
@@ -234,7 +246,7 @@ async fn session(ctx: &Ctx, channel: &str, info: &Info, retries: &mut u32, wake:
                     connected = true;
                     *retries = 0;
                     ctx.status(Platform::Kick, "connected", "", channel);
-                    ctx.system(Platform::Kick, format!("Kick: verbunden mit {channel}"));
+                    ctx.system(Platform::Kick, t("kick.connected", &[("channel", channel)]));
                 }
             }
             "pusher:ping" => {

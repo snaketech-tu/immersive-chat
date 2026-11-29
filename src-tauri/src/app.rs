@@ -3,6 +3,7 @@
 
 use crate::focus::{self, Hwnd};
 use crate::hub::{Ctx, Ev, Hub};
+use crate::i18n::{self, t};
 use crate::model::{Platform, Removal};
 use crate::platforms::kick::{BrowserJson, Kick};
 use crate::platforms::youtube::{self, YouTube};
@@ -12,6 +13,7 @@ use crate::twitch::auth::{self, TokenFile, Tokens, User};
 use crate::twitch::{Login, Twitch, MAX_MESSAGE_LENGTH};
 use crate::updates::{self, Update};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
@@ -24,7 +26,22 @@ use tokio::task::JoinHandle;
 
 const REPO: &str = "snaketech-tu/immersive-chat";
 const REPLY_WIDTH_MIN: f64 = 400.0;
-static STRINGS: &str = include_str!("i18n.json");
+const REPLY_WIDTH_MAX: f64 = 640.0;
+/// The pages that may talk to the Rust side. Every other window (the hidden one that loads
+/// Kick's channel data) shows a web page from the internet and gets no access.
+const PAGES: [&str; 3] = ["overlay", "reply", "settings"];
+/// Windows refuses to open longer links (ShellExecute limit), so bug reports stay below it.
+const MAX_LINK: usize = 2000;
+
+/// A monitor's usable area in physical pixels, plus its scaling.
+#[derive(Clone, Copy)]
+struct Area {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    scale: f64,
+}
 
 #[derive(Default)]
 struct Ui {
@@ -51,16 +68,14 @@ pub struct App {
     tray: Mutex<Option<TrayIcon>>,
     shortcuts: Mutex<Vec<(Shortcut, &'static str)>>,
     save_tx: mpsc::UnboundedSender<()>,
-    strings: Value,
+    /// Only one login check at a time: refresh tokens are single-use, two checks running
+    /// together would make the second one fail and log the user out.
+    auth_lock: tokio::sync::Mutex<()>,
+    /// Times in a row Twitch chat refused a login that Twitch's own check accepts.
+    auth_failures: AtomicU32,
 }
 
 type Shared = Arc<App>;
-
-fn t(app: &App, key: &str, vars: &[(&str, &str)]) -> String {
-    let lang = app.settings().general.language;
-    let s = app.strings[&lang][key].as_str().or_else(|| app.strings["de"][key].as_str()).unwrap_or(key).to_string();
-    vars.iter().fold(s, |acc, (k, v)| acc.replace(&format!("{{{k}}}"), v))
-}
 
 impl App {
     pub fn settings(&self) -> Settings {
@@ -74,6 +89,7 @@ impl App {
             w.clone()
         };
         *crate::twitch::SETTINGS_VIEW.lock().unwrap() = Some((s.twitch.hide_badges, s.general.highlight_mentions));
+        i18n::set_lang(&s.general.language);
         let _ = self.save_tx.send(());
         s
     }
@@ -110,9 +126,20 @@ impl App {
     // ------------------------------------------------------------------ sources
 
     fn start_twitch(&self) {
+        self.start_twitch_as(false);
+    }
+
+    fn start_twitch_as(&self, read_only: bool) {
         let login = self.login.lock().unwrap().clone();
-        let client_id = self.settings().client_id;
-        self.twitch.start(self.ctx.clone(), login.map(|(tk, user)| Login { token: tk.access_token, user, client_id }));
+        let typed = self.settings().client_id;
+        self.twitch.start(
+            self.ctx.clone(),
+            login.map(|(tk, user)| {
+                // Helix only accepts the client ID the token was made for, whatever is typed now.
+                let client_id = if user.client_id.is_empty() { typed.clone() } else { user.client_id.clone() };
+                Login { token: tk.access_token, user, client_id, read_only }
+            }),
+        );
     }
 
     fn restart(&self, p: Platform) {
@@ -142,11 +169,24 @@ impl App {
         }
     }
 
+    /// The client ID for token calls: the one the login was made with, else the one typed
+    /// in the settings (which the user may have changed or cleared since).
+    fn token_client_id(&self) -> String {
+        let own = self.login.lock().unwrap().as_ref().map(|(_, u)| u.client_id.clone()).filter(|c| !c.is_empty());
+        own.unwrap_or_else(|| self.settings().client_id)
+    }
+
+    fn access_token(&self) -> Option<String> {
+        self.login.lock().unwrap().as_ref().map(|(t, _)| t.access_token.clone())
+    }
+
     fn set_login(&self, l: Option<(Tokens, User)>) {
-        let changed = self.login.lock().unwrap().as_ref().map(|(t, u)| (t.access_token.clone(), u.login.clone())) != l.as_ref().map(|(t, u)| (t.access_token.clone(), u.login.clone()));
+        let key = |x: Option<&(Tokens, User)>| x.map(|(t, u)| (t.access_token.clone(), u.login.clone()));
+        let changed = key(self.login.lock().unwrap().as_ref()) != key(l.as_ref());
         self.tokens.save(l.as_ref().map(|(t, _)| t));
         *self.login.lock().unwrap() = l;
         if changed {
+            self.auth_failures.store(0, Ordering::Relaxed);
             self.restart(Platform::Twitch);
             self.emit("chat:state", self.state());
             self.update_tray();
@@ -154,16 +194,67 @@ impl App {
     }
 
     /// Check the saved Twitch login (Twitch asks apps to do this hourly) and refresh it.
+    /// Also picks up a saved login that could not be checked at the last start (no internet).
     async fn revalidate(&self) {
-        let Some((tk, _)) = self.login.lock().unwrap().clone() else { return };
-        match auth::ensure_valid(&self.settings().client_id, &tk).await {
+        let _one_at_a_time = self.auth_lock.lock().await;
+        let before = self.access_token();
+        let current = self.login.lock().unwrap().as_ref().map(|(t, _)| t.clone());
+        let Some(tk) = current.or_else(|| self.tokens.load()) else { return };
+        // New tokens are stored at once: the old refresh token is used up by then.
+        // (Not after a logout in the meantime, which must stay a logout.)
+        let keep = |fresh: &Tokens| {
+            if self.access_token() != before {
+                return;
+            }
+            self.tokens.save(Some(fresh));
+            if let Some((t, _)) = self.login.lock().unwrap().as_mut() {
+                *t = fresh.clone();
+            }
+        };
+        let result = auth::ensure_valid(&self.token_client_id(), &tk, &keep).await;
+        let now = self.access_token();
+        // `keep` already put the refreshed token in place; Twitch itself still runs on the old one.
+        let refreshed = now != before && matches!(&result, Ok(Some((t, _))) if Some(&t.access_token) == now.as_ref());
+        if now != before && !refreshed {
+            return; // logged out or in anew while we were asking Twitch: that decision wins
+        }
+        match result {
             Ok(l) => {
                 if l.is_none() {
-                    self.system("Twitch: Anmeldung abgelaufen. Bitte in den Einstellungen neu anmelden.");
+                    self.system(&t("twitch.expired", &[]));
                 }
                 self.set_login(l);
+                if refreshed {
+                    self.restart(Platform::Twitch);
+                }
             }
-            Err(e) => log::warn!("Twitch-Login prüfen: {e}"),
+            Err(e) => log::warn!("Twitch login check: {e}"),
+        }
+    }
+
+    /// Twitch chat refused the login. Usually the token ran out: check and refresh it, then
+    /// connect again. If chat keeps refusing a token that Twitch's own check accepts, stay
+    /// connected read-only instead of trying forever.
+    async fn on_twitch_auth_failed(&self) {
+        let failures = self.auth_failures.fetch_add(1, Ordering::Relaxed) + 1;
+        let before = self.access_token();
+        self.revalidate().await;
+        let now = self.access_token();
+        if now.is_none() || now != before {
+            return; // logged out, or a fresh token already restarted Twitch
+        }
+        if failures >= 3 {
+            self.system(&t("twitch.chatRefused", &[]));
+            self.start_twitch_as(true);
+            self.emit("chat:state", self.state());
+            return;
+        }
+        if failures == 1 {
+            self.system(&t("twitch.loginRefused", &[]));
+        }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        if self.access_token() == now {
+            self.start_twitch();
         }
     }
 
@@ -173,75 +264,73 @@ impl App {
 
     // ------------------------------------------------------------------ overlay
 
-    fn monitors(&self) -> Vec<(f64, f64, f64, f64)> {
-        let mut out = vec![];
-        if let Ok(list) = self.handle.available_monitors() {
-            for m in list {
-                let f = m.scale_factor();
-                let wa = m.work_area();
-                out.push((wa.position.x as f64 / f, wa.position.y as f64 / f, wa.size.width as f64 / f, wa.size.height as f64 / f));
-            }
-        }
-        out
+    // Positions are kept in physical pixels. Scaled ("logical") coordinates depend on the
+    // monitor's scaling, so with two monitors at 100 % and 150 % the overlay would come back
+    // in the wrong place.
+
+    fn monitors(&self) -> Vec<Area> {
+        let area = |m: &tauri::Monitor| {
+            let wa = m.work_area();
+            Area { x: wa.position.x as f64, y: wa.position.y as f64, w: wa.size.width as f64, h: wa.size.height as f64, scale: m.scale_factor() }
+        };
+        self.handle.available_monitors().map(|l| l.iter().map(area).collect()).unwrap_or_default()
     }
 
-    fn primary_area(&self) -> (f64, f64, f64, f64) {
+    fn primary_area(&self) -> Area {
         self.handle
             .primary_monitor()
             .ok()
             .flatten()
             .map(|m| {
-                let f = m.scale_factor();
                 let wa = m.work_area();
-                (wa.position.x as f64 / f, wa.position.y as f64 / f, wa.size.width as f64 / f, wa.size.height as f64 / f)
+                Area { x: wa.position.x as f64, y: wa.position.y as f64, w: wa.size.width as f64, h: wa.size.height as f64, scale: m.scale_factor() }
             })
-            .unwrap_or((0.0, 0.0, 1920.0, 1040.0))
+            .or_else(|| self.monitors().first().copied())
+            .unwrap_or(Area { x: 0.0, y: 0.0, w: 1920.0, h: 1040.0, scale: 1.0 })
     }
 
-    fn area_for(&self, b: Bounds) -> (f64, f64, f64, f64) {
+    /// The monitor the middle of `b` is on.
+    fn area_for(&self, b: Bounds) -> Area {
         let (cx, cy) = (b.x as f64 + b.width as f64 / 2.0, b.y as f64 + b.height as f64 / 2.0);
-        self.monitors().into_iter().find(|(x, y, w, h)| cx >= *x && cx < x + w && cy >= *y && cy < y + h).unwrap_or_else(|| self.primary_area())
+        self.monitors().into_iter().find(|a| cx >= a.x && cx < a.x + a.w && cy >= a.y && cy < a.y + a.h).unwrap_or_else(|| self.primary_area())
     }
 
     fn default_bounds(&self) -> Bounds {
-        let (x, y, w, h) = self.primary_area();
-        let width = 380.0;
-        let height = 520f64.min((h * 0.55).round());
-        Bounds { x: (x + w - width - 24.0) as i32, y: (y + ((h - height) / 2.0).round()) as i32, width: width as u32, height: height as u32 }
+        default_bounds_in(self.primary_area())
     }
 
     /// Keep saved bounds usable when monitors changed since the last run.
     fn visible_bounds(&self, b: Option<Bounds>) -> Bounds {
-        let Some(b) = b else { return self.default_bounds() };
-        let (bx, by) = (b.x as f64, b.y as f64);
-        let on = self.monitors().iter().any(|(x, y, w, h)| bx + 60.0 > *x && bx < x + w - 60.0 && by + 40.0 > *y && by < y + h - 40.0);
-        if on {
-            b
-        } else {
-            self.default_bounds()
+        match b {
+            Some(b) if on_any_monitor(b, &self.monitors()) => b,
+            _ => self.default_bounds(),
         }
     }
 
     fn overlay_bounds(&self) -> Bounds {
         let Some(w) = self.win("overlay") else { return self.default_bounds() };
-        let f = w.scale_factor().unwrap_or(1.0);
         match (w.outer_position(), w.inner_size()) {
-            (Ok(p), Ok(s)) => Bounds { x: (p.x as f64 / f).round() as i32, y: (p.y as f64 / f).round() as i32, width: (s.width as f64 / f).round() as u32, height: (s.height as f64 / f).round() as u32 },
+            (Ok(p), Ok(s)) if s.width > 0 && s.height > 0 => Bounds { x: p.x, y: p.y, width: s.width, height: s.height },
             _ => self.default_bounds(),
         }
     }
 
     fn set_overlay_bounds(&self, b: Bounds) {
         if let Some(w) = self.win("overlay") {
-            let _ = w.set_position(tauri::LogicalPosition::new(b.x as f64, b.y as f64));
-            let _ = w.set_size(tauri::LogicalSize::new(b.width as f64, b.height as f64));
+            place_window(&w, b);
         }
         self.save_overlay_bounds(Some(b));
     }
 
     fn save_overlay_bounds(&self, b: Option<Bounds>) {
         let b = b.unwrap_or_else(|| self.overlay_bounds());
-        self.update_settings(&json!({ "overlay": { "bounds": b } }));
+        // Windows parks minimised windows at -32000/-32000: never remember that.
+        if b.x <= -30_000 || b.y <= -30_000 {
+            return;
+        }
+        if self.settings().overlay.bounds != Some(b) {
+            self.update_settings(&json!({ "overlay": { "bounds": b } }));
+        }
     }
 
     fn overlay_visible(&self) -> bool {
@@ -295,8 +384,8 @@ impl App {
 
     fn center_overlay(&self) {
         let b = self.overlay_bounds();
-        let (x, y, w, h) = self.area_for(b);
-        self.set_overlay_bounds(Bounds { x: (x + (w - b.width as f64) / 2.0).round() as i32, y: (y + (h - b.height as f64) / 2.0).round() as i32, ..b });
+        let a = self.area_for(b);
+        self.set_overlay_bounds(Bounds { x: (a.x + (a.w - b.width as f64) / 2.0).round() as i32, y: (a.y + (a.h - b.height as f64) / 2.0).round() as i32, ..b });
         if !self.overlay_visible() {
             self.set_overlay_visible(true);
         }
@@ -313,18 +402,13 @@ impl App {
 
     // ------------------------------------------------------------------ reply box
 
+    /// Put the reply box under the overlay (above it when there is no room). `height` is in
+    /// scaled pixels, as the page reports it.
     fn place_reply(&self, height: f64) {
         let Some(w) = self.win("reply") else { return };
         self.ui.lock().unwrap().reply_height = height;
         let ob = self.overlay_bounds();
-        let (dx, dy, dw, dh) = self.area_for(ob);
-        let width = REPLY_WIDTH_MIN.max((ob.width as f64).min(640.0));
-        let x = (ob.x as f64).max(dx).min(dx + dw - width);
-        let below = dy + dh - (ob.y as f64 + ob.height as f64);
-        let y = if below >= height + 8.0 { ob.y as f64 + ob.height as f64 + 6.0 } else { ob.y as f64 - height - 6.0 };
-        let y = y.max(dy).min(dy + dh - height);
-        let _ = w.set_size(tauri::LogicalSize::new(width.round(), height.round()));
-        let _ = w.set_position(tauri::LogicalPosition::new(x.round(), y.round()));
+        place_window(&w, reply_bounds(ob, self.area_for(ob), height));
     }
 
     fn open_reply(&self) {
@@ -359,11 +443,13 @@ impl App {
         };
         self.emit("overlay:reply-mode", json!({ "active": false }));
         self.emit("reply:closed", ());
-        if let Some(w) = self.win("reply") {
-            let _ = w.hide();
-        }
+        // Hand the focus back while the reply box still has it: Windows only lets the
+        // foreground program choose the next foreground window.
         if restore_focus && self.settings().general.restore_focus && game != 0 {
             focus::restore(game);
+        }
+        if let Some(w) = self.win("reply") {
+            let _ = w.hide();
         }
     }
 
@@ -394,7 +480,7 @@ impl App {
                     me.register_hotkeys(); // in case recording a hotkey was interrupted
                 }
             }),
-            Err(e) => log::error!("Einstellungen: {e}"),
+            Err(e) => log::error!("settings window: {e}"),
         }
     }
 
@@ -419,6 +505,16 @@ impl App {
         failed
     }
 
+    /// Tell the user in the overlay when a hotkey could not be registered.
+    fn report_hotkeys(&self, failed: &[Value]) {
+        if failed.is_empty() {
+            return;
+        }
+        log::warn!("hotkeys already in use: {failed:?}");
+        let keys: Vec<&str> = failed.iter().filter_map(|f| f["accel"].as_str()).collect();
+        self.system(&t("hotkeys.busy", &[("keys", &keys.join(", "))]));
+    }
+
     fn on_shortcut(self: &Arc<Self>, sc: &Shortcut) {
         let action = self.shortcuts.lock().unwrap().iter().find(|(s, _)| s == sc).map(|(_, a)| *a);
         match action {
@@ -437,10 +533,10 @@ impl App {
         let on: Vec<String> = [("Twitch", &p.twitch), ("YouTube", &p.youtube), ("Kick", &p.kick)]
             .into_iter()
             .filter(|(_, s)| s.state != "off")
-            .map(|(n, s)| format!("{n}: {}", t(self, &format!("state.{}", s.state), &[])))
+            .map(|(n, s)| format!("{n}: {}", t(&format!("state.{}", s.state), &[])))
             .collect();
         if on.is_empty() {
-            t(self, "tray.noSource", &[])
+            t("tray.noSource", &[])
         } else {
             on.join(" · ")
         }
@@ -454,22 +550,22 @@ impl App {
         let menu = Menu::new(h)?;
         menu.append(&MenuItem::with_id(h, "status", self.status_line(), false, None::<&str>)?)?;
         let who = match &user {
-            Some(l) => t(self, "tray.loggedIn", &[("login", l)]),
-            None => t(self, "tray.loggedOut", &[]),
+            Some(l) => t("tray.loggedIn", &[("login", l)]),
+            None => t("tray.loggedOut", &[]),
         };
         menu.append(&MenuItem::with_id(h, "user", who, false, None::<&str>)?)?;
         if let Some(u) = self.update.lock().unwrap().as_ref() {
-            menu.append(&MenuItem::with_id(h, "update", t(self, "tray.update", &[("version", &u.version)]), true, None::<&str>)?)?;
+            menu.append(&MenuItem::with_id(h, "update", t("tray.update", &[("version", &u.version)]), true, None::<&str>)?)?;
         }
         menu.append(&PredefinedMenuItem::separator(h)?)?;
-        menu.append(&MenuItem::with_id(h, "reply", format!("{}  ({})", t(self, "tray.reply", &[]), hk.reply), true, None::<&str>)?)?;
-        menu.append(&CheckMenuItem::with_id(h, "show", t(self, "tray.show", &[]), true, self.overlay_visible(), None::<&str>)?)?;
-        menu.append(&CheckMenuItem::with_id(h, "vanish", t(self, "tray.vanish", &[]), true, !edit, None::<&str>)?)?;
-        menu.append(&MenuItem::with_id(h, "center", t(self, "tray.center", &[]), true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(h, "reply", format!("{}  ({})", t("tray.reply", &[]), hk.reply), true, None::<&str>)?)?;
+        menu.append(&CheckMenuItem::with_id(h, "show", t("tray.show", &[]), true, self.overlay_visible(), None::<&str>)?)?;
+        menu.append(&CheckMenuItem::with_id(h, "vanish", t("tray.vanish", &[]), true, !edit, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(h, "center", t("tray.center", &[]), true, None::<&str>)?)?;
         menu.append(&PredefinedMenuItem::separator(h)?)?;
-        menu.append(&MenuItem::with_id(h, "settings", t(self, "tray.settings", &[]), true, None::<&str>)?)?;
-        menu.append(&MenuItem::with_id(h, "config", t(self, "tray.config", &[]), true, None::<&str>)?)?;
-        menu.append(&MenuItem::with_id(h, "quit", t(self, "tray.quit", &[]), true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(h, "settings", t("tray.settings", &[]), true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(h, "config", t("tray.config", &[]), true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(h, "quit", t("tray.quit", &[]), true, None::<&str>)?)?;
         Ok(menu)
     }
 
@@ -479,7 +575,7 @@ impl App {
             Ok(m) => {
                 let _ = tray.set_menu(Some(m));
             }
-            Err(e) => log::warn!("Tray: {e}"),
+            Err(e) => log::warn!("tray: {e}"),
         }
         let _ = tray.set_tooltip(Some(format!("Immersive Chat – {}", self.status_line())));
     }
@@ -487,8 +583,8 @@ impl App {
     fn on_menu(self: &Arc<Self>, id: &str) {
         match id {
             "update" => {
-                if let Some(u) = self.update.lock().unwrap().clone() {
-                    let _ = self.handle.opener().open_url(u.url, None::<&str>);
+                if let Some(u) = self.update.lock().unwrap().clone().and_then(|u| safe_link(&u.url)) {
+                    let _ = self.handle.opener().open_url(u.as_str(), None::<&str>);
                 }
             }
             "reply" => self.open_reply(),
@@ -530,11 +626,11 @@ impl App {
                 "Twitch: {} {} ({})",
                 p["twitch"]["state"].as_str().unwrap_or(""),
                 if s.twitch.channel.is_empty() { "-" } else { &s.twitch.channel },
-                if st["user"].is_null() { "anonym" } else { "angemeldet" }
+                if st["user"].is_null() { "anonymous" } else { "logged in" }
             ),
             format!("YouTube: {} {}", p["youtube"]["state"].as_str().unwrap_or(""), p["youtube"]["detail"].as_str().unwrap_or("")),
             format!("Kick: {} {}", p["kick"]["state"].as_str().unwrap_or(""), p["kick"]["detail"].as_str().unwrap_or("")),
-            format!("Capture-Schutz: {} · Fokus-Helfer: {}", s.general.hide_from_capture, focus::AVAILABLE),
+            format!("Capture protection: {} · focus helper: {} · language: {}", s.general.hide_from_capture, focus::AVAILABLE, s.general.language),
             "--- Log ---".into(),
         ];
         lines.extend(crate::logbuf::lines(40));
@@ -544,6 +640,9 @@ impl App {
     // ------------------------------------------------------------------ IPC
 
     async fn ipc(self: Arc<Self>, label: String, channel: String, p: Value) -> Result<Value, String> {
+        if !PAGES.contains(&label.as_str()) {
+            return Err("not allowed".into());
+        }
         let from = |l: &str| label == l;
         let ok = json!({ "ok": true });
         Ok(match channel.as_str() {
@@ -557,7 +656,7 @@ impl App {
                     "platform": if cfg!(windows) { "win32" } else { std::env::consts::OS },
                     "focusHelper": focus::AVAILABLE,
                     "version": self.handle.package_info().version.to_string(),
-                    "strings": self.strings,
+                    "strings": i18n::strings(),
                     "themes": { "builtIn": *themes::BUILT_IN, "fields": themes::fields_json() },
                     "update": *self.update.lock().unwrap(),
                     "configPath": self.config_dir(),
@@ -579,7 +678,9 @@ impl App {
                 Value::Null
             }
             "overlay:edit-done" => {
-                self.set_edit_mode(false);
+                if from("overlay") {
+                    self.set_edit_mode(false);
+                }
                 Value::Null
             }
             "overlay:toggle-edit" => {
@@ -597,6 +698,7 @@ impl App {
             }
             // reply
             "reply:get-emotes" => json!({ "emotes": self.twitch.emote_list(), "emoji": crate::emoji::DATA["emoji"], "groups": crate::emoji::DATA["groups"] }),
+            "reply:send" if !from("reply") => return Err("not allowed".into()),
             "reply:send" => {
                 let parent = p["replyTo"].as_str().and_then(|id| self.hub.find(id)).filter(|m| m.platform == Platform::Twitch);
                 match self.twitch.send(&self.ctx, p["text"].as_str().unwrap_or_default(), parent) {
@@ -624,6 +726,7 @@ impl App {
                 Value::Null
             }
             // settings
+            "settings:update" | "auth:start" | "auth:logout" | "theme:import" | "theme:export" if !from("settings") => return Err("not allowed".into()),
             "settings:update" => {
                 let before = self.settings();
                 let s = self.update_settings(&p);
@@ -639,7 +742,7 @@ impl App {
                     let al = self.handle.autolaunch();
                     let r = if s.general.launch_at_startup { al.enable() } else { al.disable() };
                     if let Err(e) = r {
-                        log::warn!("Autostart: {e}");
+                        log::warn!("autostart: {e}");
                     }
                 }
                 self.apply_settings(&before, &s);
@@ -666,7 +769,7 @@ impl App {
                     .handle
                     .dialog()
                     .file()
-                    .set_title("Theme exportieren")
+                    .set_title(t("theme.exportTitle", &[]))
                     .set_file_name(format!("{name}.theme.json"))
                     .add_filter("Immersive Chat Theme", &["json"])
                     .blocking_save_file();
@@ -680,7 +783,7 @@ impl App {
             }
             "theme:import" => {
                 use tauri_plugin_dialog::DialogExt;
-                let path = self.handle.dialog().file().set_title("Theme importieren").add_filter("Theme", &["json"]).blocking_pick_file();
+                let path = self.handle.dialog().file().set_title(t("theme.importTitle", &[])).add_filter("Theme", &["json"]).blocking_pick_file();
                 let Some(path) = path.and_then(|p| p.into_path().ok()) else { return Ok(json!({ "ok": false })) };
                 let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()));
                 match raw {
@@ -694,8 +797,8 @@ impl App {
                         self.emit("settings:changed", self.view());
                         json!({ "ok": true, "settings": s, "id": id })
                     }
-                    Ok(_) => json!({ "ok": false, "error": "Datei ist kein gültiges Theme." }),
-                    Err(e) => json!({ "ok": false, "error": format!("Datei ist kein gültiges Theme: {e}") }),
+                    Ok(_) => json!({ "ok": false, "error": t("theme.invalid", &[]) }),
+                    Err(e) => json!({ "ok": false, "error": format!("{} ({e})", t("theme.invalid", &[])) }),
                 }
             }
             "youtube:detect" => match youtube::detect(p.as_str().unwrap_or_default()).await {
@@ -718,12 +821,14 @@ impl App {
                 let task = tokio::spawn(async move {
                     let r = async {
                         let tokens = auth::poll_device_token(&client_id, &device).await?;
-                        auth::validate(&tokens.access_token).await?.map(|u| (tokens, u)).ok_or_else(|| "Token wurde von Twitch nicht bestätigt.".to_string())
+                        auth::validate(&tokens.access_token).await?.map(|u| (tokens, u)).ok_or_else(|| t("auth.notConfirmed", &[]))
                     }
                     .await;
                     match r {
                         Ok((tk, user)) => {
                             let login = user.login.clone();
+                            // Not in the middle of a running login check.
+                            let _one_at_a_time = me.auth_lock.lock().await;
                             me.set_login(Some((tk, user)));
                             me.emit("auth:status", json!({ "status": "success", "login": login }));
                         }
@@ -741,9 +846,9 @@ impl App {
             }
             "auth:logout" => {
                 let old = self.login.lock().unwrap().clone();
+                let cid = self.token_client_id();
                 self.set_login(None);
                 if let Some((tk, _)) = old {
-                    let cid = self.settings().client_id;
                     tokio::spawn(async move { auth::revoke(&cid, &tk.access_token).await });
                 }
                 Value::Null
@@ -751,12 +856,10 @@ impl App {
             // help
             "diagnostics:get" => json!(self.diagnostics()),
             "bug:report" => {
-                let body = format!("{}\n\n<details><summary>Diagnose</summary>\n\n```\n{}\n```\n</details>", p["body"].as_str().unwrap_or(""), self.diagnostics());
-                let body: String = body.chars().take(6000).collect();
-                let enc = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
-                let title = p["title"].as_str().filter(|t| !t.is_empty()).unwrap_or("Fehler");
-                let u = format!("https://github.com/{REPO}/issues/new?title={}&body={}", enc(title), enc(&body));
-                let _ = self.handle.opener().open_url(u, None::<&str>);
+                let diag = if p["diagnostics"].as_bool() == Some(false) { String::new() } else { self.diagnostics() };
+                let title = p["title"].as_str().map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Bug report");
+                let link = issue_link(title, p["body"].as_str().unwrap_or(""), &diag);
+                let _ = self.handle.opener().open_url(link, None::<&str>);
                 json!(true)
             }
             "open-config-folder" => {
@@ -764,17 +867,80 @@ impl App {
                 Value::Null
             }
             "open-external" => {
-                if let Some(u) = p.as_str().and_then(|s| url::Url::parse(s).ok()) {
-                    let host = u.host_str().unwrap_or_default();
-                    let allowed = ["twitch.tv", "github.com", "youtube.com", "kick.com"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")));
-                    if u.scheme() == "https" && allowed {
-                        let _ = self.handle.opener().open_url(u.as_str(), None::<&str>);
-                    }
+                if let Some(u) = p.as_str().and_then(safe_link) {
+                    let _ = self.handle.opener().open_url(u.as_str(), None::<&str>);
                 }
                 Value::Null
             }
-            other => return Err(format!("unbekannter Kanal: {other}")),
+            other => return Err(format!("unknown channel: {other}")),
         })
+    }
+}
+
+/// First start: right edge of the main monitor, vertically centred.
+fn default_bounds_in(a: Area) -> Bounds {
+    let width = (380.0 * a.scale).round().min(a.w);
+    let height = (520.0 * a.scale).min(a.h * 0.55).round();
+    let x = (a.x + a.w - width - 24.0 * a.scale).max(a.x);
+    Bounds { x: x.round() as i32, y: (a.y + (a.h - height) / 2.0).round() as i32, width: width as u32, height: height as u32 }
+}
+
+/// True when enough of the overlay is on some monitor to see and grab it.
+fn on_any_monitor(b: Bounds, monitors: &[Area]) -> bool {
+    let (bx, by) = (b.x as f64, b.y as f64);
+    monitors.iter().any(|a| bx + 60.0 > a.x && bx < a.x + a.w - 60.0 && by + 40.0 > a.y && by < a.y + a.h - 40.0)
+}
+
+/// Where the reply box goes for an overlay at `ob` on monitor `a`: below the overlay, above
+/// it when there is no room, and always fully on that monitor. `height` is in scaled pixels.
+fn reply_bounds(ob: Bounds, a: Area, height: f64) -> Bounds {
+    let width = (ob.width as f64).clamp(REPLY_WIDTH_MIN * a.scale, REPLY_WIDTH_MAX * a.scale).min(a.w).round();
+    let h = (height * a.scale).round().min(a.h);
+    let gap = (6.0 * a.scale).round();
+    let bottom = ob.y as f64 + ob.height as f64;
+    let x = (ob.x as f64).min(a.x + a.w - width).max(a.x);
+    let y = if a.y + a.h - bottom >= h + gap { bottom + gap } else { ob.y as f64 - h - gap };
+    let y = y.min(a.y + a.h - h).max(a.y);
+    Bounds { x: x.round() as i32, y: y.round() as i32, width: width as u32, height: h as u32 }
+}
+
+/// Move first, then size: moving to a monitor with another scaling makes Windows rescale
+/// the window, and the size set afterwards is the one that counts.
+fn place_window(w: &WebviewWindow, b: Bounds) {
+    let _ = w.set_position(tauri::PhysicalPosition::new(b.x, b.y));
+    let _ = w.set_size(tauri::PhysicalSize::new(b.width, b.height));
+}
+
+/// A link for the browser: https on one of the sites the app itself links to.
+fn safe_link(raw: &str) -> Option<url::Url> {
+    let u = url::Url::parse(raw).ok()?;
+    let host = u.host_str()?;
+    let known = ["twitch.tv", "github.com", "youtube.com", "kick.com"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")));
+    (u.scheme() == "https" && known).then_some(u)
+}
+
+/// The "new issue" link for a bug report. Windows cannot open very long links, so the
+/// diagnostics are cut from the top (oldest log lines first) until it fits.
+fn issue_link(title: &str, text: &str, diagnostics: &str) -> String {
+    let enc = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
+    let title: String = title.chars().take(120).collect();
+    let mut text: String = text.chars().take(1500).collect();
+    let mut lines: Vec<&str> = diagnostics.lines().collect();
+    loop {
+        let body = if lines.is_empty() { text.clone() } else { format!("{text}\n\n<details><summary>Diagnostics</summary>\n\n```\n{}\n```\n</details>", lines.join("\n")) };
+        let link = format!("https://github.com/{REPO}/issues/new?title={}&body={}", enc(&title), enc(&body));
+        if link.len() <= MAX_LINK {
+            return link;
+        }
+        if lines.len() > 5 {
+            lines.remove(5); // keep the five summary lines, drop the oldest log line
+        } else if !lines.is_empty() {
+            lines.clear();
+        } else if text.chars().count() > 20 {
+            text = text.chars().take(text.chars().count() * 3 / 4).collect();
+        } else {
+            return link;
+        }
     }
 }
 
@@ -818,7 +984,7 @@ fn browser_json(handle: AppHandle) -> BrowserJson {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', check); else check();
 })();"#;
-            let target: url::Url = url.parse().map_err(|_| "ungültige Adresse".to_string())?;
+            let target: url::Url = url.parse().map_err(|_| t("kick.timeout", &[]))?;
             let tx2 = tx.clone();
             let w = WebviewWindowBuilder::new(&handle, &label, WebviewUrl::External(target))
                 .visible(false)
@@ -840,7 +1006,7 @@ fn browser_json(handle: AppHandle) -> BrowserJson {
             let _ = w.destroy();
             match r {
                 Ok(Ok(text)) => serde_json::from_str(&text).map_err(|e| e.to_string()),
-                _ => Err("Zeitüberschreitung beim Laden".into()),
+                _ => Err(t("kick.timeout", &[])),
             }
         })
     })
@@ -849,6 +1015,7 @@ fn browser_json(handle: AppHandle) -> BrowserJson {
 fn build_windows(app: &Shared) -> tauri::Result<()> {
     let s = app.settings();
     let b = app.visible_bounds(s.overlay.bounds);
+    let scale = app.area_for(b).scale.max(0.5);
     let overlay = WebviewWindowBuilder::new(&app.handle, "overlay", WebviewUrl::App("overlay.html".into()))
         .title("Immersive Chat Overlay")
         .transparent(true)
@@ -864,17 +1031,22 @@ fn build_windows(app: &Shared) -> tauri::Result<()> {
         .focusable(false)
         .visible(false)
         .content_protected(s.general.hide_from_capture)
-        .position(b.x as f64, b.y as f64)
-        .inner_size(b.width as f64, b.height as f64)
+        // Rough size for the first frame; `place_window` then sets the exact pixels.
+        .inner_size(b.width as f64 / scale, b.height as f64 / scale)
         .build()?;
+    place_window(&overlay, b);
     if cfg!(windows) {
         let _ = overlay.set_ignore_cursor_events(true);
     }
     {
         let me = app.clone();
         overlay.on_window_event(move |e| {
+            // Only what the user does in edit mode is remembered. Windows also moves windows on
+            // its own (monitor unplugged, resolution changed), and that must not overwrite it.
             if let WindowEvent::Moved(_) | WindowEvent::Resized(_) = e {
-                me.save_overlay_bounds(None);
+                if me.ui.lock().unwrap().edit_mode {
+                    me.save_overlay_bounds(None);
+                }
             }
         });
     }
@@ -894,7 +1066,7 @@ fn build_windows(app: &Shared) -> tauri::Result<()> {
     }
 
     let reply = WebviewWindowBuilder::new(&app.handle, "reply", WebviewUrl::App("reply.html".into()))
-        .title("Immersive Chat Antwort")
+        .title("Immersive Chat Reply")
         .transparent(true)
         .decorations(false)
         .shadow(false)
@@ -948,6 +1120,9 @@ fn spawn_event_loop(app: Shared, mut rx: mpsc::UnboundedReceiver<Ev>) {
         while let Some(ev) = rx.recv().await {
             match ev {
                 Ev::Status(p, s) => {
+                    if p == Platform::Twitch && s.state == "connected" && app.twitch.can_send() {
+                        app.auth_failures.store(0, Ordering::Relaxed);
+                    }
                     app.hub.set_status(p, s);
                     app.emit("chat:state", app.state());
                     let me = app.clone();
@@ -970,14 +1145,7 @@ fn spawn_event_loop(app: Shared, mut rx: mpsc::UnboundedReceiver<Ev>) {
                 Ev::Emotes => app.emit("chat:emotes", ()),
                 Ev::TwitchAuthFailed => {
                     let me = app.clone();
-                    tokio::spawn(async move {
-                        me.revalidate().await;
-                        // Still logged in (token refreshed or only a hiccup): try again.
-                        if me.login.lock().unwrap().is_some() {
-                            tokio::time::sleep(Duration::from_secs(5)).await;
-                            me.start_twitch();
-                        }
-                    });
+                    tokio::spawn(async move { me.on_twitch_auth_failed().await });
                 }
             }
         }
@@ -1030,6 +1198,7 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             let file = SettingsFile { path: dir.join("settings.json") };
             let settings = file.load();
+            i18n::set_lang(&settings.general.language);
             *crate::twitch::SETTINGS_VIEW.lock().unwrap() = Some((settings.twitch.hide_badges, settings.general.highlight_mentions));
             let settings = Arc::new(RwLock::new(settings));
             let (tx, rx) = mpsc::unbounded_channel();
@@ -1054,7 +1223,8 @@ pub fn run() {
                 tray: Mutex::new(None),
                 shortcuts: Mutex::new(vec![]),
                 save_tx,
-                strings: serde_json::from_str(STRINGS).unwrap_or_default(),
+                auth_lock: tokio::sync::Mutex::new(()),
+                auth_failures: AtomicU32::new(0),
             });
             handle.manage(app.clone());
             spawn_saver(Arc::downgrade(&app), save_rx);
@@ -1063,7 +1233,12 @@ pub fn run() {
             build_tray(&app)?;
             let failed = app.register_hotkeys();
             if !failed.is_empty() {
-                log::warn!("Hotkeys belegt: {failed:?}");
+                // A moment later, so the overlay page is there to show the notice.
+                let me = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(Duration::from_secs(4)).await;
+                    me.report_hotkeys(&failed);
+                });
             }
 
             // After sleep: the sources reconnect themselves; the Twitch login is checked again.
@@ -1078,17 +1253,36 @@ pub fn run() {
             let me = app.clone();
             tauri::async_runtime::spawn(async move {
                 let s = me.settings();
+                let mut unchecked = false;
                 if let Some(tk) = me.tokens.load() {
-                    match auth::ensure_valid(&s.client_id, &tk).await {
+                    let _one_at_a_time = me.auth_lock.lock().await;
+                    let keep = |fresh: &Tokens| me.tokens.save(Some(fresh));
+                    match auth::ensure_valid(&s.client_id, &tk, &keep).await {
                         Ok(l) => {
                             me.tokens.save(l.as_ref().map(|(t, _)| t));
                             *me.login.lock().unwrap() = l;
                         }
-                        // Offline at start: keep the token, Twitch connects read-only for now.
-                        Err(e) => log::warn!("Twitch-Login prüfen: {e}"),
+                        // Offline at start: keep the token, Twitch connects read-only for now
+                        // and the login is checked again below.
+                        Err(e) => {
+                            log::warn!("Twitch login check: {e}");
+                            unchecked = true;
+                        }
                     }
                 }
                 me.start_twitch();
+                if unchecked {
+                    let m = me.clone();
+                    tokio::spawn(async move {
+                        for secs in [15, 60, 300] {
+                            tokio::time::sleep(Duration::from_secs(secs)).await;
+                            if m.login.lock().unwrap().is_some() {
+                                break;
+                            }
+                            m.revalidate().await;
+                        }
+                    });
+                }
                 me.youtube.start(me.ctx.clone());
                 me.kick.start(me.ctx.clone());
                 if std::env::var_os("IMMERSIVE_CHAT_DEMO").is_some() {
@@ -1150,7 +1344,7 @@ pub fn run() {
             Ok(())
         });
 
-    let app = builder.build(tauri::generate_context!()).expect("Immersive Chat konnte nicht starten");
+    let app = builder.build(tauri::generate_context!()).expect("Immersive Chat could not start");
     app.run(|handle, ev| match ev {
         // Keep running in the tray when the settings window closes.
         tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
@@ -1173,5 +1367,69 @@ mod tests {
         assert!(super::to_shortcut("Control+Plus").is_some());
         assert!(super::to_shortcut("F9").is_some());
         assert!(super::to_shortcut("Control+Nope").is_none());
+    }
+
+    use super::{default_bounds_in, issue_link, on_any_monitor, reply_bounds, safe_link, Area, MAX_LINK};
+    use crate::settings::Bounds;
+
+    const FHD: Area = Area { x: 0.0, y: 0.0, w: 1920.0, h: 1040.0, scale: 1.0 };
+    /// A 4K monitor at 150 % to the left of the main one.
+    const UHD_LEFT: Area = Area { x: -3840.0, y: 0.0, w: 3840.0, h: 2100.0, scale: 1.5 };
+
+    #[test]
+    fn first_start_position() {
+        let b = default_bounds_in(FHD);
+        assert_eq!((b.width, b.height), (380, 520));
+        assert_eq!(b.x, 1920 - 380 - 24);
+        let big = default_bounds_in(UHD_LEFT);
+        assert_eq!(big.width, 570); // 380 scaled by 150 %
+        assert!(on_any_monitor(big, &[UHD_LEFT]));
+    }
+
+    #[test]
+    fn saved_position_is_only_used_when_visible() {
+        let saved = Bounds { x: -3000, y: 300, width: 500, height: 700 };
+        assert!(on_any_monitor(saved, &[FHD, UHD_LEFT]));
+        assert!(!on_any_monitor(saved, &[FHD])); // second monitor unplugged
+        assert!(!on_any_monitor(Bounds { x: 1900, y: 100, width: 400, height: 500 }, &[FHD]));
+    }
+
+    #[test]
+    fn reply_box_stays_on_the_overlay_monitor() {
+        // Room below: directly under the overlay, at least the minimum width.
+        let r = reply_bounds(Bounds { x: 1500, y: 100, width: 380, height: 500 }, FHD, 120.0);
+        assert_eq!((r.x, r.y, r.width, r.height), (1500, 606, 400, 120));
+        // Overlay reaches the bottom: above it.
+        let r = reply_bounds(Bounds { x: 1500, y: 500, width: 380, height: 540 }, FHD, 120.0);
+        assert_eq!(r.y, 500 - 120 - 6);
+        // Scaled monitor: sizes grow with the scaling and stay inside the monitor.
+        let r = reply_bounds(Bounds { x: -400, y: 100, width: 380, height: 500 }, UHD_LEFT, 120.0);
+        assert_eq!((r.width, r.height), (600, 180));
+        assert_eq!(r.x + r.width as i32, 0);
+    }
+
+    #[test]
+    fn links_for_the_browser() {
+        assert!(safe_link("https://github.com/snaketech-tu/immersive-chat/releases/tag/v1").is_some());
+        assert!(safe_link("https://dev.twitch.tv/console/apps/create").is_some());
+        assert!(safe_link("http://github.com/x").is_none());
+        assert!(safe_link("https://github.com.evil.example/x").is_none());
+        assert!(safe_link("file:///C:/Windows/System32/calc.exe").is_none());
+        assert!(safe_link("javascript:alert(1)").is_none());
+    }
+
+    #[test]
+    fn bug_report_link_fits_windows() {
+        let log: Vec<String> = (0..40).map(|i| format!("12:00:{i:02} WARN  something went wrong with a rather long line #{i}")).collect();
+        let diag = format!("Immersive Chat 0.2.0\nTwitch: connected\nYouTube: off\nKick: off\nCapture protection: true\n--- Log ---\n{}", log.join("\n"));
+        let link = issue_link("Overlay ist weg", "Was ist passiert?\nNichts mehr zu sehen.", &diag);
+        assert!(link.len() <= MAX_LINK, "{}", link.len());
+        assert!(link.starts_with("https://github.com/snaketech-tu/immersive-chat/issues/new?title=Overlay"));
+        assert!(link.contains("Immersive+Chat+0.2.0"), "summary lines are kept");
+        assert!(link.contains("%2339"), "newest log line is kept");
+        assert!(!link.contains("%230%0A"), "oldest log line is dropped first");
+        // Even an endless description still gives a link that opens.
+        assert!(issue_link("t", &"äö ".repeat(5000), &diag).len() <= MAX_LINK);
+        assert!(!issue_link("t", "short", "").contains("Diagnostics"));
     }
 }
