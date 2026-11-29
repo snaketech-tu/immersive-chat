@@ -1,5 +1,6 @@
 //! Encrypts the Twitch login on disk. On Windows this uses DPAPI (bound to the Windows
-//! user account), elsewhere the data is stored as-is (development builds only).
+//! user account), on macOS and Linux it is stored as-is in a file
+//! only the owner can read (see `owner_only`).
 
 #[cfg(windows)]
 pub fn protect(data: &[u8]) -> Option<Vec<u8>> {
@@ -39,7 +40,7 @@ pub fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
     Some(data.to_vec())
 }
 
-/// Development builds outside Windows store the login unencrypted: at least keep other
+/// macOS and Linux builds store the login unencrypted: at least keep other
 /// users of the machine out. (On Windows the file is encrypted for the user account.)
 pub fn owner_only(path: &std::path::Path) {
     #[cfg(unix)]
