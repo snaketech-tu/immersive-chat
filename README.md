@@ -9,7 +9,7 @@
 [![Latest release](https://img.shields.io/github/v/release/snaketech-tu/immersive-chat?style=flat-square&color=7c3aed&label=release)](https://github.com/snaketech-tu/immersive-chat/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/snaketech-tu/immersive-chat/total?style=flat-square&color=7c3aed)](https://github.com/snaketech-tu/immersive-chat/releases)
 [![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-7c3aed?style=flat-square&logo=windows11&logoColor=white)](#download)
-[![License: MIT](https://img.shields.io/github/license/snaketech-tu/immersive-chat?style=flat-square&color=7c3aed)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/github/license/snaketech-tu/immersive-chat?style=flat-square&color=7c3aed)](LICENSE)
 
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-7c3aed?style=for-the-badge&logo=windows11&logoColor=white" height="44" alt="Download for Windows"></a>
 
@@ -156,5 +156,5 @@ Build instructions, demo mode and how it all works: [docs/DEVELOPMENT.md](docs/D
 
 <div align="center">
 <br>
-<sub>Made by <a href="https://github.com/snaketech-tu">SnakeTech</a> · <a href="LICENSE">MIT License</a></sub>
+<sub>Made by <a href="https://github.com/snaketech-tu">SnakeTech</a> · <a href="LICENSE">Apache License 2.0</a></sub>
 </div>
