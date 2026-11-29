@@ -4,19 +4,23 @@
   <meta charset="utf-8" />
   <title>Immersive Chat</title>
   <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="app.css" />
   <link rel="stylesheet" href="settings.css" />
 </head>
 <body>
   <nav id="nav">
-    <div class="brand">Immersive <b>Chat</b><span id="version"></span></div>
-    <button data-tab="general" data-t="nav.general">Allgemein</button>
-    <button data-tab="hotkeys" data-t="nav.hotkeys">Hotkeys</button>
+    <div class="brand"><img class="logo" src="logo.svg" alt="" /><span class="brand-text"><span>Immersive <b>Chat</b></span><span id="version"></span></span></div>
+    <div class="group" data-t="nav.app">App</div>
+    <button data-tab="general"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span data-t="nav.general">Allgemein</span></button>
+    <button data-tab="hotkeys"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></svg><span data-t="nav.hotkeys">Hotkeys</span></button>
+    <button data-tab="themes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><span data-t="nav.themes">Themes</span></button>
+    <div class="group" data-t="nav.platforms">Plattformen</div>
     <button data-tab="twitch"><span class="dot pf-icon-twitch"></span>Twitch</button>
     <button data-tab="youtube"><span class="dot pf-icon-youtube"></span>YouTube</button>
     <button data-tab="kick"><span class="dot pf-icon-kick"></span>Kick</button>
-    <button data-tab="themes" data-t="nav.themes">Themes</button>
-    <button data-tab="custom" data-t="nav.custom">Eigene Quelle</button>
-    <button data-tab="help" data-t="nav.help">Hilfe &amp; Fehler melden</button>
+    <button data-tab="custom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg><span data-t="nav.custom">Eigene Quelle</span></button>
+    <div class="group" data-t="nav.support">Support</div>
+    <button data-tab="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.3-2.4 3.6M12 17h.01"/></svg><span data-t="nav.help">Hilfe &amp; Fehler melden</span></button>
     <div id="update-banner" hidden></div>
     <div class="nav-status" id="nav-status"></div>
   </nav>
