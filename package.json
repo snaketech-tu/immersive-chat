@@ -8,6 +8,7 @@
   "private": true,
   "repository": { "type": "git", "url": "https://github.com/snaketech-tu/immersive-chat.git" },
   "scripts": {
+    "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build",
     "icons": "tauri icon src-tauri/icons/source.png",
