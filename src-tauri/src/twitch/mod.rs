@@ -9,6 +9,7 @@ pub mod safety;
 
 use crate::filters::twitch_event_category;
 use crate::hub::{Ctx, Ev};
+use crate::i18n::t;
 use crate::irc::{self, IrcMessage};
 use crate::model::{now_ms, unique_id, Badge, Delivery, Emote, Kind, Message, Platform, ReplyInfo};
 use crate::text::{mentions, readable, tokenize};
@@ -57,6 +58,9 @@ pub struct Login {
     pub token: String,
     pub user: User,
     pub client_id: String,
+    /// Chat refused this login although the token is valid: read chat anonymously, but keep
+    /// using the token for badges, emotes and profile pictures.
+    pub read_only: bool,
 }
 
 enum Action {
@@ -93,7 +97,7 @@ impl Twitch {
         {
             let mut d = self.data.lock().unwrap();
             d.channel = channel.clone();
-            d.login = login.as_ref().map(|l| l.user.login.to_lowercase()).unwrap_or_default();
+            d.login = login.as_ref().filter(|l| !l.read_only).map(|l| l.user.login.to_lowercase()).unwrap_or_default();
             d.user = login.as_ref().map(|l| l.user.clone());
             d.helix = login.as_ref().filter(|l| !l.client_id.is_empty()).map(|l| Helix { client_id: l.client_id.clone(), token: l.token.clone() });
             d.userstate.clear();
@@ -103,7 +107,7 @@ impl Twitch {
             return;
         }
         let me = self.clone();
-        let token = login.map(|l| l.token).unwrap_or_default();
+        let token = login.filter(|l| !l.read_only).map(|l| l.token).unwrap_or_default();
         let task = tokio::spawn(async move { me.run(ctx, channel, token).await });
         self.tasks.lock().unwrap().push(task);
     }
@@ -173,7 +177,7 @@ impl Twitch {
                                 if write.send(WsMessage::Text(format!("{out}\r\n").into())).await.is_err() { break; }
                             },
                             _ = ping.tick() => {
-                                if ping_open { log::warn!("Twitch: keine Antwort auf PING, verbinde neu"); break; }
+                                if ping_open { log::warn!("Twitch: no answer to PING, reconnecting"); break; }
                                 ping_open = true;
                                 let _ = write.send(WsMessage::Text("PING :keepalive\r\n".into())).await;
                             }
@@ -182,7 +186,7 @@ impl Twitch {
                                 for a in answers { deliver(&ctx, a); }
                             }
                             Ok(()) = wake.recv() => {
-                                log::info!("Twitch: nach dem Aufwachen neu verbinden");
+                                log::info!("Twitch: reconnecting after wake-up");
                                 retries = 0;
                                 break;
                             }
@@ -223,8 +227,8 @@ impl Twitch {
                 if nick == login || nick.starts_with("justinfan") {
                     self.set_state(ctx, "connected");
                     if was != "connected" {
-                        let note = if login.is_empty() { " (nur lesen – zum Antworten anmelden)" } else { "" };
-                        ctx.system(Platform::Twitch, format!("Twitch: verbunden mit #{channel}{note}"));
+                        let key = if login.is_empty() { "twitch.connectedReadOnly" } else { "twitch.connected" };
+                        ctx.system(Platform::Twitch, t(key, &[("channel", &channel)]));
                     }
                 }
             }
@@ -286,7 +290,6 @@ impl Twitch {
             "NOTICE" => {
                 let text = m.param(1);
                 if text.to_lowercase().contains("login authentication failed") || text.to_lowercase().contains("improperly formatted auth") {
-                    ctx.system(Platform::Twitch, "Twitch hat den Login abgelehnt. Bitte in den Einstellungen neu anmelden.");
                     return Action::AuthFailed;
                 }
                 let answer = self.safety.lock().unwrap().on_notice(m.tag("msg-id"), text, Instant::now());
@@ -320,6 +323,9 @@ impl Twitch {
             return a.clone();
         }
         if d.helix.is_some() {
+            if d.avatars.len() > 5000 {
+                d.avatars.clear(); // a very long, very busy stream: start the cache over
+            }
             d.avatars.insert(login.to_string(), String::new()); // don't ask twice
             d.avatar_queue.push(login.to_string());
             if !d.avatar_flush_scheduled {
@@ -408,7 +414,7 @@ impl Twitch {
             };
             let ((third, errors), (badges, emotes)) = tokio::join!(third, extra);
             if !errors.is_empty() {
-                log::warn!("Emote-Quellen: {}", errors.join("; "));
+                log::warn!("emote sources: {}", errors.join("; "));
             }
             {
                 let mut d = me.data.lock().unwrap();
@@ -431,7 +437,7 @@ impl Twitch {
                         let t = tokio::spawn(eventsub::run(ctx.clone(), h, room_id.clone(), me.clone()));
                         me.tasks.lock().unwrap().push(t);
                     } else {
-                        ctx.system(Platform::Twitch, "Twitch: Für Kanalpunkte bitte einmal ab- und wieder anmelden (neue Berechtigung).");
+                        ctx.system(Platform::Twitch, t("twitch.redemptionScope", &[]));
                     }
                 }
             }
@@ -473,10 +479,10 @@ impl Twitch {
             (d.login.clone(), d.state.clone())
         };
         if login.is_empty() {
-            return Err("Nicht angemeldet – zum Schreiben bitte in den Einstellungen mit Twitch anmelden.".into());
+            return Err(t("send.notLoggedIn", &[]));
         }
         if state != "connected" {
-            return Err("Keine Verbindung zum Chat.".into());
+            return Err(t("send.noConnection", &[]));
         }
         let (action, body) = validate_outgoing(&crate::emoji::replace_shortcodes(text))?;
         let privileged = self.privileged();
@@ -485,8 +491,8 @@ impl Twitch {
         let channel = self.channel();
         let tags = parent.as_ref().map(|p| format!("@reply-parent-msg-id={} ", irc::escape_tag(&p.id))).unwrap_or_default();
         let line = format!("{tags}PRIVMSG #{channel} :{payload}");
-        let tx = self.outgoing.lock().unwrap().clone().ok_or("Keine Verbindung zum Chat.")?;
-        tx.send(line).map_err(|_| "Keine Verbindung zum Chat.".to_string())?;
+        let tx = self.outgoing.lock().unwrap().clone().ok_or_else(|| t("send.noConnection", &[]))?;
+        tx.send(line).map_err(|_| t("send.noConnection", &[]))?;
         let local_id = unique_id("self");
         self.safety.lock().unwrap().sent(&local_id, Instant::now());
 
@@ -525,20 +531,24 @@ fn deliver(ctx: &Ctx, a: Answer) {
 
 /// Checks and normalises an outgoing message. Returns (is_action, body).
 pub fn validate_outgoing(text: &str) -> Result<(bool, String), String> {
-    let mut body = text.replace(['\r', '\n'], " ").trim().to_string();
+    // Line breaks would end the IRC line; other control characters have no place in chat either.
+    let mut body: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().to_string();
     if body.is_empty() {
-        return Err("Leere Nachricht.".into());
+        return Err(t("send.empty", &[]));
     }
     let mut action = false;
     let lower = body.to_lowercase();
     if lower.starts_with("/me ") {
         action = true;
         body = body[4..].trim().to_string();
+        if body.is_empty() {
+            return Err(t("send.empty", &[]));
+        }
     } else if body.starts_with('/') && !body.starts_with("//") {
-        return Err("Chat-Befehle (/…) werden von Twitch über diesen Weg nicht unterstützt. Nur /me geht.".into());
+        return Err(t("send.noCommands", &[]));
     }
     if body.chars().count() > MAX_MESSAGE_LENGTH {
-        return Err(format!("Nachricht ist länger als {MAX_MESSAGE_LENGTH} Zeichen."));
+        return Err(t("send.tooLong", &[("max", &MAX_MESSAGE_LENGTH.to_string())]));
     }
     Ok((action, body))
 }
@@ -556,6 +566,9 @@ mod tests {
     #[test]
     fn outgoing_validation() {
         assert_eq!(validate_outgoing("hello\nworld").unwrap(), (false, "hello world".into()));
+        assert_eq!(validate_outgoing("a\r\nJOIN #x\u{0}b").unwrap(), (false, "a  JOIN #x b".into()));
+        assert_eq!(validate_outgoing("/ME waves").unwrap(), (true, "waves".into()));
+        assert!(validate_outgoing("/me   ").is_err());
         assert_eq!(validate_outgoing("/me waves").unwrap(), (true, "waves".into()));
         assert!(validate_outgoing("/ban x").is_err());
         assert!(validate_outgoing("   ").is_err());

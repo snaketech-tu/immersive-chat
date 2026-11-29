@@ -74,6 +74,8 @@ pub struct CustomSource {
     pub url: String,
 }
 
+/// Overlay position and size in physical pixels, so the overlay comes back to the exact
+/// same spot when monitors use different scaling.
 #[derive(Clone, Copy, Debug, Serialize, PartialEq)]
 pub struct Bounds {
     pub x: i32,
@@ -199,7 +201,7 @@ pub fn sanitize_url(v: &str) -> String {
 fn bounds(v: &Value) -> Option<Bounds> {
     let g = |k: &str| v.get(k).and_then(Value::as_f64).filter(|n| n.is_finite());
     let (x, y, w, h) = (g("x")?, g("y")?, g("width")?, g("height")?);
-    if w < 150.0 || h < 80.0 {
+    if !(150.0..=20_000.0).contains(&w) || !(80.0..=20_000.0).contains(&h) || x.abs() > 100_000.0 || y.abs() > 100_000.0 {
         return None;
     }
     Some(Bounds { x: x.round() as i32, y: y.round() as i32, width: w.round() as u32, height: h.round() as u32 })
@@ -271,7 +273,7 @@ pub fn sanitize(input: &Value) -> Settings {
             .and_then(Value::as_array)
             .map(|a| a.iter().take(50).map(themes::sanitize_theme).collect())
             .unwrap_or_default(),
-        overlay: Overlay { bounds: bounds(ov.0), visible: ov.bool("visible", true) },
+        overlay: Overlay { bounds: bounds(ov.get("bounds").0), visible: ov.bool("visible", true) },
         hotkeys: Hotkeys {
             reply: hk.str("reply", "Control+Shift+Enter", 60),
             toggle_overlay: hk.str("toggleOverlay", "Control+Shift+O", 60),
@@ -330,7 +332,7 @@ impl SettingsFile {
         if std::fs::write(&tmp, data).is_ok() {
             let _ = std::fs::rename(&tmp, &self.path);
         } else {
-            log::error!("Einstellungen konnten nicht gespeichert werden");
+            log::error!("settings could not be saved");
         }
     }
 }
@@ -376,5 +378,19 @@ mod tests {
         assert!(p.twitch.events.subscriptions);
         assert_eq!(p.general.language, "en");
         assert_eq!(sanitize(&p.to_value()), p);
+    }
+
+    #[test]
+    fn overlay_position_survives_save_and_load() {
+        let b = Bounds { x: -1920, y: 40, width: 420, height: 600 };
+        let s = Settings::default().patched(&json!({ "overlay": { "bounds": b } }));
+        assert_eq!(s.overlay.bounds, Some(b));
+        // What is written to disk must read back the same.
+        let text = serde_json::to_string_pretty(&s).unwrap();
+        let back = sanitize(&serde_json::from_str::<Value>(&text).unwrap());
+        assert_eq!(back.overlay.bounds, Some(b));
+        // Other overlay changes keep the position.
+        assert_eq!(back.patched(&json!({ "overlay": { "visible": false } })).overlay.bounds, Some(b));
+        assert_eq!(sanitize(&json!({ "overlay": { "bounds": { "x": 0, "y": 0, "width": 99999, "height": 300 } } })).overlay.bounds, None);
     }
 }

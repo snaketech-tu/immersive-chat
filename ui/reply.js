@@ -182,6 +182,7 @@
     if (!st.user) showNotice(t('reply.login'), { action: true });
     else if (!channel) showNotice(t('reply.noChannel'), { action: true });
     else if (tw.state !== 'connected') showNotice(t('reply.connecting', { channel }), { error: false });
+    else if (!st.canSend) showNotice(t('reply.readOnly'), { action: true });
     else if (st.activeCount > 1) showNotice(t('reply.twitchOnly'), { error: false });
     else showNotice('');
   }
@@ -192,6 +193,11 @@
     pickerSearch.placeholder = t('reply.search');
     const hints = ['send', 'back', 'complete', 'emotes', 'replyTo'];
     document.querySelectorAll('#hint .h').forEach((n, i) => { n.textContent = ` ${t(`reply.hint.${hints[i]}`)}`; });
+    document.querySelectorAll('#hint kbd.ctrl').forEach((n) => { n.textContent = t('key.ctrl'); });
+    $('reply-clear').title = t('reply.clearTitle');
+    pickerBtn.title = t('reply.pickerTitle');
+    document.documentElement.lang = lang;
+    UI.setRejectedText(t('delivery.rejected'));
     if (state.platforms) applyState(state);
   }
   noticeAction.addEventListener('click', () => api.send('reply:open-settings'));

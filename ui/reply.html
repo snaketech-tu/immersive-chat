@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="utf-8" />
-  <title>Immersive Chat Antwort</title>
+  <title>Immersive Chat Reply</title>
   <link rel="stylesheet" href="base.css" />
   <link rel="stylesheet" href="reply.css" />
 </head>
@@ -12,7 +12,7 @@
       <span class="arrow">↪</span>
       <span class="who"></span>
       <span class="what"></span>
-      <button id="reply-clear" type="button" title="Nicht mehr antworten (Strg+↓)">✕</button>
+      <button id="reply-clear" type="button">✕</button>
     </div>
     <div id="notice" hidden>
       <span id="notice-text"></span>
@@ -21,7 +21,7 @@
     <div class="input-row">
       <input id="input" type="text" autocomplete="off" spellcheck="false" />
       <span id="count" hidden></span>
-      <button id="picker-btn" type="button" title="Emotes und Emojis (Strg+E)">😀</button>
+      <button id="picker-btn" type="button">😀</button>
     </div>
     <div id="suggest" hidden></div>
     <div id="picker" hidden>
@@ -35,8 +35,8 @@
       <span><kbd>Enter</kbd><span class="h"></span></span>
       <span><kbd>Esc</kbd><span class="h"></span></span>
       <span><kbd>Tab</kbd><span class="h"></span></span>
-      <span><kbd>Strg</kbd>+<kbd>E</kbd><span class="h"></span></span>
-      <span><kbd>Strg</kbd>+<kbd>↑</kbd><span class="h"></span></span>
+      <span><kbd class="ctrl">Ctrl</kbd>+<kbd>E</kbd><span class="h"></span></span>
+      <span><kbd class="ctrl">Ctrl</kbd>+<kbd>↑</kbd><span class="h"></span></span>
     </div>
   </div>
   <script src="bridge.js"></script>

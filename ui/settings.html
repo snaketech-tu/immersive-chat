@@ -95,7 +95,7 @@
           <li data-t="twitch.step2">Name: z. B. „Immersive Chat“, OAuth-Redirect-URL: <code>http://localhost</code>, Kategorie: Chat Bot, Client-Typ: <b>Öffentlich</b>.</li>
           <li data-t="twitch.step3">Erstellen, dann „Verwalten“ und die Client-ID hier einfügen.</li>
         </ol>
-        <label class="field"><span>Client-ID</span><input type="text" data-s="clientId" spellcheck="false" placeholder="z. B. abcd1234…" /></label>
+        <label class="field"><span data-t="twitch.clientId">Client-ID</span><input type="text" data-s="clientId" spellcheck="false" placeholder="z. B. abcd1234…" data-tp="ph.clientId" /></label>
         <div class="row buttons">
           <button id="btn-login" class="primary" data-t="twitch.loginBtn">Mit Twitch anmelden</button>
           <button id="btn-logout" hidden data-t="twitch.logout">Abmelden</button>
@@ -109,7 +109,7 @@
       </div>
       <div class="card">
         <h2 data-t="twitch.channel">Kanal</h2>
-        <label class="field"><span data-t="twitch.defaultChannel">Kanal</span><input type="text" data-s="twitch.channel" spellcheck="false" placeholder="leer = dein eigener Kanal" /></label>
+        <label class="field"><span data-t="twitch.defaultChannel">Kanal</span><input type="text" data-s="twitch.channel" spellcheck="false" placeholder="leer = dein eigener Kanal" data-tp="ph.ownChannel" /></label>
         <div class="fade-row">
           <label class="toggle"><input type="checkbox" data-s="twitch.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
           <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="300" data-s="twitch.fadeTimeout" /></label>
@@ -140,7 +140,7 @@
       <h1>YouTube</h1>
       <div class="card">
         <p class="hint" data-t="youtube.hint">Kein Login nötig. Trag dein @Handle, deine Kanal-ID oder den Link zum Livestream ein. Läuft gerade kein Stream, wird jede Minute neu geprüft.</p>
-        <label class="field"><span data-t="youtube.source">Kanal / Video-Link</span><input type="text" data-s="youtube.source" spellcheck="false" placeholder="@deinkanal" /></label>
+        <label class="field"><span data-t="youtube.source">Kanal / Video-Link</span><input type="text" data-s="youtube.source" spellcheck="false" placeholder="@deinkanal" data-tp="ph.ytChannel" /></label>
         <div class="row buttons"><button id="btn-detect" data-t="youtube.detect">Livestream erkennen</button><span id="detect-status"></span></div>
         <div class="fade-row">
           <label class="toggle"><input type="checkbox" data-s="youtube.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
@@ -157,7 +157,7 @@
       <h1>Kick</h1>
       <div class="card">
         <p class="hint" data-t="kick.hint">Kein Login nötig, nur der Kanalname.</p>
-        <label class="field"><span data-t="kick.channel">Kanal</span><input type="text" data-s="kick.channel" spellcheck="false" placeholder="kanalname" /></label>
+        <label class="field"><span data-t="kick.channel">Kanal</span><input type="text" data-s="kick.channel" spellcheck="false" placeholder="kanalname" data-tp="ph.channel" /></label>
         <div class="fade-row">
           <label class="toggle"><input type="checkbox" data-s="kick.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
           <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="300" data-s="kick.fadeTimeout" /></label>
@@ -215,6 +215,7 @@
           <button id="btn-copy-diag" data-t="help.copy">Diagnose kopieren</button>
           <button id="btn-config" data-t="help.config">Konfigurationsordner öffnen</button>
         </div>
+        <p class="hint" data-t="help.clipboard">Der Link zu GitHub kann nur einen kurzen Auszug der Diagnose mitnehmen. Die vollständige Diagnose liegt zusätzlich in der Zwischenablage – bei Bedarf mit Strg+V in die Meldung einfügen.</p>
         <p class="hint" id="config-path"></p>
       </div>
     </section>

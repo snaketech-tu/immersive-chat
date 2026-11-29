@@ -2,6 +2,7 @@
 //! no local web server. The user confirms a code on twitch.tv while the app polls.
 
 use crate::http::client;
+use crate::i18n::t;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -10,12 +11,19 @@ use std::time::Duration;
 pub const SCOPES: &[&str] = &["chat:read", "chat:edit", "user:read:emotes", "channel:read:redemptions"];
 const ID_BASE: &str = "https://id.twitch.tv/oauth2";
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Tokens {
     pub access_token: String,
     #[serde(default)]
     pub refresh_token: String,
+}
+
+/// Never print the tokens themselves, not even by accident in a log line.
+impl std::fmt::Debug for Tokens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Tokens(…)")
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -24,6 +32,8 @@ pub struct User {
     pub login: String,
     pub user_id: String,
     pub scopes: Vec<String>,
+    /// The client ID the token was issued for (Helix needs exactly this one).
+    pub client_id: String,
 }
 
 #[derive(Clone, Debug)]
@@ -36,7 +46,7 @@ pub struct Device {
 }
 
 async fn post_form(url: &str, form: &[(&str, &str)]) -> Result<(u16, Value), String> {
-    let res = client().post(url).form(form).send().await.map_err(|e| e.to_string())?;
+    let res = client().post(url).form(form).send().await.map_err(crate::http::describe)?;
     let status = res.status().as_u16();
     let body = res.json::<Value>().await.unwrap_or(Value::Null);
     Ok((status, body))
@@ -48,24 +58,34 @@ fn msg(body: &Value) -> String {
 
 pub async fn start_device_flow(client_id: &str) -> Result<Device, String> {
     if client_id.is_empty() {
-        return Err("Keine Client-ID eingetragen.".into());
+        return Err(t("auth.noClientId", &[]));
     }
     let scopes = SCOPES.join(" ");
     let (status, b) = post_form(&format!("{ID_BASE}/device"), &[("client_id", client_id), ("scopes", &scopes)]).await?;
     if !(200..300).contains(&status) {
         return Err(if msg(&b) == "invalid client" {
-            "Twitch kennt diese Client-ID nicht. Bitte prüfen (und als Client-Typ „Öffentlich“ anlegen).".into()
+            t("auth.unknownClient", &[])
         } else {
-            format!("Twitch-Login fehlgeschlagen: {}", if msg(&b).is_empty() { status.to_string() } else { msg(&b) })
+            t("auth.failed", &[("detail", &if msg(&b).is_empty() { status.to_string() } else { msg(&b) })])
         });
     }
     Ok(Device {
         device_code: b["device_code"].as_str().unwrap_or_default().into(),
         user_code: b["user_code"].as_str().unwrap_or_default().into(),
-        verification_uri: b["verification_uri"].as_str().unwrap_or("https://www.twitch.tv/activate").into(),
+        verification_uri: safe_verification_uri(b["verification_uri"].as_str().unwrap_or_default()),
         expires_in: b["expires_in"].as_u64().unwrap_or(1800),
         interval: b["interval"].as_u64().unwrap_or(5).max(1),
     })
+}
+
+/// The page the browser opens for the login. Anything that is not an https page on twitch.tv
+/// is replaced by Twitch's normal activation page.
+pub fn safe_verification_uri(raw: &str) -> String {
+    const FALLBACK: &str = "https://www.twitch.tv/activate";
+    match url::Url::parse(raw) {
+        Ok(u) if u.scheme() == "https" && u.host_str().is_some_and(|h| h == "twitch.tv" || h.ends_with(".twitch.tv")) => u.to_string(),
+        _ => FALLBACK.into(),
+    }
 }
 
 /// Poll until the user confirmed the code (or it expired / was denied).
@@ -86,7 +106,11 @@ pub async fn poll_device_token(client_id: &str, device: &Device) -> Result<Token
         )
         .await?;
         if (200..300).contains(&status) {
-            return Ok(to_tokens(&b));
+            let tokens = to_tokens(&b);
+            if tokens.access_token.is_empty() {
+                return Err(t("auth.failed", &[("detail", "no token")]));
+            }
+            return Ok(tokens);
         }
         let m = msg(&b).to_lowercase();
         if m.contains("authorization_pending") {
@@ -100,11 +124,11 @@ pub async fn poll_device_token(client_id: &str, device: &Device) -> Result<Token
             break;
         }
         if m.contains("denied") {
-            return Err("Anmeldung auf Twitch abgelehnt.".into());
+            return Err(t("auth.denied", &[]));
         }
-        return Err(format!("Twitch-Login fehlgeschlagen: {}", msg(&b)));
+        return Err(t("auth.failed", &[("detail", &if msg(&b).is_empty() { status.to_string() } else { msg(&b) })]));
     }
-    Err("Der Code ist abgelaufen. Bitte erneut anmelden.".into())
+    Err(t("auth.codeExpired", &[]))
 }
 
 fn to_tokens(b: &Value) -> Tokens {
@@ -115,16 +139,31 @@ fn to_tokens(b: &Value) -> Tokens {
 }
 
 /// Public clients refresh without a secret. Refresh tokens are single-use.
-pub async fn refresh(client_id: &str, refresh_token: &str) -> Result<Tokens, String> {
+/// Ok(None) = Twitch refused the refresh token (the login is gone); Err = try again later.
+pub async fn refresh(client_id: &str, refresh_token: &str) -> Result<Option<Tokens>, String> {
     let (status, b) = post_form(
         &format!("{ID_BASE}/token"),
         &[("client_id", client_id), ("grant_type", "refresh_token"), ("refresh_token", refresh_token)],
     )
     .await?;
-    if !(200..300).contains(&status) {
-        return Err("Sitzung abgelaufen. Bitte erneut mit Twitch anmelden.".into());
+    refresh_outcome(status, &b)
+}
+
+/// Only a clear "no" from Twitch (400/401) ends the login. Server errors and rate limits
+/// must not log the user out.
+pub fn refresh_outcome(status: u16, body: &Value) -> Result<Option<Tokens>, String> {
+    match status {
+        200..=299 => {
+            let t = to_tokens(body);
+            if t.access_token.is_empty() {
+                Err("token refresh: empty answer".into())
+            } else {
+                Ok(Some(t))
+            }
+        }
+        400 | 401 => Ok(None),
+        s => Err(format!("token refresh: HTTP {s}")),
     }
-    Ok(to_tokens(&b))
 }
 
 /// Ok(None) = token invalid.
@@ -134,18 +173,19 @@ pub async fn validate(access_token: &str) -> Result<Option<User>, String> {
         .header("Authorization", format!("OAuth {access_token}"))
         .send()
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(crate::http::describe)?;
     if res.status().as_u16() == 401 {
         return Ok(None);
     }
     if !res.status().is_success() {
-        return Err(format!("Token-Prüfung fehlgeschlagen ({})", res.status()));
+        return Err(format!("token check: HTTP {}", res.status().as_u16()));
     }
     let b: Value = res.json().await.map_err(|e| e.to_string())?;
     Ok(Some(User {
         login: b["login"].as_str().unwrap_or_default().into(),
         user_id: b["user_id"].as_str().unwrap_or_default().into(),
         scopes: b["scopes"].as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_default(),
+        client_id: b["client_id"].as_str().unwrap_or_default().into(),
     }))
 }
 
@@ -156,18 +196,18 @@ pub async fn revoke(client_id: &str, token: &str) {
 /// Validate the saved tokens, refreshing them when needed.
 /// Ok(Some) = the (possibly new) tokens and the user, Ok(None) = the login is gone,
 /// Err = network problem (keep the login and try again later).
-pub async fn ensure_valid(client_id: &str, tokens: &Tokens) -> Result<Option<(Tokens, User)>, String> {
+///
+/// `on_refresh` runs as soon as Twitch hands out new tokens. The old refresh token is used up
+/// at that moment, so the new pair has to be stored even if the check after it fails.
+pub async fn ensure_valid(client_id: &str, tokens: &Tokens, on_refresh: &(dyn Fn(&Tokens) + Send + Sync)) -> Result<Option<(Tokens, User)>, String> {
     if let Some(user) = validate(&tokens.access_token).await? {
         return Ok(Some((tokens.clone(), user)));
     }
     if tokens.refresh_token.is_empty() || client_id.is_empty() {
         return Ok(None);
     }
-    let fresh = match refresh(client_id, &tokens.refresh_token).await {
-        Ok(f) => f,
-        Err(e) if e.starts_with("Sitzung abgelaufen") => return Ok(None),
-        Err(e) => return Err(e),
-    };
+    let Some(fresh) = refresh(client_id, &tokens.refresh_token).await? else { return Ok(None) };
+    on_refresh(&fresh);
     Ok(validate(&fresh.access_token).await?.map(|u| (fresh, u)))
 }
 
@@ -191,10 +231,59 @@ impl TokenFile {
             }
             Some(t) => {
                 let json = serde_json::to_vec(t).unwrap_or_default();
-                if let Some(data) = crate::secret::protect(&json) {
-                    let _ = std::fs::write(&self.path, data);
+                let Some(data) = crate::secret::protect(&json) else {
+                    log::error!("Twitch login could not be encrypted, it is not saved");
+                    return;
+                };
+                // Write next to the file and swap, so a crash never leaves half a token file.
+                let tmp = self.path.with_extension("bin.tmp");
+                let written = std::fs::write(&tmp, data).and_then(|_| {
+                    crate::secret::owner_only(&tmp);
+                    std::fs::rename(&tmp, &self.path)
+                });
+                if let Err(e) = written {
+                    log::error!("Twitch login could not be saved: {e}");
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn refresh_only_ends_the_login_on_a_clear_no() {
+        assert!(matches!(refresh_outcome(200, &json!({ "access_token": "a", "refresh_token": "r" })), Ok(Some(t)) if t.refresh_token == "r"));
+        assert!(matches!(refresh_outcome(400, &json!({ "message": "Invalid refresh token" })), Ok(None)));
+        assert!(matches!(refresh_outcome(401, &Value::Null), Ok(None)));
+        assert!(refresh_outcome(503, &Value::Null).is_err());
+        assert!(refresh_outcome(429, &Value::Null).is_err());
+        assert!(refresh_outcome(200, &json!({})).is_err());
+    }
+
+    #[test]
+    fn login_page_must_be_twitch() {
+        assert_eq!(safe_verification_uri("https://www.twitch.tv/activate?device-code=ABC"), "https://www.twitch.tv/activate?device-code=ABC");
+        assert_eq!(safe_verification_uri("https://evil.example/twitch.tv"), "https://www.twitch.tv/activate");
+        assert_eq!(safe_verification_uri("http://www.twitch.tv/activate"), "https://www.twitch.tv/activate");
+        assert_eq!(safe_verification_uri("file:///C:/x.exe"), "https://www.twitch.tv/activate");
+        assert_eq!(safe_verification_uri(""), "https://www.twitch.tv/activate");
+    }
+
+    #[test]
+    fn tokens_are_not_printed_and_round_trip() {
+        let t = Tokens { access_token: "secret-a".into(), refresh_token: "secret-r".into() };
+        assert!(!format!("{t:?}").contains("secret"));
+        let dir = std::env::temp_dir().join(format!("ic-test-{}", fastrand::u64(..)));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = TokenFile { path: dir.join("twitch-token.bin") };
+        f.save(Some(&t));
+        assert_eq!(f.load().unwrap().refresh_token, "secret-r");
+        f.save(None);
+        assert!(f.load().is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

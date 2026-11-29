@@ -25,9 +25,20 @@ pub fn client() -> &'static reqwest::Client {
     &CLIENT
 }
 
+/// A request error as a sentence for the user instead of reqwest's technical text.
+pub fn describe(e: reqwest::Error) -> String {
+    let host = e.url().and_then(|u| u.host_str()).unwrap_or("server").to_string();
+    if e.is_connect() || e.is_timeout() || e.is_request() {
+        crate::i18n::t("net.unreachable", &[("host", &host)])
+    } else {
+        // Without the URL: it is long and says nothing the host does not.
+        e.without_url().to_string()
+    }
+}
+
 /// GET JSON. Ok(None) for 404 (e.g. a channel without emotes on that service).
 pub async fn get_json(url: &str) -> Result<Option<serde_json::Value>, String> {
-    let res = client().get(url).header("Accept", "application/json").send().await.map_err(|e| e.to_string())?;
+    let res = client().get(url).header("Accept", "application/json").send().await.map_err(crate::http::describe)?;
     if res.status().as_u16() == 404 {
         return Ok(None);
     }

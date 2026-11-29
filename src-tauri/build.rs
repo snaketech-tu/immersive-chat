@@ -1,3 +1,6 @@
 fn main() {
-    tauri_build::build()
+    // Declaring the app's own command makes Tauri check every call to it against the
+    // capability file: only the app's own pages listed there may use it, never a web page
+    // that happens to be shown in one of the app's windows.
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&["ipc"]))).expect("tauri build");
 }

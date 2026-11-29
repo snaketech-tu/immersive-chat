@@ -96,7 +96,7 @@ async fn session(
                 ctx.msg(redemption(&msg["payload"]["event"], tw));
             }
             "revocation" => {
-                log::warn!("EventSub beendet: {}", msg["payload"]["subscription"]["status"]);
+                log::warn!("EventSub revoked: {}", msg["payload"]["subscription"]["status"]);
                 return End::Stop;
             }
             _ => {}
@@ -112,7 +112,11 @@ pub fn redemption(e: &Value, tw: &Twitch) -> Message {
     let mut m = Message::new(Platform::Twitch, Kind::Redemption, s("id"));
     m.color = readable("", &login);
     m.parts = if input.is_empty() { vec![] } else { tw.tokenize_plain(&input) };
-    m.system = format!("{name} hat „{}“ eingelöst ({})", e["reward"]["title"].as_str().unwrap_or_default(), thousands(e["reward"]["cost"].as_u64().unwrap_or(0)));
+    let sep = crate::i18n::t("thousands", &[]);
+    m.system = crate::i18n::t(
+        "twitch.redeemed",
+        &[("name", &name), ("reward", e["reward"]["title"].as_str().unwrap_or_default()), ("cost", &thousands(e["reward"]["cost"].as_u64().unwrap_or(0), &sep))],
+    );
     m.timestamp = chrono::DateTime::parse_from_rfc3339(&s("redeemed_at")).map(|t| t.timestamp_millis()).unwrap_or(m.timestamp);
     m.avatar = tw.data.lock().unwrap().avatars.get(&login).cloned().unwrap_or_default();
     m.display_name = name;
@@ -121,13 +125,13 @@ pub fn redemption(e: &Value, tw: &Twitch) -> Message {
     m
 }
 
-/// 12345 → "12.345" (German grouping).
-fn thousands(n: u64) -> String {
+/// 12345 → "12.345" (German) or "12,345" (English).
+fn thousands(n: u64, sep: &str) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
         if i > 0 && (s.len() - i) % 3 == 0 {
-            out.push('.');
+            out.push_str(sep);
         }
         out.push(c);
     }
@@ -149,7 +153,8 @@ mod tests {
         assert_eq!(m.system, "Bob hat „Hydrate“ eingelöst (12.500)");
         assert_eq!(m.timestamp, 1704067200000);
         assert_eq!(m.kind, Kind::Redemption);
-        assert_eq!(thousands(999), "999");
-        assert_eq!(thousands(1_000_000), "1.000.000");
+        assert_eq!(thousands(999, "."), "999");
+        assert_eq!(thousands(1_000_000, "."), "1.000.000");
+        assert_eq!(thousands(12_500, ","), "12,500");
     }
 }

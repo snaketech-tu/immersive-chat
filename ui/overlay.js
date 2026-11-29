@@ -20,6 +20,8 @@
     settings = s;
     theme = th;
     t = UI.translator(strings, s.general.language);
+    document.documentElement.lang = s.general.language;
+    UI.setRejectedText(t('delivery.rejected'));
     UI.applyTheme(themeCss);
     document.documentElement.style.setProperty('--opacity', String(s.general.opacity));
     document.getElementById('edit-title').textContent = t('overlay.edit');

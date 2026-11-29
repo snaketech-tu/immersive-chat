@@ -21,7 +21,7 @@ impl Helix {
             .header("Authorization", format!("Bearer {}", self.token))
             .send()
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(crate::http::describe)?;
         if !res.status().is_success() {
             return Err(format!("Helix {path} → {}", res.status().as_u16()));
         }
@@ -113,12 +113,13 @@ impl Helix {
             .json(&body)
             .send()
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(crate::http::describe)?;
         if res.status().is_success() {
             return Ok(());
         }
         let status = res.status().as_u16();
         let detail = res.json::<Value>().await.ok().and_then(|j| j["message"].as_str().map(String::from)).unwrap_or_default();
-        Err(format!("Kanalpunkte nicht verfügbar ({status}{})", if detail.is_empty() { String::new() } else { format!(": {detail}") }))
+        let detail = if detail.is_empty() { status.to_string() } else { format!("{status}: {detail}") };
+        Err(crate::i18n::t("twitch.redemptionsUnavailable", &[("detail", &detail)]))
     }
 }

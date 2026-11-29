@@ -3,6 +3,7 @@
 
 use crate::http::client;
 use crate::hub::{Ctx, Ev};
+use crate::i18n::t;
 use crate::model::{now_ms, Badge, Kind, Message, Part, Platform, Removal};
 use crate::text::readable_color;
 use regex::Regex;
@@ -186,7 +187,7 @@ fn badges_of(list: &Value) -> Vec<Badge> {
             out.push(Badge::text_only(set, tip.unwrap_or(set)));
         } else if r["customThumbnail"].is_object() {
             let th = &r["customThumbnail"]["thumbnails"];
-            out.push(Badge { set: "member".into(), url: Some(best_thumb(th, 16)), url2x: Some(best_thumb(th, 32)), title: Some(tip.unwrap_or("Mitglied").into()) });
+            out.push(Badge { set: "member".into(), url: Some(best_thumb(th, 16)), url2x: Some(best_thumb(th, 32)), title: Some(tip.map(String::from).unwrap_or_else(|| t("youtube.member", &[]))) });
         }
     }
     out
@@ -265,7 +266,7 @@ fn parse_item(item: &Value) -> Option<Item> {
         "liveChatMembershipItemRenderer" => {
             m.parts = runs_to_parts(&r["message"]["runs"]);
             m.text = text_of(&r["message"]);
-            m.system = [text_of(&r["headerPrimaryText"]), text_of(&r["headerSubtext"])].into_iter().find(|s| !s.is_empty()).unwrap_or_else(|| "Neues Mitglied".into());
+            m.system = [text_of(&r["headerPrimaryText"]), text_of(&r["headerSubtext"])].into_iter().find(|s| !s.is_empty()).unwrap_or_else(|| t("youtube.newMember", &[]));
         }
         _ => {
             let h = &r["header"]["liveChatSponsorshipsHeaderRenderer"];
@@ -273,7 +274,7 @@ fn parse_item(item: &Value) -> Option<Item> {
             if !name.is_empty() {
                 m.display_name = name.trim_start_matches('@').to_string();
             }
-            m.system = Some(text_of(&h["primaryText"])).filter(|s| !s.is_empty()).unwrap_or_else(|| "Mitgliedschaften verschenkt".into());
+            m.system = Some(text_of(&h["primaryText"])).filter(|s| !s.is_empty()).unwrap_or_else(|| t("youtube.gifted", &[]));
         }
     }
     m.login = m.display_name.to_lowercase();
@@ -299,24 +300,26 @@ pub struct YouTube {
 }
 
 async fn page(url: &str) -> Result<String, String> {
-    let res = client().get(url).header("Accept-Language", "de-DE,de;q=0.9,en;q=0.8").send().await.map_err(|e| e.to_string())?;
+    let accept = if crate::i18n::lang() == "en" { "en-US,en;q=0.9" } else { "de-DE,de;q=0.9,en;q=0.8" };
+    let res = client().get(url).header("Accept-Language", accept).send().await.map_err(crate::http::describe)?;
     if !res.status().is_success() {
-        return Err(format!("YouTube antwortet mit {}.", res.status().as_u16()));
+        return Err(t("youtube.http", &[("status", &res.status().as_u16().to_string())]));
     }
     res.text().await.map_err(|e| e.to_string())
 }
 
 /// The video id of the running stream for a handle/channel/URL.
 pub async fn detect(input: &str) -> Result<String, String> {
-    match resolve_source(input).ok_or("Bitte @Handle, Kanal-ID oder Video-Link eintragen.")? {
+    match resolve_source(input).ok_or_else(|| t("youtube.badInput", &[]))? {
         Source::Video(v) => Ok(v),
-        Source::LivePage(u) => live_video_id(&page(&u).await?).ok_or_else(|| "Gerade kein Livestream auf diesem Kanal.".into()),
+        Source::LivePage(u) => live_video_id(&page(&u).await?).ok_or_else(|| t("youtube.notLive", &[])),
     }
 }
 
 enum End {
     Retry(String),
-    Stopped,
+    /// The PC woke up: connect again right away.
+    Woke,
 }
 
 impl YouTube {
@@ -336,13 +339,20 @@ impl YouTube {
         let t = tokio::spawn(async move {
             let mut wake = crate::power::subscribe();
             let mut authors = HashMap::new();
+            // The last problem shown in the overlay, so "no live stream" appears once and not every minute.
+            let mut shown = String::new();
             loop {
-                ctx.status(Platform::Youtube, "connecting", "", source.clone());
-                match session(&ctx, &source, &mut authors, &mut wake).await {
-                    End::Stopped => {}
+                if shown.is_empty() {
+                    ctx.status(Platform::Youtube, "connecting", "", source.clone());
+                }
+                match session(&ctx, &source, &mut authors, &mut wake, &mut shown).await {
+                    End::Woke => continue,
                     End::Retry(e) => {
                         ctx.status(Platform::Youtube, "error", e.clone(), source.clone());
-                        ctx.system(Platform::Youtube, format!("YouTube: {e} Neuer Versuch in einer Minute."));
+                        if shown != e {
+                            ctx.system(Platform::Youtube, t("youtube.retry", &[("error", &e)]));
+                            shown = e;
+                        }
                     }
                 }
                 tokio::select! {
@@ -355,12 +365,12 @@ impl YouTube {
     }
 }
 
-async fn session(ctx: &Ctx, source: &str, authors: &mut HashMap<String, String>, wake: &mut tokio::sync::broadcast::Receiver<()>) -> End {
+async fn session(ctx: &Ctx, source: &str, authors: &mut HashMap<String, String>, wake: &mut tokio::sync::broadcast::Receiver<()>, shown: &mut String) -> End {
     let start = async {
         let vid = detect(source).await?;
         let html = page(&format!("https://www.youtube.com/live_chat?is_popout=1&v={vid}")).await?;
         let cfg = extract_config(&html);
-        let init = initial_from_live_chat(&html).ok_or("Für diesen Stream ist der Chat deaktiviert.")?;
+        let init = initial_from_live_chat(&html).ok_or_else(|| t("youtube.chatDisabled", &[]))?;
         Ok::<_, String>((cfg, init))
     };
     let ((key, version), (mut cont, _, actions)) = match start.await {
@@ -368,7 +378,8 @@ async fn session(ctx: &Ctx, source: &str, authors: &mut HashMap<String, String>,
         Err(e) => return End::Retry(e),
     };
     ctx.status(Platform::Youtube, "connected", "", source);
-    ctx.system(Platform::Youtube, format!("YouTube: verbunden mit {source}"));
+    shown.clear();
+    ctx.system(Platform::Youtube, t("youtube.connected", &[("source", source)]));
     let first = parse_actions(&actions);
     let skip = first.len().saturating_sub(10);
     apply(ctx, first.into_iter().skip(skip).collect(), authors);
@@ -379,13 +390,13 @@ async fn session(ctx: &Ctx, source: &str, authors: &mut HashMap<String, String>,
         tokio::select! {
             _ = tokio::time::sleep(delay) => {}
             // After sleep the continuation token is usually stale: start over.
-            Ok(()) = wake.recv() => return End::Stopped,
+            Ok(()) = wake.recv() => return End::Woke,
         }
-        let body = json!({ "context": { "client": { "clientName": "WEB", "clientVersion": version, "hl": "de" } }, "continuation": cont });
+        let body = json!({ "context": { "client": { "clientName": "WEB", "clientVersion": version, "hl": crate::i18n::lang() } }, "continuation": cont });
         let res = client().post(&url).json(&body).send().await;
         let j: Result<Value, String> = match res {
             Ok(r) if r.status().is_success() => r.json().await.map_err(|e| e.to_string()),
-            Ok(r) => Err(format!("Chat-Abruf fehlgeschlagen ({})", r.status().as_u16())),
+            Ok(r) => Err(format!("live chat request failed ({})", r.status().as_u16())),
             Err(e) => Err(e.to_string()),
         };
         let j = match j {
@@ -394,7 +405,7 @@ async fn session(ctx: &Ctx, source: &str, authors: &mut HashMap<String, String>,
                 log::warn!("YouTube: {e}");
                 failures += 1;
                 if failures >= 6 {
-                    return End::Retry("Verbindung verloren.".into());
+                    return End::Retry(t("youtube.lost", &[]));
                 }
                 delay = Duration::from_secs(5);
                 continue;
@@ -403,8 +414,11 @@ async fn session(ctx: &Ctx, source: &str, authors: &mut HashMap<String, String>,
         failures = 0;
         let live = &j["continuationContents"]["liveChatContinuation"];
         let Some((next, timeout)) = continuation_of(live) else {
-            ctx.system(Platform::Youtube, "YouTube: Der Stream ist beendet.");
-            return End::Retry("Stream beendet.".into());
+            ctx.system(Platform::Youtube, t("youtube.ended", &[]));
+            // Already announced above; the status line carries the short form.
+            let short = t("youtube.endedShort", &[]);
+            *shown = short.clone();
+            return End::Retry(short);
         };
         apply(ctx, parse_actions(live["actions"].as_array().map(Vec::as_slice).unwrap_or(&[])), authors);
         cont = next;
