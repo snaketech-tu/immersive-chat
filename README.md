@@ -1,73 +1,151 @@
-<img src="src-tauri/icons/icon.png" width="96" alt="Immersive Chat logo">
+<div align="center">
+
+<img src="src-tauri/icons/icon.png" width="120" alt="Immersive Chat logo">
 
 # Immersive Chat
 
-**Your Twitch, YouTube and Kick chat, right on top of your game. Only you can see it.**
+**Your Twitch, YouTube and Kick chat, right on top of your game.<br>Only you can see it.**
 
-The overlay doesn't show up in your stream, recordings or screenshots. Press a hotkey to reply without leaving the game: type, hit Enter, and you're back in. No Alt-Tab.
+[![Latest release](https://img.shields.io/github/v/release/snaketech-tu/immersive-chat?style=flat-square&color=7c3aed&label=release)](https://github.com/snaketech-tu/immersive-chat/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/snaketech-tu/immersive-chat/total?style=flat-square&color=7c3aed)](https://github.com/snaketech-tu/immersive-chat/releases)
+[![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-7c3aed?style=flat-square&logo=windows11&logoColor=white)](#download)
+[![License: MIT](https://img.shields.io/github/license/snaketech-tu/immersive-chat?style=flat-square&color=7c3aed)](LICENSE)
 
-![The chat overlay on top of a game](docs/screenshots/overlay.png)
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-7c3aed?style=for-the-badge&logo=windows11&logoColor=white" height="44" alt="Download for Windows"></a>
 
-## Download
+The overlay doesn't show up in your stream, recordings or screenshots.<br>
+Press a hotkey to reply without leaving the game: type, hit Enter, and you're back in. **No Alt-Tab.**
 
-1. Get the latest installer (`.exe`) from [**Releases**](https://github.com/snaketech-tu/immersive-chat/releases). No admin rights needed.
+<img src="docs/screenshots/overlay.png" width="100%" alt="The chat overlay on top of a game">
+
+</div>
+
+## ✨ Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>👻 Invisible to your stream</h3>
+      Hidden from OBS, Discord and recordings. Turn that off if you do want to capture it.
+    </td>
+    <td width="50%" valign="top">
+      <h3>⌨️ Reply without Alt-Tab</h3>
+      A hotkey opens a reply box over the game. Enter sends it and puts you straight back in. Replies go to Twitch.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h3>📺 Three platforms at once</h3>
+      Twitch, YouTube and Kick in one chat, with 7TV, BetterTTV and FrankerFaceZ emotes, badges, subs, raids and channel points.
+    </td>
+    <td valign="top">
+      <h3>🖱️ Click-through</h3>
+      The overlay never gets in the way of your mouse or keyboard.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h3>🎨 11 chat designs</h3>
+      Plus a theme editor to make your own. Import and export themes as files.
+    </td>
+    <td valign="top">
+      <h3>📌 Stays where you put it</h3>
+      Remembers position and size, also across several monitors, and snaps to screen edges.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h3>🌙 Fades out when quiet</h3>
+      Chat disappears when nothing happens and comes back while you reply.
+    </td>
+    <td valign="top">
+      <h3>🧹 Filters</h3>
+      Hide bots, <code>!commands</code> and users you don't want to see.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h3>🛡️ Safe replies</h3>
+      Stays under Twitch's rate limits and tells you why Twitch refused a message.
+    </td>
+    <td valign="top">
+      <h3>🔌 Reconnects by itself</h3>
+      After sleep or a Wi-Fi switch. Available in English and German.
+    </td>
+  </tr>
+</table>
+
+## 📥 Download
+
+1. Get the latest installer (`…_x64-setup.exe`) from [**Releases**](https://github.com/snaketech-tu/immersive-chat/releases/latest). No admin rights needed.
 2. Windows SmartScreen may warn because the app isn't signed yet: click **More info → Run anyway**.
 
-Needs Windows 10 (2004) or newer.
+Needs Windows 10 (2004) or newer. The app updates itself when a new version is out.
 
-## Quick start
+## 🚀 Quick start
 
 On the first start, a short setup walks you through everything in about a minute: your channel, an optional Twitch login for replying, the hotkeys and where to put the overlay.
 
-<p>
-  <img src="docs/screenshots/setup-welcome.png" width="49%" alt="Setup: welcome">
-  <img src="docs/screenshots/setup-channel.png" width="49%" alt="Setup: pick your channel">
-  <img src="docs/screenshots/setup-hotkeys.png" width="49%" alt="Setup: hotkeys">
-  <img src="docs/screenshots/setup-done.png" width="49%" alt="Setup: all set">
-</p>
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/setup-welcome.png" alt="Setup: welcome"><br><sub>1. Welcome</sub></td>
+    <td align="center"><img src="docs/screenshots/setup-channel.png" alt="Setup: pick your channel"><br><sub>2. Pick your channel</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/setup-hotkeys.png" alt="Setup: hotkeys"><br><sub>3. Choose your hotkeys</sub></td>
+    <td align="center"><img src="docs/screenshots/setup-done.png" alt="Setup: all set"><br><sub>4. All set</sub></td>
+  </tr>
+</table>
 
-**One important tip:** set your game to **borderless window**. No overlay can draw over *exclusive* fullscreen, and borderless looks the same.
+> [!TIP]
+> Set your game to **borderless window**. No overlay can draw over *exclusive* fullscreen, and borderless looks the same.
 
 You can run the setup again any time from the tray icon. Left-click the tray icon for all settings.
 
-## Hotkeys
+## ⌨️ Hotkeys
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+
+**In the game**
 
 | Key | What it does |
 | --- | --- |
 | `Ctrl+Shift+Enter` | Reply from the game |
 | `Ctrl+Shift+O` | Show or hide the overlay |
-| `Ctrl+Shift+L` | Move and resize the overlay (hold `Shift` to place it freely without snapping) |
+| `Ctrl+Shift+L` | Move and resize the overlay |
 
-In the reply box:
+Hold `Shift` while moving to place it freely without snapping.
+
+</td>
+    <td width="50%" valign="top">
+
+**In the reply box**
 
 | Key | What it does |
 | --- | --- |
-| `Enter` / `Esc` | Send and jump back into the game / cancel (your draft is kept) |
+| `Enter` | Send and jump back into the game |
+| `Esc` | Cancel (your draft is kept) |
 | `Tab` | Complete emotes, `:emoji` and `@names` |
 | `Ctrl+E` | Emote and emoji picker |
 | `Ctrl+↑` / `Ctrl+↓` | Pick a message to reply to |
 | `↑` | Bring back what you sent before |
 
+</td>
+  </tr>
+</table>
+
 All hotkeys can be changed in the settings.
 
-![The reply box next to the overlay](docs/screenshots/reply.png)
+<table>
+  <tr>
+    <td width="54%" align="center"><img src="docs/screenshots/reply.png" alt="The reply box next to the overlay"><br><sub>Reply right from the game</sub></td>
+    <td width="46%" align="center"><img src="docs/screenshots/themes.png" alt="Theme gallery in the settings"><br><sub>Pick a design or make your own</sub></td>
+  </tr>
+</table>
 
-## Features
-
-- **Invisible to OBS, Discord and recordings.** Turn that off if you do want to capture it.
-- **Twitch, YouTube and Kick at once**, with 7TV, BetterTTV and FrankerFaceZ emotes, badges, subs, raids and channel point redemptions.
-- **Click-through**: the overlay never gets in the way of your mouse or keyboard.
-- **11 chat designs** and a theme editor to make your own. Import and export themes as files.
-- **Remembers its position and size**, also across several monitors, and snaps to screen edges.
-- **Fades out** when chat is quiet and comes back while you reply.
-- **Filters** for bots, `!commands` and users you don't want to see.
-- **Safe replies**: stays under Twitch's rate limits and shows you why Twitch refused a message.
-- **Reconnects** by itself after sleep or a Wi-Fi switch.
-- English and German.
-
-![Theme gallery in the settings](docs/screenshots/themes.png)
-
-## Good to know
+## 💡 Good to know
 
 - **Replying** works for Twitch. YouTube and Kick are read-only. To reply you need a free Twitch Client ID once; the setup shows you how, step by step.
 - While the reply box is open the game briefly loses focus. Some games pause or show the cursor then.
@@ -75,10 +153,11 @@ All hotkeys can be changed in the settings.
 - Channel point redemptions only show for your own channel (a Twitch rule).
 - Found a bug? Use **Settings → Help → Report a bug**, which collects diagnostics for you.
 
-## For developers
+## 🛠️ For developers
 
 Build instructions, demo mode and how it all works: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-## License
-
-MIT
+<div align="center">
+<br>
+<sub>Made by <a href="https://github.com/snaketech-tu">SnakeTech</a> · <a href="LICENSE">MIT License</a></sub>
+</div>
