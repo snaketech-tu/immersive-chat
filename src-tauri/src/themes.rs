@@ -46,6 +46,13 @@ pub static FIELDS: LazyLock<Vec<Field>> = LazyLock::new(|| {
         field!("emoteSize", Num(12.0, 112.0), 28),
         field!("avatars", Bool, false),
         field!("avatarSize", Num(12.0, 64.0), 22),
+        field!("borderColor", Color, "rgba(255, 255, 255, 0)"),
+        field!("borderWidth", Num(0.0, 6.0), 0),
+        field!("accentBar", Bool, false),
+        field!("glow", Bool, false),
+        field!("textOutline", Bool, false),
+        field!("nameOnOwnLine", Bool, false),
+        field!("namePill", Bool, false),
     ]
 });
 
@@ -93,6 +100,57 @@ pub static BUILT_IN: LazyLock<Vec<Value>> = LazyLock::new(|| {
             "Bubble",
             json!({ "fontSize": 15, "messageBackground": "rgba(24, 24, 32, 0.72)", "messagePadding": 9, "messageRadius": 16,
                     "messageSpacing": 6, "textShadow": false, "avatars": true, "avatarSize": 26, "nameColon": false, "emoteSize": 30 }),
+        ),
+        // Close to Twitch's own dark chat: Inter at 13 px, flat rows, no shadow.
+        built_in(
+            "twitch",
+            "Twitch",
+            json!({ "fontFamily": "Inter", "fontSize": 13, "lineHeight": 1.55, "messageBackground": "rgba(24, 24, 27, 0.88)",
+                    "messagePadding": 3, "messageRadius": 0, "messageSpacing": 0, "textColor": "#efeff1", "textShadow": false,
+                    "badgeSize": 18, "emoteSize": 28 }),
+        ),
+        built_in(
+            "glass",
+            "Glass",
+            json!({ "messageBackground": "rgba(255, 255, 255, 0.12)", "borderColor": "rgba(255, 255, 255, 0.28)", "borderWidth": 1,
+                    "messagePadding": 7, "messageRadius": 12, "messageSpacing": 5, "textColor": "#ffffff" }),
+        ),
+        built_in(
+            "cards",
+            "Cards",
+            json!({ "messageBackground": "rgba(18, 18, 24, 0.8)", "messagePadding": 7, "messageRadius": 8, "messageSpacing": 6,
+                    "textShadow": false, "accentBar": true, "nameOnOwnLine": true, "nameColon": false, "avatars": true, "avatarSize": 22 }),
+        ),
+        built_in(
+            "pill",
+            "Name Tags",
+            json!({ "messageBackground": "rgba(14, 14, 18, 0.62)", "messagePadding": 6, "messageRadius": 14, "messageSpacing": 5,
+                    "textShadow": false, "namePill": true, "nameColon": false }),
+        ),
+        built_in(
+            "outline",
+            "Outline",
+            json!({ "fontSize": 16, "messageBackground": "rgba(0, 0, 0, 0)", "messagePadding": 1, "messageRadius": 0,
+                    "messageSpacing": 2, "textWeight": 600, "nameWeight": 800, "textShadow": false, "textOutline": true }),
+        ),
+        built_in(
+            "neon",
+            "Neon",
+            json!({ "messageBackground": "rgba(10, 6, 24, 0.78)", "borderColor": "rgba(255, 255, 255, 0.12)", "borderWidth": 1,
+                    "messagePadding": 6, "messageRadius": 10, "messageSpacing": 6, "textShadow": false, "glow": true }),
+        ),
+        built_in(
+            "terminal",
+            "Terminal",
+            json!({ "fontFamily": "Consolas", "fontSize": 14, "lineHeight": 1.4, "messageBackground": "rgba(0, 0, 0, 0.78)",
+                    "messagePadding": 2, "messageRadius": 0, "messageSpacing": 0, "textColor": "#4ade80", "textShadow": false,
+                    "nameWeight": 700, "badgeSize": 16, "emoteSize": 24 }),
+        ),
+        built_in(
+            "large",
+            "Large",
+            json!({ "fontSize": 21, "lineHeight": 1.4, "messageBackground": "rgba(14, 14, 16, 0.55)", "messagePadding": 6,
+                    "messageRadius": 8, "messageSpacing": 5, "textWeight": 500, "badgeSize": 24, "emoteSize": 40 }),
         ),
     ]
 });
@@ -170,11 +228,18 @@ pub fn theme_css(t: &Value) -> ThemeCss {
     vars.insert("--badge-h".into(), px("badgeSize"));
     vars.insert("--emote-h".into(), px("emoteSize"));
     vars.insert("--avatar".into(), px("avatarSize"));
+    vars.insert("--msg-border".into(), json!(s("borderColor")));
+    vars.insert("--msg-border-w".into(), px("borderWidth"));
     let mut classes = Map::new();
     classes.insert("text-shadow".into(), t["textShadow"].clone());
     classes.insert("top-to-bottom".into(), t["topToBottom"].clone());
     classes.insert("name-colon".into(), t["nameColon"].clone());
     classes.insert("avatars".into(), t["avatars"].clone());
+    classes.insert("accent-bar".into(), t["accentBar"].clone());
+    classes.insert("glow".into(), t["glow"].clone());
+    classes.insert("text-outline".into(), t["textOutline"].clone());
+    classes.insert("name-own-line".into(), t["nameOnOwnLine"].clone());
+    classes.insert("name-pill".into(), t["namePill"].clone());
     ThemeCss { vars, classes }
 }
 
@@ -200,5 +265,26 @@ mod tests {
         let css = theme_css(&find_theme("compact", &[]));
         assert_eq!(css.vars["--font-size"], json!("13px"));
         assert_eq!(css.classes["avatars"], json!(false));
+        let cards = theme_css(&find_theme("cards", &[]));
+        assert_eq!(cards.classes["name-own-line"], json!(true));
+        assert_eq!(cards.vars["--msg-border-w"], json!("0px"));
+    }
+
+    #[test]
+    fn built_ins_are_complete_and_unique() {
+        let mut ids = std::collections::HashSet::new();
+        for t in BUILT_IN.iter() {
+            assert!(ids.insert(t["id"].as_str().unwrap().to_string()), "duplicate id {}", t["id"]);
+            for f in FIELDS.iter() {
+                assert!(t.get(f.key).is_some(), "{} misses {}", t["id"], f.key);
+            }
+            // A built-in must survive its own sanitizer unchanged, or duplicating it would alter it.
+            let clean = sanitize_theme(t);
+            for f in FIELDS.iter() {
+                let (a, b) = (&t[f.key], &clean[f.key]);
+                let same = a == b || a.as_f64().zip(b.as_f64()).is_some_and(|(x, y)| x == y);
+                assert!(same, "{}.{}: {a} vs {b}", t["id"], f.key);
+            }
+        }
     }
 }

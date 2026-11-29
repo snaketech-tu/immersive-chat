@@ -3,6 +3,7 @@
 
 pub mod api;
 pub mod auth;
+pub mod badges;
 pub mod emote_sources;
 pub mod eventsub;
 pub mod safety;
@@ -26,7 +27,7 @@ use tokio_tungstenite::tungstenite::Message as WsMessage;
 
 const IRC_URL: &str = "wss://irc-ws.chat.twitch.tv:443";
 pub const MAX_MESSAGE_LENGTH: usize = 500;
-const BADGE_TEXT: &[&str] = &["broadcaster", "moderator", "vip", "subscriber", "staff", "partner"];
+const BADGE_TEXT: &[&str] = &["broadcaster", "moderator", "vip", "subscriber", "founder", "staff", "partner"];
 
 #[derive(Default)]
 pub struct Data {
@@ -310,7 +311,12 @@ impl Twitch {
         }
         raw.iter()
             .filter_map(|(set, ver)| {
-                d.badges.get(&format!("{set}/{ver}")).cloned().or_else(|| BADGE_TEXT.contains(&set.as_str()).then(|| Badge::text_only(set, set)))
+                // Helix (with login) → built-in global images → a letter for the important ones.
+                d.badges
+                    .get(&format!("{set}/{ver}"))
+                    .cloned()
+                    .or_else(|| badges::fallback(set, ver))
+                    .or_else(|| BADGE_TEXT.contains(&set.as_str()).then(|| Badge::text_only(set, set)))
             })
             .collect()
     }
@@ -585,6 +591,7 @@ mod tests {
         assert_eq!(r.display_name, "Foo");
         assert_eq!(r.timestamp, 1000);
         assert_eq!(r.badges[0].set, "subscriber");
+        assert!(r.badges[0].url.is_some(), "anonymous chat still gets badge images");
         assert!(r.reply.is_some());
         assert!(r.can_reply);
         assert!(matches!(r.parts[0], crate::model::Part::Emote { .. }));

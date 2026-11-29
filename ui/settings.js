@@ -264,6 +264,7 @@
     const themes = settings.themes.map((x) => (x.id === t.id ? { ...x, ...changes } : x));
     await save({ themes });
     renderPreview();
+    renderGallery();
   }
 
   $('#btn-duplicate').addEventListener('click', async () => {
@@ -310,6 +311,7 @@
     ['js.message', ['messageBackground', 'messagePadding', 'messageRadius', 'messageSpacing', 'textColor', 'textWeight', 'textShadow', 'topToBottom']],
     ['js.username', ['nameWeight', 'nameColon']],
     ['js.elements', ['badgeSize', 'emoteSize', 'avatars', 'avatarSize']],
+    ['js.layout', ['borderColor', 'borderWidth', 'accentBar', 'glow', 'textOutline', 'nameOnOwnLine', 'namePill']],
   ];
   const STEP = { lineHeight: 0.05, textWeight: 100, nameWeight: 100 };
 
@@ -426,18 +428,64 @@
         '--msg-bg': t.messageBackground, '--msg-pad': `${t.messagePadding}px`, '--msg-radius': `${t.messageRadius}px`, '--msg-gap': `${t.messageSpacing}px`,
         '--text': t.textColor, '--text-weight': String(t.textWeight), '--name-weight': String(t.nameWeight),
         '--badge-h': `${t.badgeSize}px`, '--emote-h': `${t.emoteSize}px`, '--avatar': `${t.avatarSize}px`,
+        '--msg-border': t.borderColor, '--msg-border-w': `${t.borderWidth}px`,
       },
-      classes: { 'text-shadow': t.textShadow, 'top-to-bottom': t.topToBottom, 'name-colon': t.nameColon, avatars: t.avatars },
+      classes: {
+        'text-shadow': t.textShadow, 'top-to-bottom': t.topToBottom, 'name-colon': t.nameColon, avatars: t.avatars,
+        'accent-bar': t.accentBar, glow: t.glow, 'text-outline': t.textOutline, 'name-own-line': t.nameOnOwnLine, 'name-pill': t.namePill,
+      },
     };
   }
 
   const KAPPA = 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0';
+  const B = init.sampleBadges || {};
   const SAMPLE = [
-    { platform: 'twitch', kind: 'chat', id: 's1', login: 'snaketech', displayName: 'SnakeTech', color: '#A970FF', badges: [{ set: 'broadcaster' }], parts: [{ type: 'text', text: 'Willkommen im Stream! ' }, { type: 'emote', name: 'Kappa', url: KAPPA }], timestamp: Date.now() },
+    { platform: 'twitch', kind: 'chat', id: 's1', login: 'snaketech', displayName: 'SnakeTech', color: '#A970FF', badges: [B.broadcaster || { set: 'broadcaster' }, B.subscriber || { set: 'subscriber' }], parts: [{ type: 'text', text: 'Willkommen im Stream! ' }, { type: 'emote', name: 'Kappa', url: KAPPA }], timestamp: Date.now() },
     { platform: 'youtube', kind: 'chat', id: 's2', login: 'mia', displayName: 'Mia', color: '#2BA640', badges: [{ set: 'member' }], parts: [{ type: 'text', text: 'Was für ein Clutch 🔥🔥' }], timestamp: Date.now() },
     { platform: 'twitch', kind: 'event', id: 's3', login: 'gamer42', displayName: 'Gamer42', badges: [], system: 'Gamer42 hat für 12 Monate abonniert!', parts: [{ type: 'text', text: 'Bester Stream 💜' }], color: '#FF7F50', timestamp: Date.now() },
+    { platform: 'twitch', kind: 'chat', id: 's5', login: 'nightowl', displayName: 'NightOwl', color: '#1E90FF', badges: [B.vip || { set: 'vip' }], parts: [{ type: 'text', text: 'GG, nächste Runde! ' }, { type: 'emote', name: 'Kappa', url: KAPPA }], timestamp: Date.now() },
     { platform: 'kick', kind: 'chat', id: 's4', login: 'lena', displayName: 'Lena', color: '#53FC18', badges: [{ set: 'moderator' }], parts: [{ type: 'mention', text: '@SnakeTech', login: 'snaketech' }, { type: 'text', text: ' wann kommt das nächste Video?' }], timestamp: Date.now() },
   ];
+  // The gallery cards show two short lines.
+  const CARD_SAMPLE = [
+    { platform: 'twitch', kind: 'chat', id: 'c1', login: 'nightowl', displayName: 'NightOwl', color: '#1E90FF', badges: [B.moderator || { set: 'moderator' }], parts: [{ type: 'text', text: 'GG! ' }, { type: 'emote', name: 'Kappa', url: KAPPA }], timestamp: Date.now() },
+    { platform: 'twitch', kind: 'chat', id: 'c2', login: 'snaketech', displayName: 'SnakeTech', color: '#A970FF', badges: [B.broadcaster || { set: 'broadcaster' }], parts: [{ type: 'text', text: 'Danke fürs Zuschauen 💜' }], timestamp: Date.now() },
+  ];
+
+  function sampleAvatar(t, m) {
+    return t.avatars ? 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="${m.color}"/></svg>`) : '';
+  }
+
+  function renderGallery() {
+    const box = $('#theme-gallery');
+    box.replaceChildren();
+    const active = activeTheme().id;
+    for (const t of allThemes()) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'theme-card' + (t.id === active ? ' active' : '');
+      const stage = document.createElement('div');
+      stage.className = 'stage';
+      UI.applyTheme(themeCss(t), stage);
+      if (t.topToBottom) stage.style.justifyContent = 'flex-start';
+      const msgs = t.topToBottom ? [...CARD_SAMPLE].reverse() : CARD_SAMPLE;
+      for (const m of msgs) stage.appendChild(UI.renderMessage({ ...m, avatar: sampleAvatar(t, m) }, {}));
+      const label = document.createElement('div');
+      label.className = 'label';
+      const name = document.createElement('span');
+      name.textContent = t.name;
+      const kind = document.createElement('small');
+      kind.textContent = js(t.builtIn ? 'js.builtIn' : 'js.custom');
+      label.append(name, kind);
+      card.append(stage, label);
+      card.addEventListener('click', async () => {
+        if (t.id === activeTheme().id) return;
+        await save({ theme: t.id });
+        renderThemes();
+      });
+      box.appendChild(card);
+    }
+  }
 
   function renderPreview() {
     const t = activeTheme();
@@ -447,13 +495,14 @@
     list.replaceChildren();
     const msgs = t.topToBottom ? [...SAMPLE].reverse() : SAMPLE;
     for (const m of msgs) {
-      const node = UI.renderMessage({ ...m, avatar: t.avatars ? 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="${m.color}"/></svg>`) : '' }, { timestamps: settings.general.showTimestamps, platformIcon: settings.general.showPlatformIcons });
+      const node = UI.renderMessage({ ...m, avatar: sampleAvatar(t, m) }, { timestamps: settings.general.showTimestamps, platformIcon: settings.general.showPlatformIcons });
       list.appendChild(node);
     }
   }
 
   function renderThemes() {
     renderThemeSelect();
+    renderGallery();
     renderEditor();
     renderPreview();
   }
