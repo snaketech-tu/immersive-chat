@@ -26,8 +26,9 @@ button:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2p
 svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #reply-to[hidden], #notice[hidden], #suggest[hidden], #picker[hidden], #count[hidden], #head-pill[hidden] { display: none; }
 
-/* ---------- header: wordmark and the channel as a live pill */
+/* ---------- header: logo, wordmark and the channel as a live pill */
 .head { display: flex; align-items: center; gap: 8px; padding: 0 1px 1px; }
+.head .logo { width: 20px; height: 20px; border-radius: 6px; }
 .wordmark { font-size: 12.5px; font-weight: 600; letter-spacing: 0.01em; color: var(--text-2); }
 .wordmark b { background: linear-gradient(90deg, #c4a1ff, #a970ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 #head-pill {
