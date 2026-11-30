@@ -37,24 +37,29 @@
     <section data-step="channel" hidden>
       <h1 data-t="channel.title"></h1>
       <p class="lead" data-t="channel.lead"></p>
-      <div class="card">
+      <div class="card source" data-pf="twitch">
         <label class="field col">
-          <span><span class="dot pf-icon-twitch"></span><span data-t="channel.twitch"></span></span>
+          <span><span class="dot pf-icon-twitch"></span><span data-t="channel.twitch"></span><em class="tag reply" data-t="channel.tagReply"></em></span>
           <input id="twitch-channel" type="text" spellcheck="false" autocomplete="off" data-tp="channel.twitchPh" />
         </label>
         <p class="hint" data-t="channel.twitchHint"></p>
         <p class="live" id="twitch-live"></p>
-        <details id="more-sources">
-          <summary data-t="channel.more"></summary>
-          <label class="field col">
-            <span><span class="dot pf-icon-youtube"></span>YouTube</span>
-            <input id="youtube-source" type="text" spellcheck="false" autocomplete="off" data-tp="channel.youtubePh" />
-          </label>
-          <label class="field col">
-            <span><span class="dot pf-icon-kick"></span>Kick</span>
-            <input id="kick-channel" type="text" spellcheck="false" autocomplete="off" data-tp="channel.kickPh" />
-          </label>
-        </details>
+      </div>
+      <div class="card source" data-pf="youtube">
+        <label class="field col">
+          <span><span class="dot pf-icon-youtube"></span><span data-t="channel.youtube"></span><em class="tag" data-t="channel.tagRead"></em></span>
+          <input id="youtube-source" type="text" spellcheck="false" autocomplete="off" data-tp="channel.youtubePh" />
+        </label>
+        <p class="hint" data-t="channel.youtubeHint"></p>
+        <p class="live" id="youtube-live"></p>
+      </div>
+      <div class="card source" data-pf="kick">
+        <label class="field col">
+          <span><span class="dot pf-icon-kick"></span><span data-t="channel.kick"></span><em class="tag" data-t="channel.tagRead"></em></span>
+          <input id="kick-channel" type="text" spellcheck="false" autocomplete="off" data-tp="channel.kickPh" />
+        </label>
+        <p class="hint" data-t="channel.kickHint"></p>
+        <p class="live" id="kick-live"></p>
       </div>
       <p class="msg-error" id="channel-error" hidden></p>
     </section>
