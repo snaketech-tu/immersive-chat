@@ -32,6 +32,7 @@
     'general.behaviour': '動作',
     'general.restoreFocus': '送信後に自動でゲームに戻る',
     'general.startup': 'Windows の起動時に開始',
+    'general.openSettingsOnStart': '起動時に設定を開く',
     'general.fullscreen': 'フルスクリーンのゲームについて',
     'general.fullscreenText': 'オーバーレイ（Ghost Chat や Discord なども含む）は「排他的フルスクリーン」の上には表示できません。ゲームを「ボーダーレスウィンドウ」または「フルスクリーン（ウィンドウ）」に設定してください。見た目は同じで、オーバーレイが手前に表示されます。',
     'hotkeys.title': 'ホットキー',

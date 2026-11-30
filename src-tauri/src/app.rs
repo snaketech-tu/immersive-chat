@@ -1527,12 +1527,13 @@ pub fn run() {
                 let has_source = !s.twitch.channel.is_empty() || !s.youtube.source.is_empty() || [Platform::Kick, Platform::Chzzk, Platform::Soop, Platform::Bilibili].iter().any(|p| s.read_only(*p).is_some_and(|k| !k.channel.is_empty()))
                     || me.login.lock().unwrap().is_some();
                 let setup_done = s.setup_done;
+                let open_settings = s.general.open_settings_on_start;
                 let m2 = me.clone();
                 let _ = me.handle.run_on_main_thread(move || {
                     m2.update_tray();
                     if !setup_done {
                         m2.open_setup();
-                    } else if !has_source {
+                    } else if open_settings || !has_source {
                         m2.open_settings(None);
                     }
                 });

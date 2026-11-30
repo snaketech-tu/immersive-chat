@@ -33,6 +33,7 @@ window.SETTINGS_STRINGS = {
     'general.behaviour': 'Behaviour',
     'general.restoreFocus': 'Return to the game automatically after sending',
     'general.startup': 'Start with Windows',
+    'general.openSettingsOnStart': 'Open settings on startup',
     'general.fullscreen': 'Important for fullscreen games',
     'general.fullscreenText': 'Overlays (Ghost Chat, Discord and so on, too) cannot appear over “exclusive fullscreen”. Set the game to “Borderless window” or “Fullscreen (windowed)”. It looks the same and the overlay shows on top.',
     'hotkeys.title': 'Hotkeys',

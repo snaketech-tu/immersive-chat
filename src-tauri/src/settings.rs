@@ -23,6 +23,8 @@ pub struct General {
     pub restore_focus: bool,
     pub highlight_mentions: bool,
     pub launch_at_startup: bool,
+    /// Open the settings window every time the app starts.
+    pub open_settings_on_start: bool,
     pub show_platform_icons: bool,
 }
 
@@ -300,6 +302,7 @@ pub fn sanitize(input: &Value) -> Settings {
             restore_focus: g.bool("restoreFocus", true),
             highlight_mentions: g.bool("highlightMentions", true),
             launch_at_startup: g.bool("launchAtStartup", false),
+            open_settings_on_start: g.bool("openSettingsOnStart", true),
             show_platform_icons: g.bool("showPlatformIcons", true),
         },
         twitch: Twitch {
