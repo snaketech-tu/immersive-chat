@@ -119,6 +119,7 @@
  "chzzk.cheese": "{n} 奶酪",
  "chzzk.donation": "{user} 打赏了 {amount}",
  "chzzk.subscribed": "{user} 订阅了（{months} 个月）",
+ "chzzk.giftReceived": "{user} 收到了一份赠送的订阅",
  "soop.adult": "此直播为 19 禁，需要登录 SOOP 才能观看。",
  "soop.balloons": "{user} 送出了 {n} 个星气球",
  "bilibili.guard": "{user} 开通了{title}",
