@@ -91,12 +91,12 @@ Get the file for your system from [**Releases**](https://github.com/snaketech-tu
 
 ## Quick start
 
-On the first start, a short setup walks you through everything in about a minute: your channel, an optional Twitch login for replying, the hotkeys and where to put the overlay.
+On the first start, a short setup walks you through everything in about a minute: your channels on Twitch, YouTube and Kick, an optional Twitch login for replying, the hotkeys and where to put the overlay.
 
 <table>
   <tr>
     <td width="25%" align="center"><img src="docs/screenshots/setup-welcome.png" alt="Setup: welcome"><br><sub>1. Welcome</sub></td>
-    <td width="25%" align="center"><img src="docs/screenshots/setup-channel.png" alt="Setup: pick your channel"><br><sub>2. Pick your channel</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-channel.png" alt="Setup: pick your channels"><br><sub>2. Pick your channels</sub></td>
     <td width="25%" align="center"><img src="docs/screenshots/setup-hotkeys.png" alt="Setup: hotkeys"><br><sub>3. Choose hotkeys</sub></td>
     <td width="25%" align="center"><img src="docs/screenshots/setup-done.png" alt="Setup: all set"><br><sub>4. All set</sub></td>
   </tr>

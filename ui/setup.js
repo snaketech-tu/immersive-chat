@@ -132,7 +132,6 @@
     $('#twitch-channel').value = settings.twitch.channel;
     $('#youtube-source').value = settings.youtube.source;
     $('#kick-channel').value = settings.kick.channel;
-    if (settings.youtube.source || settings.kick.channel) $('#more-sources').open = true;
     $('#channel-error').hidden = true;
   }
 
@@ -170,22 +169,30 @@
     $(id).addEventListener('input', () => { $('#channel-error').hidden = true; });
     $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btn-next').click(); });
   }
-  // Connect as soon as the channel is typed, so the chat already shows in the overlay.
-  $('#twitch-channel').addEventListener('change', () => saveChannel(false));
+  // Connect as soon as a channel is typed, so the chat already shows in the overlay.
+  for (const id of ['#twitch-channel', '#youtube-source', '#kick-channel']) $(id).addEventListener('change', () => saveChannel(false));
 
+  /** One status line under each platform field, from the live connection state. */
   function renderLive() {
-    const box = $('#twitch-live');
-    const tw = state.platforms.twitch;
-    const channel = state.twitchChannel || settings.twitch.channel;
-    box.className = 'live';
-    if (!channel || tw.state === 'off') {
-      box.textContent = '';
-      return;
+    const lines = [
+      ['twitch', '#twitch-live', 'channel.live', state.twitchChannel || settings.twitch.channel],
+      ['youtube', '#youtube-live', 'channel.yt', settings.youtube.source],
+      ['kick', '#kick-live', 'channel.kick', settings.kick.channel],
+    ];
+    for (const [pf, sel, prefix, channel] of lines) {
+      const box = $(sel);
+      const p = (state.platforms && state.platforms[pf]) || { state: 'off' };
+      box.className = 'live';
+      if (!channel || p.state === 'off') {
+        box.textContent = '';
+        continue;
+      }
+      const key = `${prefix}.${p.state}`;
+      box.innerHTML = tr(S.en[key] ? key : `${prefix}.connecting`, { channel, detail: p.detail || '' });
+      if (p.state === 'connected') box.classList.add('ok');
+      // "No live stream right now" is normal for YouTube before going live, so it stays grey.
+      if (p.state === 'error' && pf !== 'youtube') box.classList.add('bad');
     }
-    const key = `channel.live.${tw.state}`;
-    box.innerHTML = tr(S.de[key] ? key : 'channel.live.connecting', { channel, detail: tw.detail || '' });
-    if (tw.state === 'connected') box.classList.add('ok');
-    if (tw.state === 'error') box.classList.add('bad');
   }
 
   // ------------------------------------------------------------------ Twitch login
