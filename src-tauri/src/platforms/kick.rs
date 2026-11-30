@@ -101,7 +101,13 @@ pub fn handle_event(event_name: &str, data: &Value, info: &Info, hide_badges: bo
     Some(match event_name {
         "App\\Events\\ChatMessageEvent" => Ev::Msg(render(data, info, hide_badges)),
         "App\\Events\\MessageDeletedEvent" => Ev::Remove(Removal { platform: Some(Platform::Kick), ids: Some(vec![data["message"]["id"].as_str()?.into()]), ..Default::default() }),
-        "App\\Events\\UserBannedEvent" => Ev::Remove(Removal { platform: Some(Platform::Kick), login: Some(data["user"]["username"].as_str()?.to_lowercase()), ..Default::default() }),
+        // Messages are keyed by the slug ("some-one"), which differs from the lower-cased
+        // username ("some_one") for names with an underscore.
+        "App\\Events\\UserBannedEvent" => {
+            let user = &data["user"];
+            let login = user["slug"].as_str().or_else(|| user["username"].as_str())?.to_lowercase();
+            Ev::Remove(Removal { platform: Some(Platform::Kick), login: Some(login), ..Default::default() })
+        }
         "App\\Events\\ChatroomClearEvent" => Ev::Remove(Removal { platform: Some(Platform::Kick), all: true, ..Default::default() }),
         "App\\Events\\SubscriptionEvent" => {
             let u = s(&data["username"]);
@@ -204,7 +210,13 @@ pub async fn lookup(slug: &str, fallback: Option<&BrowserJson>) -> Result<Info, 
 
 /// Runs one socket. Returns true when it ended because the PC woke up.
 async fn session(ctx: &Ctx, channel: &str, info: &Info, retries: &mut u32, wake: &mut tokio::sync::broadcast::Receiver<()>) -> bool {
-    let Ok((ws, _)) = tokio_tungstenite::connect_async(PUSHER_URL).await else { return false };
+    let ws = match crate::http::ws_connect(PUSHER_URL).await {
+        Ok(ws) => ws,
+        Err(e) => {
+            log::warn!("Kick: {e}");
+            return false;
+        }
+    };
     let (mut write, mut read) = ws.split();
     let mut connected = false;
     // Pusher's activity timeout is 120 s; it pings us, and we ping when it's quiet.
@@ -255,7 +267,7 @@ async fn session(ctx: &Ctx, channel: &str, info: &Info, retries: &mut u32, wake:
             "pusher:pong" => {}
             "pusher:error" => log::warn!("Kick: {}", data["message"]),
             _ => {
-                let hide = ctx.settings().kick.hide_badges;
+                let hide = ctx.read(|s| s.kick.hide_badges);
                 if let Some(ev) = handle_event(name, &data, info, hide) {
                     ctx.emit(ev);
                 }
@@ -292,6 +304,11 @@ mod tests {
         let Some(Ev::Msg(g)) = handle_event("App\\Events\\GiftedSubscriptionsEvent", &json!({ "gifter_username": "Zed", "gifted_usernames": ["a", "b"] }), &info, false) else { panic!() };
         assert_eq!(g.system, "Zed gifted 2 subs");
         assert!(matches!(handle_event("App\\Events\\ChatroomClearEvent", &json!({}), &info, false), Some(Ev::Remove(r)) if r.all));
+        // A ban removes the user's messages: they are stored under the slug, not the username.
+        let ban = json!({ "user": { "username": "Some_One", "slug": "some-one" } });
+        assert!(matches!(handle_event("App\\Events\\UserBannedEvent", &ban, &info, false), Some(Ev::Remove(r)) if r.login.as_deref() == Some("some-one")));
+        let ban = json!({ "user": { "username": "Ann" } });
+        assert!(matches!(handle_event("App\\Events\\UserBannedEvent", &ban, &info, false), Some(Ev::Remove(r)) if r.login.as_deref() == Some("ann")));
         assert!(handle_event("App\\Events\\Other", &json!({}), &info, false).is_none());
     }
 }

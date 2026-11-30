@@ -47,6 +47,8 @@
   "twitch.expired": "Twitch: Anmeldung abgelaufen. Bitte in den Einstellungen neu anmelden.",
   "twitch.connected": "Twitch: verbunden mit #{channel}",
   "twitch.connectedReadOnly": "Twitch: verbunden mit #{channel} (nur lesen – zum Antworten anmelden)",
+  "twitch.noJoin": "Twitch: #{channel} antwortet nicht. Ist der Kanalname richtig geschrieben?",
+  "twitch.noJoinShort": "#{channel} antwortet nicht – Kanalname richtig?",
   "twitch.loginRefused": "Twitch hat den Login abgelehnt. Die Anmeldung wird geprüft …",
   "twitch.chatRefused": "Twitch nimmt die Anmeldung für den Chat nicht an. Der Chat läuft nur lesend weiter. Bitte in den Einstellungen ab- und wieder anmelden.",
   "twitch.redemptionScope": "Twitch: Für Kanalpunkte bitte einmal ab- und wieder anmelden (neue Berechtigung).",
@@ -110,6 +112,7 @@
   "theme.exportTitle": "Theme exportieren",
   "theme.importTitle": "Theme importieren",
   "theme.invalid": "Datei ist kein gültiges Theme.",
+  "theme.tooMany": "Mehr als {max} eigene Themes gehen nicht. Lösche eins, das du nicht mehr brauchst.",
   "theme.defaultName": "Eigenes Theme",
   "hotkeys.busy": "Diese Hotkeys sind schon von einem anderen Programm belegt: {keys}. Bitte in den Einstellungen ändern.",
   "net.unreachable": "{host} ist nicht erreichbar. Besteht eine Internetverbindung?"
@@ -162,6 +165,8 @@
   "twitch.expired": "Twitch: your login has expired. Please log in again in the settings.",
   "twitch.connected": "Twitch: connected to #{channel}",
   "twitch.connectedReadOnly": "Twitch: connected to #{channel} (read only – log in to reply)",
+  "twitch.noJoin": "Twitch: #{channel} does not answer. Is the channel name spelled correctly?",
+  "twitch.noJoinShort": "#{channel} does not answer – is the name right?",
   "twitch.loginRefused": "Twitch refused the login. Checking it …",
   "twitch.chatRefused": "Twitch does not accept the login for chat. Chat continues read only. Please log out and in again in the settings.",
   "twitch.redemptionScope": "Twitch: for channel points please log out and in again once (new permission).",
@@ -225,6 +230,7 @@
   "theme.exportTitle": "Export theme",
   "theme.importTitle": "Import theme",
   "theme.invalid": "The file is not a valid theme.",
+  "theme.tooMany": "You can keep up to {max} themes of your own. Delete one you no longer need.",
   "theme.defaultName": "Custom theme",
   "hotkeys.busy": "These hotkeys are already taken by another program: {keys}. Please change them in the settings.",
   "net.unreachable": "{host} cannot be reached. Is there an internet connection?"

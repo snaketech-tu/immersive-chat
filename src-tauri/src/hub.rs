@@ -32,6 +32,10 @@ impl Ctx {
     pub fn settings(&self) -> Settings {
         self.settings.read().unwrap().clone()
     }
+    /// Look at the settings without copying all of them (for code that runs per message).
+    pub fn read<R>(&self, f: impl FnOnce(&Settings) -> R) -> R {
+        f(&self.settings.read().unwrap())
+    }
     pub fn emit(&self, ev: Ev) {
         let _ = self.tx.send(ev);
     }
@@ -46,7 +50,8 @@ impl Ctx {
     }
 }
 
-const RECENT_LIMIT: usize = 150;
+/// As many as the overlay may show at most ("Maximum messages" in the settings).
+const RECENT_LIMIT: usize = 300;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,16 +91,16 @@ impl Hub {
             return None;
         }
         m.fade_after = fade_after(&m, s);
-        if m.kind != Kind::System {
-            let mut r = self.recent.lock().unwrap();
-            // A source that reconnects replays its last messages (YouTube does): show each once.
-            if !m.id.is_empty() && r.iter().any(|o| o.platform == m.platform && o.id == m.id) {
-                return None;
-            }
-            r.push_back(m.clone());
-            while r.len() > RECENT_LIMIT {
-                r.pop_front();
-            }
+        // Notices are kept too: one that comes before the overlay page has loaded (login
+        // expired, a hotkey in use) would otherwise never be seen.
+        let mut r = self.recent.lock().unwrap();
+        // A source that reconnects replays its last messages (YouTube does): show each once.
+        if !m.id.is_empty() && r.iter().any(|o| o.platform == m.platform && o.id == m.id) {
+            return None;
+        }
+        r.push_back(m.clone());
+        while r.len() > RECENT_LIMIT {
+            r.pop_front();
         }
         Some(m)
     }
@@ -103,8 +108,11 @@ impl Hub {
     pub fn remove(&self, r: &Removal) {
         self.recent.lock().unwrap().retain(|m| {
             let same = r.platform.is_none_or(|p| p == m.platform);
+            // Clearing a chat leaves the app's own notices, like the overlay does.
             let hit = same
-                && (r.all || r.login.as_deref().is_some_and(|l| l == m.login) || r.ids.as_ref().is_some_and(|ids| ids.contains(&m.id)));
+                && ((r.all && m.kind != Kind::System)
+                    || r.login.as_deref().is_some_and(|l| l == m.login)
+                    || r.ids.as_ref().is_some_and(|ids| ids.contains(&m.id)));
             !hit
         });
     }
@@ -168,6 +176,10 @@ mod tests {
         assert_eq!(hub.reply_targets().iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["t1"]);
         hub.remove(&Removal { platform: Some(Platform::Kick), login: Some("a".into()), ..Default::default() });
         assert_eq!(hub.recent(10).len(), 1);
+        // Notices are replayed to a page that loads late, and survive a cleared chat.
+        assert!(hub.accept(Message::system(Platform::Youtube, "note"), &s).is_some());
+        hub.remove(&Removal { platform: Some(Platform::Youtube), all: true, ..Default::default() });
+        assert_eq!(hub.recent(10).iter().filter(|m| m.kind == Kind::System).count(), 1);
         let mut own = mk(Platform::Twitch, "self-1", "yo", true);
         own.delivery = Some("pending".into());
         hub.accept(own, &s);

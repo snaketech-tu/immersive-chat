@@ -36,6 +36,19 @@ pub fn describe(e: reqwest::Error) -> String {
     }
 }
 
+pub type WsStream = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+/// Open a WebSocket, giving up after 15 s. Without the limit a connection attempt on a
+/// half-dead network (captive portal, VPN going down) can hang for minutes and block the
+/// reconnect loop that would otherwise recover.
+pub async fn ws_connect(url: &str) -> Result<WsStream, String> {
+    match tokio::time::timeout(Duration::from_secs(15), tokio_tungstenite::connect_async(url)).await {
+        Ok(Ok((ws, _))) => Ok(ws),
+        Ok(Err(e)) => Err(e.to_string()),
+        Err(_) => Err("connection timed out".into()),
+    }
+}
+
 /// GET JSON. Ok(None) for 404 (e.g. a channel without emotes on that service).
 pub async fn get_json(url: &str) -> Result<Option<serde_json::Value>, String> {
     let res = client().get(url).header("Accept", "application/json").send().await.map_err(crate::http::describe)?;

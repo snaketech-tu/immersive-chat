@@ -17,6 +17,10 @@ pub struct Tokens {
     pub access_token: String,
     #[serde(default)]
     pub refresh_token: String,
+    /// The client ID the login was made with. Refreshing only works with exactly this one,
+    /// whatever the settings say by now. (Empty in token files from before 0.3.2.)
+    #[serde(default)]
+    pub client_id: String,
 }
 
 /// Never print the tokens themselves, not even by accident in a log line.
@@ -73,8 +77,8 @@ pub async fn start_device_flow(client_id: &str) -> Result<Device, String> {
         device_code: b["device_code"].as_str().unwrap_or_default().into(),
         user_code: b["user_code"].as_str().unwrap_or_default().into(),
         verification_uri: safe_verification_uri(b["verification_uri"].as_str().unwrap_or_default()),
-        expires_in: b["expires_in"].as_u64().unwrap_or(1800),
-        interval: b["interval"].as_u64().unwrap_or(5).max(1),
+        expires_in: b["expires_in"].as_u64().unwrap_or(1800).min(3600),
+        interval: b["interval"].as_u64().unwrap_or(5).clamp(1, 60),
     })
 }
 
@@ -93,9 +97,10 @@ pub async fn poll_device_token(client_id: &str, device: &Device) -> Result<Token
     let scopes = SCOPES.join(" ");
     let mut interval = device.interval;
     let deadline = std::time::Instant::now() + Duration::from_secs(device.expires_in);
+    let mut failures = 0;
     while std::time::Instant::now() < deadline {
         tokio::time::sleep(Duration::from_secs(interval)).await;
-        let (status, b) = post_form(
+        let answer = post_form(
             &format!("{ID_BASE}/token"),
             &[
                 ("client_id", client_id),
@@ -104,9 +109,22 @@ pub async fn poll_device_token(client_id: &str, device: &Device) -> Result<Token
                 ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
             ],
         )
-        .await?;
+        .await;
+        // The user may take minutes to confirm: a short network hiccup must not end the login.
+        let (status, b) = match answer {
+            Ok(v) => v,
+            Err(e) => {
+                failures += 1;
+                if failures >= 6 {
+                    return Err(e);
+                }
+                continue;
+            }
+        };
+        failures = 0;
         if (200..300).contains(&status) {
-            let tokens = to_tokens(&b);
+            let mut tokens = to_tokens(&b);
+            tokens.client_id = client_id.into();
             if tokens.access_token.is_empty() {
                 return Err(t("auth.failed", &[("detail", "no token")]));
             }
@@ -135,6 +153,7 @@ fn to_tokens(b: &Value) -> Tokens {
     Tokens {
         access_token: b["access_token"].as_str().unwrap_or_default().into(),
         refresh_token: b["refresh_token"].as_str().unwrap_or_default().into(),
+        client_id: String::new(),
     }
 }
 
@@ -146,7 +165,7 @@ pub async fn refresh(client_id: &str, refresh_token: &str) -> Result<Option<Toke
         &[("client_id", client_id), ("grant_type", "refresh_token"), ("refresh_token", refresh_token)],
     )
     .await?;
-    refresh_outcome(status, &b)
+    Ok(refresh_outcome(status, &b)?.map(|t| Tokens { client_id: client_id.into(), ..t }))
 }
 
 /// Only a clear "no" from Twitch (400/401) ends the login. Server errors and rate limits
@@ -199,10 +218,18 @@ pub async fn revoke(client_id: &str, token: &str) {
 ///
 /// `on_refresh` runs as soon as Twitch hands out new tokens. The old refresh token is used up
 /// at that moment, so the new pair has to be stored even if the check after it fails.
+///
+/// `client_id` is the one from the settings; it is only used for logins saved before the
+/// client ID was stored with the tokens.
 pub async fn ensure_valid(client_id: &str, tokens: &Tokens, on_refresh: &(dyn Fn(&Tokens) + Send + Sync)) -> Result<Option<(Tokens, User)>, String> {
     if let Some(user) = validate(&tokens.access_token).await? {
-        return Ok(Some((tokens.clone(), user)));
+        let mut tokens = tokens.clone();
+        if !user.client_id.is_empty() {
+            tokens.client_id = user.client_id.clone();
+        }
+        return Ok(Some((tokens, user)));
     }
+    let client_id = if tokens.client_id.is_empty() { client_id } else { &tokens.client_id };
     if tokens.refresh_token.is_empty() || client_id.is_empty() {
         return Ok(None);
     }
@@ -275,13 +302,18 @@ mod tests {
 
     #[test]
     fn tokens_are_not_printed_and_round_trip() {
-        let t = Tokens { access_token: "secret-a".into(), refresh_token: "secret-r".into() };
+        let t = Tokens { access_token: "secret-a".into(), refresh_token: "secret-r".into(), client_id: "cid".into() };
         assert!(!format!("{t:?}").contains("secret"));
         let dir = std::env::temp_dir().join(format!("ic-test-{}", fastrand::u64(..)));
         std::fs::create_dir_all(&dir).unwrap();
         let f = TokenFile { path: dir.join("twitch-token.bin") };
         f.save(Some(&t));
         assert_eq!(f.load().unwrap().refresh_token, "secret-r");
+        assert_eq!(f.load().unwrap().client_id, "cid");
+        // A token file from an older version has no client ID: it still loads.
+        let old = crate::secret::protect(br#"{"accessToken":"a","refreshToken":"r"}"#).unwrap();
+        std::fs::write(&f.path, old).unwrap();
+        assert_eq!(f.load().unwrap().client_id, "");
         f.save(None);
         assert!(f.load().is_none());
         let _ = std::fs::remove_dir_all(&dir);

@@ -1,7 +1,8 @@
 'use strict';
 
 (async function () {
-  const list = document.getElementById('messages');
+  const scroller = document.getElementById('messages');
+  const list = document.getElementById('list');
   const status = document.getElementById('status');
   const waiting = document.getElementById('waiting');
   const custom = document.getElementById('custom');
@@ -32,6 +33,7 @@
     }
     applyCustomSource();
     trim();
+    settle();
     if (state) setState(state);
   }
 
@@ -96,6 +98,13 @@
     while (list.children.length > max) drop(topToBottom() ? list.lastElementChild : list.firstElementChild);
   }
 
+  /** Show the newest message, or the one being replied to while it is picked in the reply box. */
+  function settle() {
+    const target = list.querySelector('.reply-target');
+    if (target) target.scrollIntoView({ block: 'nearest' });
+    else scroller.scrollTop = 0;
+  }
+
   function add(m, animate = true) {
     const node = UI.renderMessage(m, {
       timestamps: settings.general.showTimestamps,
@@ -107,6 +116,7 @@
     else list.appendChild(node);
     scheduleFade(node, Date.now());
     trim();
+    settle();
     updateWaiting();
   }
 
@@ -117,6 +127,7 @@
     else if (r.login) nodes = list.querySelectorAll(`.msg${scope}[data-login="${CSS.escape(r.login)}"]`);
     else nodes = (r.ids || []).map((id) => list.querySelector(`[data-id="${CSS.escape(String(id))}"]`)).filter(Boolean);
     for (const n of nodes) drop(n);
+    settle();
     updateWaiting();
   }
 
@@ -141,19 +152,19 @@
   });
 
   // ---- wiring
-  const init = await api.invoke('app:init');
-  strings = init.strings;
-  state = init.state;
-  applyView(init);
-  setEdit(init.editMode);
-  for (const m of init.recent) add(m, false);
-  setState(init.state);
+  // Listen first, then ask for the current state: what happens while the page is still
+  // starting is held back and applied afterwards, so no message or notice gets lost.
+  let ready = false;
+  const held = [];
+  const on = (channel, fn) => api.on(channel, (p) => (ready ? fn(p) : held.push(() => fn(p))));
+  const known = (m) => Boolean(m.id) && messageNodes().some((n) => n.dataset.id === m.id && n.dataset.platform === m.platform);
 
-  api.on('settings:changed', applyView);
-  api.on('chat:state', setState);
-  api.on('chat:message', (m) => add(m));
-  api.on('chat:remove', remove);
-  api.on('chat:delivery', ({ id, newId, state: st, reason }) => {
+  on('settings:changed', applyView);
+  on('chat:state', setState);
+  // (A message that came in while starting can also be among the recent ones: show it once.)
+  on('chat:message', (m) => { if (ready || !known(m)) add(m); });
+  on('chat:remove', remove);
+  on('chat:delivery', ({ id, newId, state: st, reason }) => {
     const n = list.querySelector(`[data-id="${CSS.escape(id)}"]`);
     if (!n) return;
     if (newId) n.dataset.id = newId;
@@ -164,29 +175,40 @@
       scheduleFade(n, Date.now());
     }
   });
-  api.on('chat:avatar', ({ platform, login, url }) => {
+  on('chat:avatar', ({ platform, login, url }) => {
     for (const img of list.querySelectorAll(`.msg[data-platform="${CSS.escape(platform)}"][data-login="${CSS.escape(login)}"] img.avatar`)) {
       img.src = url;
       img.classList.remove('empty');
     }
   });
-  api.on('overlay:edit-mode', setEdit);
-  api.on('overlay:reply-mode', ({ active }) => {
+  on('overlay:edit-mode', setEdit);
+  on('overlay:reply-mode', ({ active }) => {
     document.body.classList.toggle('reply-mode', active);
     if (!active) {
       for (const n of list.querySelectorAll('.reply-target')) n.classList.remove('reply-target');
       // Restart the fade clock so messages don't vanish the instant the box closes.
       for (const n of messageNodes()) if (!n.classList.contains('faded')) scheduleFade(n, Date.now());
+      settle();
     }
   });
-  api.on('overlay:reply-target', (id) => {
+  on('overlay:reply-target', (id) => {
     for (const n of list.querySelectorAll('.reply-target')) n.classList.remove('reply-target');
-    if (!id) return;
-    const n = list.querySelector(`[data-id="${CSS.escape(id)}"]`);
+    const n = id ? list.querySelector(`[data-id="${CSS.escape(id)}"]`) : null;
     if (n) {
       n.classList.add('reply-target');
       n.classList.remove('faded');
-      n.scrollIntoView({ block: 'nearest' });
     }
+    settle();
   });
+
+  await api.listening();
+  const init = await api.invoke('app:init');
+  strings = init.strings;
+  state = init.state;
+  applyView(init);
+  setEdit(init.editMode);
+  for (const m of init.recent) add(m, false);
+  setState(init.state);
+  for (const apply of held.splice(0)) apply();
+  ready = true;
 })();

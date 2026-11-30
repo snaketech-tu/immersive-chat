@@ -255,7 +255,15 @@
     const ro = activeTheme().builtIn;
     $('#btn-theme-delete').disabled = ro;
     $('#theme-ro').hidden = !ro;
+    disarmDelete();
   }
+
+  function themeStatus(text) {
+    const el = $('#theme-status');
+    el.textContent = text || '';
+    el.hidden = !text;
+  }
+  const rustText = (key, vars = {}) => ((init.strings[lang] || init.strings.en)[key] || key).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
   $('#theme-select').addEventListener('change', async (e) => {
     await save({ theme: e.target.value });
     renderThemes();
@@ -272,23 +280,57 @@
 
   $('#btn-duplicate').addEventListener('click', async () => {
     const src = activeTheme();
+    if (settings.themes.length >= init.themes.max) {
+      themeStatus(rustText('theme.tooMany', { max: init.themes.max }));
+      return;
+    }
+    themeStatus('');
     const copy = { ...src, id: `custom-${Date.now().toString(36)}`, name: `${src.name} (${js('js.copy')})`, builtIn: false };
     await save({ themes: [...settings.themes, copy], theme: copy.id });
     renderThemes();
   });
+  // Deleting asks on the button itself: the first click turns it into "Delete theme …?",
+  // the second one within a few seconds deletes. (Browser dialogs look foreign in the app.)
+  let armedFor = null;
+  let armedTimer = null;
+  function disarmDelete() {
+    clearTimeout(armedTimer);
+    armedFor = null;
+    const b = $('#btn-theme-delete');
+    b.classList.remove('danger');
+    b.innerHTML = (lang === 'en' && S.en[b.dataset.t]) || b.dataset.de || b.innerHTML;
+  }
   $('#btn-theme-delete').addEventListener('click', async () => {
     const t = activeTheme();
-    if (t.builtIn || !window.confirm(js('js.deleteConfirm', { name: t.name }))) return;
+    if (t.builtIn) return;
+    if (armedFor !== t.id) {
+      disarmDelete();
+      armedFor = t.id;
+      const b = $('#btn-theme-delete');
+      b.textContent = js('js.deleteConfirm', { name: t.name });
+      b.classList.add('danger');
+      armedTimer = setTimeout(disarmDelete, 4000);
+      return;
+    }
+    themeStatus('');
     await save({ themes: settings.themes.filter((x) => x.id !== t.id), theme: 'default' });
     renderThemes();
   });
-  $('#btn-export').addEventListener('click', () => api.invoke('theme:export', activeTheme().id));
+  $('#btn-export').addEventListener('click', async () => {
+    try {
+      await api.invoke('theme:export', activeTheme().id);
+      themeStatus('');
+    } catch (e) {
+      themeStatus(String(e));
+    }
+  });
   $('#btn-import').addEventListener('click', async () => {
     const r = await api.invoke('theme:import');
     if (r.ok) {
       settings = r.settings;
+      themeStatus('');
       renderThemes();
-    } else if (r.error) window.alert(r.error);
+    } else if (r.error) themeStatus(r.error);
   });
 
   // colour helpers: the editor shows a colour picker + alpha slider for rgba() values

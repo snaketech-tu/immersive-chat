@@ -187,11 +187,15 @@ fn merge_text(parts: Vec<Part>) -> Vec<Part> {
 
 /// True when `text` mentions `login` as a whole word (with or without @).
 pub fn mentions(text: &str, login: &str) -> bool {
-    if login.is_empty() {
+    // Runs for every chat message, so no regex: Twitch logins are ASCII, compare bytes.
+    let (hay, needle) = (text.as_bytes(), login.as_bytes());
+    if needle.is_empty() || hay.len() < needle.len() {
         return false;
     }
-    let re = Regex::new(&format!(r"(?i)(^|[^A-Za-z0-9_])@?{}([^A-Za-z0-9_]|$)", regex::escape(login))).unwrap();
-    re.is_match(text)
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    (0..=hay.len() - needle.len()).any(|i| {
+        hay[i..i + needle.len()].eq_ignore_ascii_case(needle) && (i == 0 || !word(hay[i - 1])) && hay.get(i + needle.len()).is_none_or(|b| !word(*b))
+    })
 }
 
 /// Kick sends emotes inline as "[emote:37226:KEKW]".
@@ -262,6 +266,12 @@ mod tests {
         assert!(mentions("hey @SnakeTech!", "snaketech"));
         assert!(mentions("snaketech hi", "snaketech"));
         assert!(!mentions("snaketechfan", "snaketech"));
+        assert!(!mentions("xsnaketech", "snaketech"));
+        assert!(!mentions("snake_tech", "snake"));
+        assert!(mentions("läuft, SNAKETECH?", "snaketech"));
+        assert!(mentions("(snaketech)", "snaketech"));
+        assert!(!mentions("", "snaketech"));
+        assert!(!mentions("hi", ""));
     }
 
     #[test]

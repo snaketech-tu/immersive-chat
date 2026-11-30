@@ -26,6 +26,8 @@ use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 
 const IRC_URL: &str = "wss://irc-ws.chat.twitch.tv:443";
+/// How long Twitch may take to confirm the JOIN before the channel name is doubted.
+const JOIN_TIMEOUT: Duration = Duration::from_secs(12);
 pub const MAX_MESSAGE_LENGTH: usize = 500;
 const BADGE_TEXT: &[&str] = &["broadcaster", "moderator", "vip", "subscriber", "founder", "staff", "partner"];
 
@@ -73,13 +75,22 @@ enum Action {
 
 impl Twitch {
     pub fn stop(&self) {
+        self.halt();
+    }
+
+    /// Stops everything. Returns the own messages Twitch has not answered yet: nobody will
+    /// answer them now.
+    fn halt(&self) -> Vec<Answer> {
         for t in self.tasks.lock().unwrap().drain(..) {
             t.abort();
         }
         *self.outgoing.lock().unwrap() = None;
-        let mut d = self.data.lock().unwrap();
-        d.state = "off".into();
-        d.room_id.clear();
+        {
+            let mut d = self.data.lock().unwrap();
+            d.state = "off".into();
+            d.room_id.clear();
+        }
+        self.safety.lock().unwrap().reset_pending()
     }
 
     pub fn can_send(&self) -> bool {
@@ -92,7 +103,9 @@ impl Twitch {
     }
 
     pub fn start(self: &Arc<Self>, ctx: Ctx, login: Option<Login>) {
-        self.stop();
+        for a in self.halt() {
+            deliver(&ctx, a);
+        }
         let s = ctx.settings();
         let channel = if s.twitch.channel.is_empty() { login.as_ref().map(|l| l.user.login.clone()).unwrap_or_default() } else { s.twitch.channel.clone() };
         {
@@ -125,11 +138,13 @@ impl Twitch {
     async fn run(self: Arc<Self>, ctx: Ctx, channel: String, token: String) {
         let mut retries: u32 = 0;
         let mut wake = crate::power::subscribe();
+        // The "does this channel exist?" notice is shown once, not after every reconnect.
+        let mut told_no_join = false;
         loop {
             self.set_state(&ctx, "connecting");
             let mut auth_failed = false;
-            match tokio_tungstenite::connect_async(IRC_URL).await {
-                Ok((ws, _)) => {
+            match crate::http::ws_connect(IRC_URL).await {
+                Ok(ws) => {
                     let (mut write, mut read) = ws.split();
                     let login = self.data.lock().unwrap().login.clone();
                     let mut hello = vec!["CAP REQ :twitch.tv/tags twitch.tv/commands".to_string()];
@@ -154,8 +169,24 @@ impl Twitch {
                     // Set when we pinged; any incoming data clears it. Still set at the next
                     // tick = no answer for 30 s = dead socket (common after Wi-Fi drops).
                     let mut ping_open = false;
+                    // Twitch does not answer a JOIN for a channel that does not exist: no
+                    // error, nothing. Without this the status would say "connecting" forever.
+                    let join_deadline = tokio::time::sleep(JOIN_TIMEOUT);
+                    tokio::pin!(join_deadline);
+                    let mut join_checked = false;
                     while ok && !orx.is_closed() {
                         tokio::select! {
+                            _ = &mut join_deadline, if !join_checked => {
+                                join_checked = true;
+                                if self.data.lock().unwrap().state != "connected" {
+                                    log::warn!("Twitch: no answer to JOIN #{channel}");
+                                    ctx.status(Platform::Twitch, "error", t("twitch.noJoinShort", &[("channel", &channel)]), channel.clone());
+                                    if !told_no_join {
+                                        told_no_join = true;
+                                        ctx.system(Platform::Twitch, t("twitch.noJoin", &[("channel", &channel)]));
+                                    }
+                                }
+                            }
                             frame = read.next() => match frame {
                                 Some(Ok(WsMessage::Text(t))) => {
                                     ping_open = false;
