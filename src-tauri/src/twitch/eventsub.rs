@@ -60,7 +60,7 @@ async fn session(
     retries: &mut u32,
     wake: &mut tokio::sync::broadcast::Receiver<()>,
 ) -> End {
-    let Ok((ws, _)) = tokio_tungstenite::connect_async(url).await else { return End::Retry };
+    let Ok(ws) = crate::http::ws_connect(url).await else { return End::Retry };
     let (_write, mut read) = ws.split();
     let mut keepalive = Duration::from_secs(15);
     loop {
@@ -79,7 +79,7 @@ async fn session(
             "session_welcome" => {
                 *retries = 0;
                 let s = &msg["payload"]["session"];
-                keepalive = Duration::from_secs(s["keepalive_timeout_seconds"].as_u64().unwrap_or(10) + 5);
+                keepalive = Duration::from_secs(s["keepalive_timeout_seconds"].as_u64().unwrap_or(10).min(600) + 5);
                 if subscribe {
                     if let Err(e) = helix.subscribe_redemptions(s["id"].as_str().unwrap_or_default(), broadcaster_id).await {
                         ctx.system(Platform::Twitch, format!("Twitch: {e}"));

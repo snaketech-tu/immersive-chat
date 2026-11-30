@@ -427,7 +427,7 @@ async fn session(ctx: &Ctx, source: &str, authors: &mut HashMap<String, String>,
 }
 
 fn apply(ctx: &Ctx, items: Vec<Action>, authors: &mut HashMap<String, String>) {
-    let hide = ctx.settings().youtube.hide_badges;
+    let hide = ctx.read(|s| s.youtube.hide_badges);
     for it in items {
         match it {
             Action::Remove(id) => ctx.emit(Ev::Remove(Removal { platform: Some(Platform::Youtube), ids: Some(vec![id]), ..Default::default() })),
