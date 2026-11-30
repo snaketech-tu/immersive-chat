@@ -42,7 +42,18 @@ pub type WsStream = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeT
 /// half-dead network (captive portal, VPN going down) can hang for minutes and block the
 /// reconnect loop that would otherwise recover.
 pub async fn ws_connect(url: &str) -> Result<WsStream, String> {
-    match tokio::time::timeout(Duration::from_secs(15), tokio_tungstenite::connect_async(url)).await {
+    ws_connect_with(url, &[]).await
+}
+
+/// `ws_connect` with extra request headers (a sub-protocol, an origin).
+pub async fn ws_connect_with(url: &str, headers: &[(&'static str, &str)]) -> Result<WsStream, String> {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    use tokio_tungstenite::tungstenite::http::HeaderValue;
+    let mut req = url.into_client_request().map_err(|e| e.to_string())?;
+    for (name, value) in headers {
+        req.headers_mut().insert(*name, HeaderValue::from_str(value).map_err(|e| e.to_string())?);
+    }
+    match tokio::time::timeout(Duration::from_secs(15), tokio_tungstenite::connect_async(req)).await {
         Ok(Ok((ws, _))) => Ok(ws),
         Ok(Err(e)) => Err(e.to_string()),
         Err(_) => Err("connection timed out".into()),

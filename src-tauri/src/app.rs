@@ -5,7 +5,11 @@ use crate::focus::{self, Hwnd};
 use crate::hub::{Ctx, Ev, Hub};
 use crate::i18n::{self, t};
 use crate::model::{Platform, Removal};
+use crate::platforms::bilibili::Bilibili;
+use crate::platforms::chzzk::Chzzk;
 use crate::platforms::kick::{BrowserJson, Kick};
+use crate::platforms::soop::Soop;
+use crate::platforms::Runner;
 use crate::platforms::youtube::{self, YouTube};
 use crate::settings::{Bounds, Settings, SettingsFile};
 use crate::snap;
@@ -65,6 +69,9 @@ pub struct App {
     twitch: Arc<Twitch>,
     youtube: Arc<YouTube>,
     kick: Arc<Kick>,
+    chzzk: Runner<Chzzk>,
+    soop: Runner<Soop>,
+    bilibili: Runner<Bilibili>,
     ui: Mutex<Ui>,
     update: Mutex<Option<Update>>,
     /// The signed update behind `update`, when it can be installed in place.
@@ -115,8 +122,7 @@ impl App {
 
     fn state(&self) -> Value {
         let p = self.hub.status.lock().unwrap().clone();
-        let states = [&p.twitch.state, &p.youtube.state, &p.kick.state];
-        let active = states.iter().filter(|s| s.as_str() != "off").count();
+        let active = p.named().iter().filter(|(_, s)| s.state != "off").count();
         let user = self.login.lock().unwrap().as_ref().map(|(_, u)| json!({ "login": u.login }));
         json!({
             "platforms": p,
@@ -171,6 +177,18 @@ impl App {
                 self.clear_chat(p);
                 self.kick.start(self.ctx.clone())
             }
+            Platform::Chzzk => {
+                self.clear_chat(p);
+                self.chzzk.start(self.ctx.clone())
+            }
+            Platform::Soop => {
+                self.clear_chat(p);
+                self.soop.start(self.ctx.clone())
+            }
+            Platform::Bilibili => {
+                self.clear_chat(p);
+                self.bilibili.start(self.ctx.clone())
+            }
         }
     }
 
@@ -185,8 +203,10 @@ impl App {
         if before.youtube.source != after.youtube.source {
             self.restart(Platform::Youtube);
         }
-        if before.kick.channel != after.kick.channel {
-            self.restart(Platform::Kick);
+        for p in [Platform::Kick, Platform::Chzzk, Platform::Soop, Platform::Bilibili] {
+            if before.read_only(p).map(|k| &k.channel) != after.read_only(p).map(|k| &k.channel) {
+                self.restart(p);
+            }
         }
     }
 
@@ -622,7 +642,8 @@ impl App {
 
     fn status_line(&self) -> String {
         let p = self.hub.status.lock().unwrap().clone();
-        let on: Vec<String> = [("Twitch", &p.twitch), ("YouTube", &p.youtube), ("Kick", &p.kick)]
+        let on: Vec<String> = p
+            .named()
             .into_iter()
             .filter(|(_, s)| s.state != "off")
             .map(|(n, s)| format!("{n}: {}", t(&format!("state.{}", s.state), &[])))
@@ -737,6 +758,9 @@ impl App {
                 self.twitch.stop();
                 self.youtube.stop();
                 self.kick.stop();
+                self.chzzk.stop();
+                self.soop.stop();
+                self.bilibili.stop();
                 self.handle.exit(0);
             }
             _ => {}
@@ -767,6 +791,9 @@ impl App {
             ),
             format!("YouTube: {} {}", p["youtube"]["state"].as_str().unwrap_or(""), p["youtube"]["detail"].as_str().unwrap_or("")),
             format!("Kick: {} {}", p["kick"]["state"].as_str().unwrap_or(""), p["kick"]["detail"].as_str().unwrap_or("")),
+            format!("CHZZK: {} {}", p["chzzk"]["state"].as_str().unwrap_or(""), p["chzzk"]["detail"].as_str().unwrap_or("")),
+            format!("SOOP: {} {}", p["soop"]["state"].as_str().unwrap_or(""), p["soop"]["detail"].as_str().unwrap_or("")),
+            format!("Bilibili: {} {}", p["bilibili"]["state"].as_str().unwrap_or(""), p["bilibili"]["detail"].as_str().unwrap_or("")),
             format!("Capture protection: {} · focus helper: {} · language: {}", s.general.hide_from_capture, focus::AVAILABLE, s.general.language),
             "--- Log ---".into(),
         ];
@@ -1093,7 +1120,7 @@ fn place_window(w: &WebviewWindow, b: Bounds) {
 fn safe_link(raw: &str) -> Option<url::Url> {
     let u = url::Url::parse(raw).ok()?;
     let host = u.host_str()?;
-    let known = ["twitch.tv", "github.com", "youtube.com", "kick.com"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")));
+    let known = ["twitch.tv", "github.com", "youtube.com", "kick.com", "chzzk.naver.com", "sooplive.co.kr", "bilibili.com"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")));
     (u.scheme() == "https" && known).then_some(u)
 }
 
@@ -1413,6 +1440,9 @@ pub fn run() {
                 twitch: Arc::new(Twitch::default()),
                 youtube: Arc::new(YouTube::default()),
                 kick,
+                chzzk: Runner::default(),
+                soop: Runner::default(),
+                bilibili: Runner::default(),
                 ui: Mutex::new(Ui::default()),
                 update: Mutex::new(None),
                 pending_update: Mutex::new(None),
@@ -1488,10 +1518,14 @@ pub fn run() {
                 }
                 me.youtube.start(me.ctx.clone());
                 me.kick.start(me.ctx.clone());
+                me.chzzk.start(me.ctx.clone());
+                me.soop.start(me.ctx.clone());
+                me.bilibili.start(me.ctx.clone());
                 if std::env::var_os("IMMERSIVE_CHAT_DEMO").is_some() {
                     crate::demo::start(me.ctx.clone());
                 }
-                let has_source = !s.twitch.channel.is_empty() || !s.youtube.source.is_empty() || !s.kick.channel.is_empty() || me.login.lock().unwrap().is_some();
+                let has_source = !s.twitch.channel.is_empty() || !s.youtube.source.is_empty() || [Platform::Kick, Platform::Chzzk, Platform::Soop, Platform::Bilibili].iter().any(|p| s.read_only(*p).is_some_and(|k| !k.channel.is_empty()))
+                    || me.login.lock().unwrap().is_some();
                 let setup_done = s.setup_done;
                 let m2 = me.clone();
                 let _ = me.handle.run_on_main_thread(move || {

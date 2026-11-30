@@ -19,6 +19,9 @@
     <button data-tab="twitch"><span class="dot pf-icon-twitch"></span>Twitch</button>
     <button data-tab="youtube"><span class="dot pf-icon-youtube"></span>YouTube</button>
     <button data-tab="kick"><span class="dot pf-icon-kick"></span>Kick</button>
+    <button data-tab="chzzk"><span class="dot pf-icon-chzzk"></span>CHZZK</button>
+    <button data-tab="soop"><span class="dot pf-icon-soop"></span>SOOP</button>
+    <button data-tab="bilibili"><span class="dot pf-icon-bilibili"></span>Bilibili</button>
     <button data-tab="custom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg><span data-t="nav.custom">Eigene Quelle</span></button>
     <div class="group" data-t="nav.support">Support</div>
     <button data-tab="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.3-2.4 3.6M12 17h.01"/></svg><span data-t="nav.help">Hilfe &amp; Fehler melden</span></button>
@@ -170,6 +173,54 @@
         <label class="toggle"><input type="checkbox" data-s="kick.events" /><span data-t="kick.events">Abos, Geschenk-Abos und Hosts anzeigen</span></label>
         <label class="toggle"><input type="checkbox" data-s="kick.hideBadges" /><span data-t="common.hideBadges">Abzeichen ausblenden</span></label>
         <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="kick.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
+      </div>
+    </section>
+
+    <!-- ======================================================= CHZZK -->
+    <section id="tab-chzzk" hidden>
+      <h1>CHZZK</h1>
+      <div class="card">
+        <p class="hint" data-t="chzzk.hint">Kein Login nötig. Füge den Link zum Kanal oder seine 32-stellige Kanal-ID ein (aus chzzk.naver.com/live/…).</p>
+        <label class="field"><span data-t="chzzk.channel">Kanal-ID oder Link</span><input type="text" data-s="chzzk.channel" spellcheck="false" placeholder="chzzk.naver.com/live/…" /></label>
+        <div class="fade-row">
+          <label class="toggle"><input type="checkbox" data-s="chzzk.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
+          <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="3600" data-s="chzzk.fadeTimeout" /></label>
+        </div>
+        <label class="toggle"><input type="checkbox" data-s="chzzk.events" /><span data-t="chzzk.events">Spenden (Cheese) und Abos anzeigen</span></label>
+        <label class="toggle"><input type="checkbox" data-s="chzzk.hideBadges" /><span data-t="common.hideBadges">Abzeichen ausblenden</span></label>
+        <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="chzzk.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
+      </div>
+    </section>
+
+    <!-- ======================================================= SOOP -->
+    <section id="tab-soop" hidden>
+      <h1>SOOP</h1>
+      <div class="card">
+        <p class="hint" data-t="soop.hint">Kein Login nötig, nur die Streamer-ID (der Name in play.sooplive.co.kr/…). Der Chat verbindet sich, solange der Stream live ist.</p>
+        <label class="field"><span data-t="soop.channel">Streamer-ID</span><input type="text" data-s="soop.channel" spellcheck="false" placeholder="play.sooplive.co.kr/…" /></label>
+        <div class="fade-row">
+          <label class="toggle"><input type="checkbox" data-s="soop.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
+          <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="3600" data-s="soop.fadeTimeout" /></label>
+        </div>
+        <label class="toggle"><input type="checkbox" data-s="soop.events" /><span data-t="soop.events">Sternballons anzeigen</span></label>
+        <label class="toggle"><input type="checkbox" data-s="soop.hideBadges" /><span data-t="common.hideBadges">Abzeichen ausblenden</span></label>
+        <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="soop.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
+      </div>
+    </section>
+
+    <!-- ======================================================= BILIBILI -->
+    <section id="tab-bilibili" hidden>
+      <h1>Bilibili</h1>
+      <div class="card">
+        <p class="hint" data-t="bilibili.hint">Kein Login nötig, nur die Raumnummer oder der Link (live.bilibili.com/…). Ohne Bilibili-Login verdeckt Bilibili die Namen der Absender.</p>
+        <label class="field"><span data-t="bilibili.channel">Raumnummer oder Link</span><input type="text" data-s="bilibili.channel" spellcheck="false" placeholder="live.bilibili.com/…" /></label>
+        <div class="fade-row">
+          <label class="toggle"><input type="checkbox" data-s="bilibili.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
+          <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="3600" data-s="bilibili.fadeTimeout" /></label>
+        </div>
+        <label class="toggle"><input type="checkbox" data-s="bilibili.events" /><span data-t="bilibili.events">Super Chats und neue Guards (舰长) anzeigen</span></label>
+        <label class="toggle"><input type="checkbox" data-s="bilibili.hideBadges" /><span data-t="common.hideBadges">Abzeichen ausblenden</span></label>
+        <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="bilibili.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
       </div>
     </section>
 

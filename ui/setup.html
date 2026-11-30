@@ -65,6 +65,33 @@
         <p class="hint" data-t="channel.kickHint"></p>
         <p class="live" id="kick-live"></p>
       </div>
+      <details class="more-sources" id="more-sources">
+        <summary><span data-t="channel.more"></span><span class="more-dots"><span class="dot pf-icon-chzzk"></span><span class="dot pf-icon-soop"></span><span class="dot pf-icon-bilibili"></span></span></summary>
+        <div class="card source" data-pf="chzzk">
+          <label class="field col">
+            <span><span class="dot pf-icon-chzzk"></span><span data-t="channel.chzzk"></span><em class="tag" data-t="channel.tagRead"></em></span>
+            <input id="chzzk-channel" type="text" spellcheck="false" autocomplete="off" data-tp="channel.chzzkPh" />
+          </label>
+          <p class="hint" data-t="channel.chzzkHint"></p>
+          <p class="live" id="chzzk-live"></p>
+        </div>
+        <div class="card source" data-pf="soop">
+          <label class="field col">
+            <span><span class="dot pf-icon-soop"></span><span data-t="channel.soop"></span><em class="tag" data-t="channel.tagRead"></em></span>
+            <input id="soop-channel" type="text" spellcheck="false" autocomplete="off" data-tp="channel.soopPh" />
+          </label>
+          <p class="hint" data-t="channel.soopHint"></p>
+          <p class="live" id="soop-live"></p>
+        </div>
+        <div class="card source" data-pf="bilibili">
+          <label class="field col">
+            <span><span class="dot pf-icon-bilibili"></span><span data-t="channel.bilibili"></span><em class="tag" data-t="channel.tagRead"></em></span>
+            <input id="bilibili-channel" type="text" spellcheck="false" autocomplete="off" data-tp="channel.bilibiliPh" />
+          </label>
+          <p class="hint" data-t="channel.bilibiliHint"></p>
+          <p class="live" id="bilibili-live"></p>
+        </div>
+      </details>
       <p class="msg-error" id="channel-error" hidden></p>
     </section>
 

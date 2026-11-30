@@ -1,7 +1,7 @@
 [package]
 name = "immersive-chat"
 version = "0.3.2"
-description = "Twitch, YouTube and Kick chat as an overlay streams cannot see, with quick reply"
+description = "Twitch, YouTube, Kick, CHZZK, SOOP and Bilibili chat as an overlay streams cannot see, with quick reply"
 authors = ["SnakeTech"]
 license = "Apache-2.0"
 edition = "2021"
@@ -29,6 +29,7 @@ tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip", "cookies"] }
 url = "2"
+flate2 = "1"
 regex = "1"
 fastrand = "2"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }

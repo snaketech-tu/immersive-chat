@@ -4,7 +4,7 @@
 
 # Immersive Chat
 
-**Twitch, YouTube, Kick 채팅을 게임 화면 바로 위에.<br>나만 볼 수 있습니다.**
+**Twitch, YouTube, Kick, 치지직, SOOP, Bilibili 채팅을 게임 화면 바로 위에.<br>나만 볼 수 있습니다.**
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · **한국어**
 
@@ -39,8 +39,8 @@
   </tr>
   <tr>
     <td valign="top">
-      <b>세 플랫폼을 한 번에</b><br>
-      Twitch, YouTube, Kick을 하나의 채팅으로 보여 주며 7TV, BetterTTV, FrankerFaceZ 이모티콘, 배지, 구독, 레이드, 채널 포인트를 지원합니다.
+      <b>여섯 플랫폼을 한 번에</b><br>
+      Twitch, YouTube, Kick에 치지직, SOOP, Bilibili까지 하나의 채팅으로 보여 주며 7TV, BetterTTV, FrankerFaceZ 이모티콘, 배지, 구독, 레이드, 채널 포인트를 지원합니다.
     </td>
     <td valign="top">
       <b>클릭 통과</b><br>
@@ -91,7 +91,7 @@
 
 ## 빠른 시작
 
-처음 실행하면 짧은 초기 설정이 약 1분 동안 모든 것을 안내합니다. Twitch, YouTube, Kick 채널, 답장용 Twitch 로그인(선택), 단축키, 오버레이 위치를 차례로 설정합니다.
+처음 실행하면 짧은 초기 설정이 약 1분 동안 모든 것을 안내합니다. Twitch, YouTube, Kick, 치지직, SOOP, Bilibili 채널, 답장용 Twitch 로그인(선택), 단축키, 오버레이 위치를 차례로 설정합니다.
 
 <table>
   <tr>
@@ -153,7 +153,7 @@
 
 ## 알아 두면 좋은 점
 
-- **답장**은 Twitch에서만 됩니다. YouTube와 Kick은 읽기 전용입니다. 답장하려면 무료 Twitch 클라이언트 ID가 한 번 필요하며, 초기 설정에서 단계별로 안내합니다.
+- **답장**은 Twitch에서만 됩니다. YouTube, Kick, 치지직, SOOP, Bilibili는 읽기 전용입니다. Bilibili는 로그인하지 않은 시청자에게 보낸 사람 이름을 가려서 보여 줍니다. 답장하려면 무료 Twitch 클라이언트 ID가 한 번 필요하며, 초기 설정에서 단계별로 안내합니다.
 - 답장 상자가 열려 있는 동안 게임이 잠시 포커스를 잃습니다. 일부 게임은 이때 일시 정지하거나 커서를 표시합니다.
 - 다른 모든 창을 덮는 안티치트가 있는 게임에서는 오버레이가 가려질 수 있습니다. 보통 `Ctrl+Shift+O`를 두 번 누르면 다시 나타납니다.
 - 채널 포인트 교환은 내 채널에서만 표시됩니다 (Twitch 규칙).

@@ -60,6 +60,7 @@ pub struct YouTube {
     pub events: bool,
 }
 
+/// Settings of a read-only channel source: Kick, CHZZK, SOOP and Bilibili.
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Kick {
@@ -118,6 +119,9 @@ pub struct Settings {
     pub twitch: Twitch,
     pub youtube: YouTube,
     pub kick: Kick,
+    pub chzzk: Kick,
+    pub soop: Kick,
+    pub bilibili: Kick,
     pub custom_source: CustomSource,
     pub theme: String,
     pub themes: Vec<Value>,
@@ -181,6 +185,54 @@ pub fn normalize_channel(v: &str, host: &str) -> String {
     static OK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9_-]{1,30}$").unwrap());
     if OK.is_match(&c) {
         c
+    } else {
+        String::new()
+    }
+}
+
+fn read_only_source(k: &R, channel: String) -> Kick {
+    Kick {
+        channel,
+        fade: k.bool("fade", true),
+        fade_timeout: k.int("fadeTimeout", 1.0, 3600.0, 30.0),
+        blacklist: parse_list(k.0.get("blacklist")),
+        hide_badges: k.bool("hideBadges", false),
+        events: k.bool("events", true),
+    }
+}
+
+/// A CHZZK channel is a 32-character hex ID, as in "chzzk.naver.com/live/<id>".
+pub fn normalize_chzzk(v: &str) -> String {
+    static ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|[^0-9a-f])([0-9a-f]{32})(?:[^0-9a-f]|$)").unwrap());
+    ID.captures(&v.trim().to_lowercase()).map(|c| c[1].to_string()).unwrap_or_default()
+}
+
+/// A SOOP streamer ID, also from links like "play.sooplive.co.kr/<id>/<broadcast>" or the
+/// old AfreecaTV addresses.
+pub fn normalize_soop(v: &str) -> String {
+    let lower = v.trim().to_lowercase();
+    for host in ["sooplive.co.kr", "sooplive.com", "afreecatv.com"] {
+        if lower.contains(&format!("{host}/")) {
+            let c = normalize_channel(&lower, host);
+            // "ch.sooplive.co.kr/station/<id>" is the old station link.
+            if c == "station" {
+                return normalize_channel(&lower.replacen("/station/", "/", 1), host);
+            }
+            return c;
+        }
+    }
+    normalize_channel(&lower, "sooplive.co.kr")
+}
+
+/// A Bilibili live room number, also from "live.bilibili.com/<room>".
+pub fn normalize_bilibili(v: &str) -> String {
+    let v = v.trim();
+    let rest = v.find("live.bilibili.com/").map(|at| &v[at + "live.bilibili.com/".len()..]).unwrap_or(v);
+    let rest = rest.strip_prefix("h5/").unwrap_or(rest);
+    let room: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    let whole = room.len() == rest.len() || v.contains("bilibili.com/");
+    if whole && !room.is_empty() && room.len() <= 12 && !room.trim_start_matches('0').is_empty() {
+        room
     } else {
         String::new()
     }
@@ -274,14 +326,10 @@ pub fn sanitize(input: &Value) -> Settings {
             hide_badges: yt.bool("hideBadges", false),
             events: yt.bool("events", true),
         },
-        kick: Kick {
-            channel: normalize_channel(&k.str("channel", "", 200), "kick.com"),
-            fade: k.bool("fade", true),
-            fade_timeout: k.int("fadeTimeout", 1.0, 3600.0, 30.0),
-            blacklist: parse_list(k.0.get("blacklist")),
-            hide_badges: k.bool("hideBadges", false),
-            events: k.bool("events", true),
-        },
+        kick: read_only_source(&k, normalize_channel(&k.str("channel", "", 200), "kick.com")),
+        chzzk: read_only_source(&s.get("chzzk"), normalize_chzzk(&s.get("chzzk").str("channel", "", 300))),
+        soop: read_only_source(&s.get("soop"), normalize_soop(&s.get("soop").str("channel", "", 300))),
+        bilibili: read_only_source(&s.get("bilibili"), normalize_bilibili(&s.get("bilibili").str("channel", "", 300))),
         custom_source: CustomSource { enabled: cs.bool("enabled", false), url: sanitize_url(&cs.str("url", "", 2000)) },
         theme: Some(s.str("theme", "default", 80)).filter(|t| !t.is_empty()).unwrap_or_else(|| "default".into()),
         themes: input
@@ -317,6 +365,18 @@ pub fn deep_merge(base: &mut Value, patch: &Value) {
 }
 
 impl Settings {
+    /// The settings of a read-only channel source (all but Twitch and YouTube).
+    pub fn read_only(&self, p: crate::model::Platform) -> Option<&Kick> {
+        use crate::model::Platform as P;
+        match p {
+            P::Kick => Some(&self.kick),
+            P::Chzzk => Some(&self.chzzk),
+            P::Soop => Some(&self.soop),
+            P::Bilibili => Some(&self.bilibili),
+            P::Twitch | P::Youtube => None,
+        }
+    }
+
     pub fn to_value(&self) -> Value {
         serde_json::to_value(self).unwrap_or_else(|_| json!({}))
     }
@@ -409,6 +469,19 @@ mod tests {
         assert_eq!(normalize_channel("#Foo_Bar", "twitch.tv"), "foo_bar");
         assert_eq!(normalize_channel("kick.com/some-one", "kick.com"), "some-one");
         assert_eq!(normalize_channel("bad name!", "twitch.tv"), "");
+        let id = "0123456789abcdef0123456789abcdef";
+        assert_eq!(normalize_chzzk(&format!("https://chzzk.naver.com/live/{}", id.to_uppercase())), id);
+        assert_eq!(normalize_chzzk(id), id);
+        assert_eq!(normalize_chzzk("snaketech"), "");
+        assert_eq!(normalize_soop("https://play.sooplive.co.kr/Phonics1/281234567"), "phonics1");
+        assert_eq!(normalize_soop("ch.sooplive.co.kr/phonics1"), "phonics1");
+        assert_eq!(normalize_soop("https://bj.afreecatv.com/phonics1"), "phonics1");
+        assert_eq!(normalize_soop("phonics1"), "phonics1");
+        assert_eq!(normalize_bilibili("https://live.bilibili.com/5440?spm_id_from=333"), "5440");
+        assert_eq!(normalize_bilibili("live.bilibili.com/h5/21452505"), "21452505");
+        assert_eq!(normalize_bilibili(" 1 "), "1");
+        assert_eq!(normalize_bilibili("12ab"), "");
+        assert_eq!(normalize_bilibili("0"), "");
         assert_eq!(normalize_channel("https://www.twitch.tv/popout/Foo/chat?popout=", "twitch.tv"), "foo");
         assert_eq!(normalize_channel("twitch.tv/", "twitch.tv"), "");
         assert_eq!(normalize_channel(" @SnakeTech ", "twitch.tv"), "snaketech");

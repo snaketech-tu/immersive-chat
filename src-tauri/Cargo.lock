@@ -1965,6 +1965,7 @@ version = "0.3.2"
 dependencies = [
  "chrono",
  "fastrand",
+ "flate2",
  "futures-util",
  "log",
  "regex",

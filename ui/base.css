@@ -48,6 +48,9 @@ body { font-family: var(--font); font-size: var(--font-size); color: var(--text)
 .pf-icon-twitch { background: #9146ff; }
 .pf-icon-youtube { background: #ff0033; }
 .pf-icon-kick { background: #53fc18; color: #000 !important; }
+.pf-icon-chzzk { background: #00ffa3; color: #000 !important; }
+.pf-icon-soop { background: #0545ff; }
+.pf-icon-bilibili { background: #fb7299; }
 .msg .name { font-weight: var(--name-weight); }
 .msg .sep-colon { display: none; }
 .name-colon .msg .sep-colon { display: inline; }

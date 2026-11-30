@@ -4,7 +4,7 @@
 
 # Immersive Chat
 
-**Your Twitch, YouTube and Kick chat, right on top of your game.<br>Only you can see it.**
+**Your Twitch, YouTube, Kick, CHZZK, SOOP and Bilibili chat, right on top of your game.<br>Only you can see it.**
 
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
@@ -39,8 +39,8 @@ Press a hotkey to reply without leaving the game: type, hit Enter, and you're ba
   </tr>
   <tr>
     <td valign="top">
-      <b>Three platforms at once</b><br>
-      Twitch, YouTube and Kick in one chat, with 7TV, BetterTTV and FrankerFaceZ emotes, badges, subs, raids and channel points.
+      <b>Six platforms at once</b><br>
+      Twitch, YouTube and Kick, plus CHZZK, SOOP and Bilibili, in one chat, with 7TV, BetterTTV and FrankerFaceZ emotes, badges, subs, raids and channel points.
     </td>
     <td valign="top">
       <b>Click-through</b><br>
@@ -91,7 +91,7 @@ Get the file for your system from [**Releases**](https://github.com/snaketech-tu
 
 ## Quick start
 
-On the first start, a short setup walks you through everything in about a minute: your channels on Twitch, YouTube and Kick, an optional Twitch login for replying, the hotkeys and where to put the overlay.
+On the first start, a short setup walks you through everything in about a minute: your channels on Twitch, YouTube, Kick, CHZZK, SOOP and Bilibili, an optional Twitch login for replying, the hotkeys and where to put the overlay.
 
 <table>
   <tr>
@@ -151,7 +151,7 @@ All hotkeys can be changed in the settings.
 
 ## Good to know
 
-- **Replying** works for Twitch. YouTube and Kick are read-only. To reply you need a free Twitch Client ID once; the setup shows you how, step by step.
+- **Replying** works for Twitch. YouTube, Kick, CHZZK, SOOP and Bilibili are read-only. Bilibili hides the sender names from viewers who are not logged in, so they show up hidden. To reply you need a free Twitch Client ID once; the setup shows you how, step by step.
 - While the reply box is open the game briefly loses focus. Some games pause or show the cursor then.
 - Games with anti-cheat that cover all other windows can hide the overlay. Pressing `Ctrl+Shift+O` twice usually brings it back.
 - Channel point redemptions only show for your own channel (a Twitch rule).

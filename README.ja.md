@@ -4,7 +4,7 @@
 
 # Immersive Chat
 
-**Twitch、YouTube、Kick のチャットを、ゲーム画面の上にそのまま表示。<br>見えるのはあなただけです。**
+**Twitch、YouTube、Kick、CHZZK、SOOP、Bilibili のチャットを、ゲーム画面の上にそのまま表示。<br>見えるのはあなただけです。**
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語** · [한국어](README.ko.md)
 
@@ -39,8 +39,8 @@
   </tr>
   <tr>
     <td valign="top">
-      <b>3 つのプラットフォームを同時に</b><br>
-      Twitch、YouTube、Kick を 1 つのチャットにまとめて表示。7TV、BetterTTV、FrankerFaceZ のエモート、バッジ、サブスク、レイド、チャンネルポイントにも対応しています。
+      <b>6 つのプラットフォームを同時に</b><br>
+      Twitch、YouTube、Kick に加えて CHZZK、SOOP、Bilibili も 1 つのチャットにまとめて表示。7TV、BetterTTV、FrankerFaceZ のエモート、バッジ、サブスク、レイド、チャンネルポイントにも対応しています。
     </td>
     <td valign="top">
       <b>クリックを通す</b><br>
@@ -91,7 +91,7 @@
 
 ## はじめかた
 
-初回起動時に短いセットアップが表示され、約 1 分ですべてを案内します。Twitch、YouTube、Kick のチャンネル、返信用の Twitch ログイン（任意）、ホットキー、オーバーレイの配置です。
+初回起動時に短いセットアップが表示され、約 1 分ですべてを案内します。Twitch、YouTube、Kick、CHZZK、SOOP、Bilibili のチャンネル、返信用の Twitch ログイン（任意）、ホットキー、オーバーレイの配置です。
 
 <table>
   <tr>
@@ -153,7 +153,7 @@
 
 ## 知っておきたいこと
 
-- **返信** は Twitch でのみ使えます。YouTube と Kick は閲覧のみです。返信するには無料の Twitch クライアント ID が一度だけ必要です。セットアップで手順を一つずつ説明します。
+- **返信** は Twitch でのみ使えます。YouTube、Kick、CHZZK、SOOP、Bilibili は閲覧のみです。Bilibili はログインしていない視聴者には送信者の名前を伏せて表示します。返信するには無料の Twitch クライアント ID が一度だけ必要です。セットアップで手順を一つずつ説明します。
 - 返信ボックスを開いている間、ゲームは一時的にフォーカスを失います。ゲームによっては一時停止したり、カーソルが表示されたりします。
 - 他のすべてのウィンドウを覆うアンチチート付きのゲームでは、オーバーレイが隠れることがあります。たいていは `Ctrl+Shift+O` を 2 回押すと戻ります。
 - チャンネルポイントの引き換えは自分のチャンネルでのみ表示されます（Twitch のルール）。
