@@ -30,15 +30,23 @@ h1 { margin: 0 0 8px; }
 button.link { background: none; border: 0; color: var(--muted); padding: 7px 4px; box-shadow: none; }
 button.link:hover { color: var(--text); background: none; text-decoration: underline; }
 
-.choice { display: flex; gap: 10px; }
+.choice { display: flex; flex-wrap: wrap; gap: 10px; }
 .choice button { min-width: 130px; padding: 10px 16px; }
+#lang button { min-width: 0; flex: 1 1 0; white-space: nowrap; }
 .choice button.active { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 
 .field { display: flex; gap: 6px; padding: 4px 0; }
 .field.col { flex-direction: column; }
 .field > span { color: var(--text-2); display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .field input { padding: 10px 12px; }
-#more-sources .field { margin-top: 6px; }
+/* Channel step: one card per platform, a tag says what each one can do. */
+section[data-step="channel"] .lead { margin-bottom: 14px; }
+.card.source { padding: 11px 18px 12px; margin-bottom: 9px; }
+.card.source .hint { margin-top: 5px; }
+.card.source .live { margin-top: 6px; }
+.card.source .field { padding-top: 0; }
+.tag { margin-left: auto; font-style: normal; font-weight: 600; font-size: 11px; letter-spacing: 0.02em; padding: 2px 9px; border-radius: 999px; color: var(--muted); background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); }
+.tag.reply { color: #d8c2ff; background: var(--accent-soft); border-color: rgba(169, 112, 255, 0.4); }
 .live { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 .live:empty { display: none; }
 .live.ok, .ok-line, #auth-status.ok { color: var(--ok); }

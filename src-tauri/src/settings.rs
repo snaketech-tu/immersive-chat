@@ -238,7 +238,7 @@ pub fn sanitize(input: &Value) -> Settings {
         client_id: s.str("clientId", "", 64).chars().filter(char::is_ascii_alphanumeric).collect(),
         setup_done: s.bool("setupDone", false),
         general: General {
-            language: if lang == "de" && language_chosen { "de".into() } else { "en".into() },
+            language: if (lang != "de" || language_chosen) && crate::i18n::is_supported(&lang) { lang } else { "en".into() },
             language_chosen,
             show_timestamps: g.bool("showTimestamps", false),
             show_waiting_message: g.bool("showWaitingMessage", true),
@@ -436,6 +436,16 @@ mod tests {
         let s = sanitize(&json!({ "general": { "language": "de", "languageChosen": true } }));
         assert_eq!(s.general.language, "de");
         assert_eq!(sanitize(&s.to_value()).general.language, "de");
+    }
+
+    #[test]
+    fn keeps_every_app_language() {
+        for l in ["zh-CN", "ja", "ko"] {
+            let s = Settings::default().patched(&json!({ "general": { "language": l } }));
+            assert_eq!(s.general.language, l);
+            assert_eq!(sanitize(&s.to_value()).general.language, l);
+        }
+        assert_eq!(sanitize(&json!({ "general": { "language": "zh", "languageChosen": true } })).general.language, "en");
     }
 
     #[test]

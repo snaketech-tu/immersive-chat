@@ -39,7 +39,7 @@ body.custom-mode #messages, body.custom-mode #waiting { display: none !important
 #edit-bar, #resize { display: none; }
 body.edit #frame { border: 2px dashed var(--accent); background: rgba(24, 24, 27, 0.45); }
 body.edit #edit-bar {
-  display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; font-family: 'Segoe UI', system-ui, sans-serif;
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; font-family: 'Segoe UI', var(--cjk-font, system-ui), system-ui, sans-serif;
   background: rgba(24, 24, 27, 0.92); color: #f4f4f5; border-radius: 8px 8px 0 0; cursor: move;
 }
 body.edit .edit-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

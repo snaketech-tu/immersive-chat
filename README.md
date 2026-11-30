@@ -6,10 +6,12 @@
 
 **Your Twitch, YouTube and Kick chat, right on top of your game.<br>Only you can see it.**
 
+**English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+
 [![Latest release](https://img.shields.io/github/v/release/snaketech-tu/immersive-chat?style=flat-square&color=7c3aed&label=release)](https://github.com/snaketech-tu/immersive-chat/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/snaketech-tu/immersive-chat/total?style=flat-square&color=7c3aed)](https://github.com/snaketech-tu/immersive-chat/releases)
 [![Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-7c3aed?style=flat-square)](#download)
-[![License: Apache 2.0](https://img.shields.io/github/license/snaketech-tu/immersive-chat?style=flat-square&color=7c3aed)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-7c3aed?style=flat-square)](LICENSE)
 
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Windows-7c3aed?style=for-the-badge&logo=windows11&logoColor=white" height="40" alt="Download for Windows"></a>
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/macOS-7c3aed?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="Download for macOS"></a>
@@ -72,7 +74,7 @@ Press a hotkey to reply without leaving the game: type, hit Enter, and you're ba
     </td>
     <td valign="top">
       <b>Reconnects by itself</b><br>
-      After sleep or a Wi-Fi switch. Available in English and German.
+      After sleep or a Wi-Fi switch. Available in English, German, Simplified Chinese, Japanese and Korean.
     </td>
   </tr>
 </table>
@@ -89,12 +91,12 @@ Get the file for your system from [**Releases**](https://github.com/snaketech-tu
 
 ## Quick start
 
-On the first start, a short setup walks you through everything in about a minute: your channel, an optional Twitch login for replying, the hotkeys and where to put the overlay.
+On the first start, a short setup walks you through everything in about a minute: your channels on Twitch, YouTube and Kick, an optional Twitch login for replying, the hotkeys and where to put the overlay.
 
 <table>
   <tr>
     <td width="25%" align="center"><img src="docs/screenshots/setup-welcome.png" alt="Setup: welcome"><br><sub>1. Welcome</sub></td>
-    <td width="25%" align="center"><img src="docs/screenshots/setup-channel.png" alt="Setup: pick your channel"><br><sub>2. Pick your channel</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-channel.png" alt="Setup: pick your channels"><br><sub>2. Pick your channels</sub></td>
     <td width="25%" align="center"><img src="docs/screenshots/setup-hotkeys.png" alt="Setup: hotkeys"><br><sub>3. Choose hotkeys</sub></td>
     <td width="25%" align="center"><img src="docs/screenshots/setup-done.png" alt="Setup: all set"><br><sub>4. All set</sub></td>
   </tr>
@@ -160,6 +162,10 @@ All hotkeys can be changed in the settings.
 ## For developers
 
 Build instructions, demo mode and how it all works: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## License
+
+Immersive Chat is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for the copyright notice.
 
 <div align="center">
 <br>

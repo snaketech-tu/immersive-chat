@@ -1,0 +1,175 @@
+<div align="center">
+
+<img src="src-tauri/icons/icon.png" width="120" alt="Immersive Chat 로고">
+
+# Immersive Chat
+
+**Twitch, YouTube, Kick 채팅을 게임 화면 바로 위에.<br>나만 볼 수 있습니다.**
+
+[English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · **한국어**
+
+[![Latest release](https://img.shields.io/github/v/release/snaketech-tu/immersive-chat?style=flat-square&color=7c3aed&label=release)](https://github.com/snaketech-tu/immersive-chat/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/snaketech-tu/immersive-chat/total?style=flat-square&color=7c3aed)](https://github.com/snaketech-tu/immersive-chat/releases)
+[![Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-7c3aed?style=flat-square)](#다운로드)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-7c3aed?style=flat-square)](LICENSE)
+
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Windows-7c3aed?style=for-the-badge&logo=windows11&logoColor=white" height="40" alt="Windows용 다운로드"></a>
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/macOS-7c3aed?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="macOS용 다운로드"></a>
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Linux용 다운로드"></a>
+
+오버레이는 방송, 녹화, 스크린샷에 나타나지 않습니다.<br>
+단축키를 누르면 게임을 떠나지 않고 답장할 수 있습니다. 입력하고 Enter를 누르면 바로 게임으로 돌아갑니다. **Alt-Tab이 필요 없습니다.**
+
+<img src="docs/screenshots/overlay.png" width="100%" alt="게임 위에 표시된 채팅 오버레이">
+
+</div>
+
+## 기능
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>방송에는 보이지 않음</b><br>
+      Windows와 macOS에서 OBS, Discord, 녹화에 숨겨집니다. 캡처하고 싶다면 끌 수 있습니다.
+    </td>
+    <td width="50%" valign="top">
+      <b>Alt-Tab 없이 답장</b><br>
+      단축키를 누르면 게임 위에 답장 상자가 열립니다. Enter로 보내면 바로 게임으로 돌아갑니다. 답장은 Twitch로 전송됩니다.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>세 플랫폼을 한 번에</b><br>
+      Twitch, YouTube, Kick을 하나의 채팅으로 보여 주며 7TV, BetterTTV, FrankerFaceZ 이모티콘, 배지, 구독, 레이드, 채널 포인트를 지원합니다.
+    </td>
+    <td valign="top">
+      <b>클릭 통과</b><br>
+      오버레이가 마우스나 키보드를 방해하지 않습니다.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>11가지 채팅 디자인</b><br>
+      테마 편집기로 나만의 테마도 만들 수 있습니다. 테마는 파일로 가져오고 내보낼 수 있습니다.
+    </td>
+    <td valign="top">
+      <b>둔 자리를 기억</b><br>
+      여러 모니터에서도 위치와 크기를 기억하고 화면 가장자리에 달라붙습니다.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>조용할 때는 사라짐</b><br>
+      아무 일도 없을 때는 채팅이 사라지고, 답장하는 동안 다시 나타납니다.
+    </td>
+    <td valign="top">
+      <b>필터</b><br>
+      봇, <code>!명령어</code>, 보고 싶지 않은 사용자를 숨깁니다.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>안전한 답장</b><br>
+      Twitch의 전송 제한을 지키고, Twitch가 메시지를 거부한 이유를 알려 줍니다.
+    </td>
+    <td valign="top">
+      <b>자동 재연결</b><br>
+      절전 모드에서 깨어나거나 Wi-Fi를 바꾼 뒤에도 알아서 다시 연결됩니다. 영어, 독일어, 중국어(간체), 일본어, 한국어를 지원합니다.
+    </td>
+  </tr>
+</table>
+
+## 다운로드
+
+[**Releases**](https://github.com/snaketech-tu/immersive-chat/releases/latest)에서 사용하는 시스템에 맞는 파일을 받으세요. 새 버전이 나오면 앱이 스스로 업데이트됩니다.
+
+| 시스템 | 파일 | 처음 실행 |
+| --- | --- | --- |
+| **Windows** 10 (2004) 이상 | `…_x64-setup.exe` | 관리자 권한이 필요 없습니다. 앱이 아직 서명되지 않아 SmartScreen이 경고할 수 있습니다. **추가 정보 → 실행**을 클릭하세요. |
+| **macOS** 10.15 이상 | `…_universal.dmg` | 앱을 응용 프로그램 폴더로 드래그하세요. 아직 공증되지 않아 macOS가 처음 실행을 막습니다. **시스템 설정 → 개인정보 보호 및 보안**을 열고 **그래도 열기**를 클릭하세요. |
+| **Linux** (x64) | `.AppImage`, `.deb` 또는 `.rpm` | AppImage에 실행 권한을 주고(`chmod +x`) 실행하거나, `.deb` / `.rpm` 패키지를 설치하세요. |
+
+## 빠른 시작
+
+처음 실행하면 짧은 초기 설정이 약 1분 동안 모든 것을 안내합니다. Twitch, YouTube, Kick 채널, 답장용 Twitch 로그인(선택), 단축키, 오버레이 위치를 차례로 설정합니다.
+
+<table>
+  <tr>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-welcome.png" alt="초기 설정: 환영"><br><sub>1. 환영</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-channel.png" alt="초기 설정: 채널 선택"><br><sub>2. 채널 선택</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-hotkeys.png" alt="초기 설정: 단축키"><br><sub>3. 단축키 정하기</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-done.png" alt="초기 설정: 완료"><br><sub>4. 준비 완료</sub></td>
+  </tr>
+</table>
+
+**팁:** 게임을 **테두리 없는 창**으로 설정하세요. 어떤 오버레이도 *전용* 전체 화면 위에는 표시될 수 없고, 테두리 없는 창은 보기에 똑같습니다.
+
+초기 설정은 트레이 아이콘에서 언제든 다시 실행할 수 있습니다. 트레이 아이콘을 왼쪽 클릭하면 모든 설정이 열립니다.
+
+스크린샷은 영어 화면입니다. 언어는 초기 설정의 첫 단계나 설정에서 바꿀 수 있습니다.
+
+## 단축키
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+
+**게임 중**
+
+| 키 | 기능 |
+| --- | --- |
+| `Ctrl+Shift+Enter` | 게임에서 답장 |
+| `Ctrl+Shift+O` | 오버레이 표시 또는 숨기기 |
+| `Ctrl+Shift+L` | 오버레이 이동 및 크기 조절 |
+
+오버레이는 화면 가장자리에 달라붙습니다. 계속 드래그하면 다시 떨어지고, `Shift`를 누르고 있으면 달라붙지 않습니다.
+
+</td>
+    <td width="50%" valign="top">
+
+**답장 상자에서**
+
+| 키 | 기능 |
+| --- | --- |
+| `Enter` | 보내고 바로 게임으로 돌아가기 |
+| `Esc` | 취소 (초안은 유지됨) |
+| `Tab` | 이모티콘, `:emoji`, `@이름` 자동 완성 |
+| `Ctrl+E` | 이모티콘 및 이모지 선택 |
+| `Ctrl+↑` / `Ctrl+↓` | 답장할 메시지 선택 |
+| `↑` | 이전에 보낸 내용 불러오기 |
+
+</td>
+  </tr>
+</table>
+
+모든 단축키는 설정에서 바꿀 수 있습니다.
+
+<table>
+  <tr>
+    <td width="54%" align="center"><img src="docs/screenshots/reply.png" alt="오버레이 옆의 답장 상자"><br><sub>게임에서 바로 답장</sub></td>
+    <td width="46%" align="center"><img src="docs/screenshots/themes.png" alt="설정의 테마 갤러리"><br><sub>디자인을 고르거나 직접 만들기</sub></td>
+  </tr>
+</table>
+
+## 알아 두면 좋은 점
+
+- **답장**은 Twitch에서만 됩니다. YouTube와 Kick은 읽기 전용입니다. 답장하려면 무료 Twitch 클라이언트 ID가 한 번 필요하며, 초기 설정에서 단계별로 안내합니다.
+- 답장 상자가 열려 있는 동안 게임이 잠시 포커스를 잃습니다. 일부 게임은 이때 일시 정지하거나 커서를 표시합니다.
+- 다른 모든 창을 덮는 안티치트가 있는 게임에서는 오버레이가 가려질 수 있습니다. 보통 `Ctrl+Shift+O`를 두 번 누르면 다시 나타납니다.
+- 채널 포인트 교환은 내 채널에서만 표시됩니다 (Twitch 규칙).
+- **macOS와 Linux:** 답장을 보낸 뒤 게임을 클릭해서 돌아가세요 (Windows에서는 포커스가 자동으로 돌아옵니다). 가장자리 달라붙기는 Windows에서만 됩니다.
+- **Linux:** Linux에서는 화면 캡처에서 오버레이를 숨길 수 없어 OBS에 나타납니다.
+- 버그를 찾았나요? **설정 → 도움말 → 버그 신고**를 사용하면 진단 정보를 대신 모아 줍니다.
+
+## 개발자용
+
+빌드 방법, 데모 모드, 작동 원리(영어): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## 라이선스
+
+Immersive Chat은 [Apache License 2.0](LICENSE)에 따라 배포됩니다. 저작권 고지는 [NOTICE](NOTICE)를 참고하세요.
+
+<div align="center">
+<br>
+<sub>만든 사람: <a href="https://github.com/snaketech-tu">SnakeTech</a> · <a href="LICENSE">Apache License 2.0</a></sub>
+</div>

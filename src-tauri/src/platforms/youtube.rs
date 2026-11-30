@@ -300,8 +300,7 @@ pub struct YouTube {
 }
 
 async fn page(url: &str) -> Result<String, String> {
-    let accept = if crate::i18n::lang() == "en" { "en-US,en;q=0.9" } else { "de-DE,de;q=0.9,en;q=0.8" };
-    let res = client().get(url).header("Accept-Language", accept).send().await.map_err(crate::http::describe)?;
+    let res = client().get(url).header("Accept-Language", crate::i18n::accept_language()).send().await.map_err(crate::http::describe)?;
     if !res.status().is_success() {
         return Err(t("youtube.http", &[("status", &res.status().as_u16().to_string())]));
     }

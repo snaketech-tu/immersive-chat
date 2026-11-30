@@ -12,20 +12,21 @@
   const FIELDS = init.themes.fields;
   let lang = settings.general.language;
 
+  /** Static texts: German is written in settings.html, every other language comes from the tables. */
+  const pageText = (key, de) => (lang === 'de' ? de : (S[lang] && S[lang][key]) || S.en[key] || de);
   const js = (key, vars = {}) => ((S[lang] && S[lang][key]) || S.en[key] || key).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
 
   // ------------------------------------------------------------------ i18n for static HTML
   function translatePage() {
     for (const node of $$('[data-t]')) {
       if (node.dataset.de === undefined) node.dataset.de = node.innerHTML;
-      const en = S.en[node.dataset.t];
-      node.innerHTML = lang === 'en' && en ? en : node.dataset.de;
+      node.innerHTML = pageText(node.dataset.t, node.dataset.de);
     }
     for (const node of $$('[data-tp]')) {
       if (node.dataset.dePh === undefined) node.dataset.dePh = node.placeholder;
-      const en = S.en[node.dataset.tp];
-      node.placeholder = lang === 'en' && en ? en : node.dataset.dePh;
+      node.placeholder = pageText(node.dataset.tp, node.dataset.dePh);
     }
+    for (const node of $$('kbd[data-key]')) node.textContent = pretty(node.dataset.key);
     document.documentElement.lang = lang;
   }
 
@@ -298,7 +299,7 @@
     armedFor = null;
     const b = $('#btn-theme-delete');
     b.classList.remove('danger');
-    b.innerHTML = (lang === 'en' && S.en[b.dataset.t]) || b.dataset.de || b.innerHTML;
+    b.innerHTML = pageText(b.dataset.t, b.dataset.de || b.innerHTML);
   }
   $('#btn-theme-delete').addEventListener('click', async () => {
     const t = activeTheme();
@@ -484,8 +485,8 @@
 
   const KAPPA = 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0';
   const B = init.sampleBadges || {};
-  // Sample messages for the previews, in the current UI language.
-  const L = (de, en) => (lang === 'de' ? de : en);
+  // Sample messages for the previews, in the current UI language (other languages look up the English text).
+  const L = (de, en) => (lang === 'de' ? de : ((S[lang] && S[lang]['js.samples']) || {})[en] || en);
   const SAMPLE = () => [
     { platform: 'twitch', kind: 'chat', id: 's1', login: 'snaketech', displayName: 'SnakeTech', color: '#A970FF', badges: [B.broadcaster || { set: 'broadcaster' }, B.subscriber || { set: 'subscriber' }], parts: [{ type: 'text', text: L('Willkommen im Stream! ', 'Welcome to the stream! ') }, { type: 'emote', name: 'Kappa', url: KAPPA }], timestamp: Date.now() },
     { platform: 'youtube', kind: 'chat', id: 's2', login: 'mia', displayName: 'Mia', color: '#2BA640', badges: [{ set: 'member' }], parts: [{ type: 'text', text: L('Was für ein Clutch 🔥🔥', 'What a clutch 🔥🔥') }], timestamp: Date.now() },
