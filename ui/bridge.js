@@ -9,6 +9,7 @@
   const { invoke } = window.__TAURI__.core;
   const { listen } = window.__TAURI__.event;
   const call = (channel, payload) => invoke('ipc', { channel, payload: payload === undefined ? null : payload });
+  const registering = [];
 
   window.api = {
     async invoke(channel, payload) {
@@ -35,14 +36,20 @@
     on(channel, fn) {
       let unlisten = null;
       let cancelled = false;
-      listen(channel, (e) => fn(e.payload)).then((u) => {
-        if (cancelled) u();
-        else unlisten = u;
-      });
+      registering.push(
+        listen(channel, (e) => fn(e.payload)).then((u) => {
+          if (cancelled) u();
+          else unlisten = u;
+        }).catch((e) => console.warn(channel, e)),
+      );
       return () => {
         cancelled = true;
         if (unlisten) unlisten();
       };
+    },
+    /** Resolves once every `on` so far really receives events (registering takes a moment). */
+    listening() {
+      return Promise.all(registering.splice(0));
     },
   };
 })();
