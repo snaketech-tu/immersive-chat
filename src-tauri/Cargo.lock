@@ -1961,7 +1961,7 @@ dependencies = [
 
 [[package]]
 name = "immersive-chat"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "chrono",
  "fastrand",
