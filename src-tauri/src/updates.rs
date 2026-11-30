@@ -1,5 +1,5 @@
 //! Updates. Releases from 0.3.1 on carry a signed `latest.json`: the app downloads the new
-//! version, checks its signature and installs it after one click. When that file is missing
+//! version, checks its signature and installs it by itself. When that file is missing
 //! (older releases) or cannot be read, it falls back to a hint that opens the release page.
 
 use serde::Serialize;

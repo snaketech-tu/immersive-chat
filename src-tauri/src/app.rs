@@ -704,15 +704,27 @@ impl App {
 
     /// Downloads and installs the update, then restarts. Without a signed update (or when
     /// installing fails) it opens the release page instead.
-    fn install_update(self: &Arc<Self>) {
+    ///
+    /// `auto` is the background install right after an update was found: it waits while the
+    /// user is placing the overlay or typing a reply, and never opens the browser.
+    fn install_update(self: &Arc<Self>, auto: bool) {
         let Some(info) = self.update.lock().unwrap().clone() else { return };
         if info.installing {
             return;
         }
+        if auto {
+            let ui = self.ui.lock().unwrap();
+            if ui.edit_mode || ui.reply_open {
+                return;
+            }
+        }
         let Some(pending) = self.pending_update.lock().unwrap().clone() else {
-            self.open_release_page(&info);
+            if !auto {
+                self.open_release_page(&info);
+            }
             return;
         };
+        log::info!("installing update {}{}", info.version, if auto { " (automatic)" } else { "" });
         self.set_update(Some(Update { installing: true, ..info.clone() }));
         let me = self.clone();
         tauri::async_runtime::spawn(async move {
@@ -723,7 +735,9 @@ impl App {
                     let m = me.clone();
                     let _ = me.handle.run_on_main_thread(move || {
                         m.set_update(Some(Update { installing: false, ..info.clone() }));
-                        m.open_release_page(&info);
+                        if !auto {
+                            m.open_release_page(&info);
+                        }
                     });
                 }
             }
@@ -743,7 +757,7 @@ impl App {
 
     fn on_menu(self: &Arc<Self>, id: &str) {
         match id {
-            "update" => self.install_update(),
+            "update" => self.install_update(false),
             "reply" => self.open_reply(),
             "show" => self.set_overlay_visible(!self.overlay_visible()),
             "vanish" => {
@@ -1066,7 +1080,7 @@ impl App {
             "update:install" => {
                 if from("settings") {
                     let me = self.clone();
-                    let _ = self.handle.run_on_main_thread(move || me.install_update());
+                    let _ = self.handle.run_on_main_thread(move || me.install_update(false));
                 }
                 Value::Null
             }
@@ -1573,18 +1587,27 @@ pub fn run() {
                     });
                 }
 
-                // Look for updates now and then every six hours.
+                // Look for updates now and then every six hours. A signed update is downloaded
+                // and installed right away (the app restarts by itself). While an update is
+                // known but not installed yet (the release is still being built, or the user
+                // is busy in edit mode or the reply box), look again every ten minutes.
                 let version = me.handle.package_info().version.to_string();
                 loop {
                     let busy = me.update.lock().unwrap().as_ref().is_some_and(|u| u.installing);
+                    let mut found = false;
                     if !busy {
                         if let Some((u, pending)) = updates::check(&me.handle, REPO, &version).await {
+                            found = true;
                             *me.pending_update.lock().unwrap() = pending;
                             let m5 = me.clone();
-                            let _ = me.handle.run_on_main_thread(move || m5.set_update(Some(u)));
+                            let _ = me.handle.run_on_main_thread(move || {
+                                m5.set_update(Some(u));
+                                m5.install_update(true);
+                            });
                         }
                     }
-                    tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+                    let wait = if found { 10 * 60 } else { 6 * 3600 };
+                    tokio::time::sleep(Duration::from_secs(wait)).await;
                 }
             });
             Ok(())
