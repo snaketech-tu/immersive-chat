@@ -18,7 +18,8 @@
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="下载 Linux 版"></a>
 
 叠加层不会出现在你的直播、录像或截图中。<br>
-按下快捷键即可在游戏中回复：输入、按 Enter，马上回到游戏。**无需 Alt-Tab。**
+按下快捷键即可在游戏中回复：输入、按 Enter，马上回到游戏。**无需 Alt-Tab。**<br>
+非常轻量：Windows 安装包不到 **3 MB**，应用使用系统自带的 WebView，而不是自带一整个浏览器。
 
 <img src="docs/screenshots/overlay.png" width="100%" alt="显示在游戏上方的聊天叠加层">
 
@@ -29,6 +30,16 @@
 <table>
   <tr>
     <td width="50%" valign="top">
+      <b>非常轻量</b><br>
+      使用 Rust 和 Tauri 编写。Windows 安装包不到 3 MB，因为应用使用系统自带的 WebView，而不像 Electron 应用那样打包一整个浏览器。它安静地待在托盘里，需要时随时可用。
+    </td>
+    <td width="50%" valign="top">
+      <b>支持你的语言</b><br>
+      应用支持英语、德语、简体中文、日语和韩语，中日韩聊天消息也会以合适的字体显示。
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
       <b>直播中不可见</b><br>
       在 Windows 和 macOS 上对 OBS、Discord 和录像隐藏。如果你确实想捕获它，也可以关闭此功能。
     </td>
@@ -74,7 +85,7 @@
     </td>
     <td valign="top">
       <b>自动重新连接</b><br>
-      睡眠唤醒或切换 Wi-Fi 后自动恢复。支持英语、德语、简体中文、日语和韩语。
+      睡眠唤醒或切换 Wi-Fi 后自动恢复。
     </td>
   </tr>
 </table>
@@ -146,8 +157,9 @@
 
 <table>
   <tr>
-    <td width="54%" align="center"><img src="docs/screenshots/reply.png" alt="叠加层旁的回复框"><br><sub>直接在游戏中回复</sub></td>
-    <td width="46%" align="center"><img src="docs/screenshots/themes.png" alt="设置中的主题库"><br><sub>选择一个设计或制作你自己的</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/reply.png" alt="叠加层上方的回复框"><br><sub>直接在游戏中回复</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/settings.png" alt="设置窗口"><br><sub>所有设置一目了然</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/themes.png" alt="设置中的主题库"><br><sub>选择一个设计或制作你自己的</sub></td>
   </tr>
 </table>
 

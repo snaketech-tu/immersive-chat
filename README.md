@@ -18,7 +18,8 @@
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Download for Linux"></a>
 
 The overlay doesn't show up in your stream, recordings or screenshots.<br>
-Press a hotkey to reply without leaving the game: type, hit Enter, and you're back in. **No Alt-Tab.**
+Press a hotkey to reply without leaving the game: type, hit Enter, and you're back in. **No Alt-Tab.**<br>
+Very lightweight: the Windows download is under **3 MB**, and the app uses the WebView already built into your system instead of shipping its own browser.
 
 <img src="docs/screenshots/overlay.png" width="100%" alt="The chat overlay on top of a game">
 
@@ -29,6 +30,16 @@ Press a hotkey to reply without leaving the game: type, hit Enter, and you're ba
 <table>
   <tr>
     <td width="50%" valign="top">
+      <b>Very lightweight</b><br>
+      Written in Rust with Tauri. The Windows installer is under 3 MB, because the app uses the WebView already built into your system instead of bundling a whole browser like Electron apps. It sits quietly in the tray until you need it.
+    </td>
+    <td width="50%" valign="top">
+      <b>Your language</b><br>
+      The app speaks English, German, Simplified Chinese, Japanese and Korean, and CJK chat messages show up with proper fonts.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
       <b>Invisible to your stream</b><br>
       Hidden from OBS, Discord and recordings on Windows and macOS. Turn that off if you do want to capture it.
     </td>
@@ -74,7 +85,7 @@ Press a hotkey to reply without leaving the game: type, hit Enter, and you're ba
     </td>
     <td valign="top">
       <b>Reconnects by itself</b><br>
-      After sleep or a Wi-Fi switch. Available in English, German, Simplified Chinese, Japanese and Korean.
+      After sleep or a Wi-Fi switch.
     </td>
   </tr>
 </table>
@@ -144,8 +155,9 @@ All hotkeys can be changed in the settings.
 
 <table>
   <tr>
-    <td width="54%" align="center"><img src="docs/screenshots/reply.png" alt="The reply box next to the overlay"><br><sub>Reply right from the game</sub></td>
-    <td width="46%" align="center"><img src="docs/screenshots/themes.png" alt="Theme gallery in the settings"><br><sub>Pick a design or make your own</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/reply.png" alt="The reply box above the overlay"><br><sub>Reply right from the game</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/settings.png" alt="The settings window"><br><sub>All settings in one place</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/themes.png" alt="Theme gallery in the settings"><br><sub>Pick a design or make your own</sub></td>
   </tr>
 </table>
 
