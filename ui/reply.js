@@ -98,6 +98,7 @@
 
   function updateCount() {
     const n = Array.from(input.value).length;
+    sendBtn.classList.toggle('ready', input.value.trim() !== '');
     count.hidden = n < maxLength - 100;
     count.textContent = String(maxLength - n);
     count.classList.toggle('over', n > maxLength);
@@ -180,7 +181,9 @@
     const channel = st.twitchChannel;
     const tw = st.platforms?.twitch || {};
     input.placeholder = channel ? t('reply.placeholder', { channel }) : t('reply.noChannel');
-    $('head-channel').textContent = channel ? `#${channel}` : 'Immersive Chat';
+    $('head-pill').hidden = !channel;
+    $('head-channel').textContent = channel ? `#${channel}` : '';
+    $('head-dot').className = tw.state === 'connected' ? 'ok' : tw.state === 'error' ? 'bad' : 'wait';
     if (!st.user) showNotice(t('reply.login'), { action: true });
     else if (!channel) showNotice(t('reply.noChannel'), { action: true });
     else if (tw.state !== 'connected') showNotice(t('reply.connecting', { channel }), { error: false });
@@ -430,6 +433,10 @@
 
   // ------------------------------------------------------------------ wiring
   api.on('reply:open', (p) => {
+    // Replay the short entrance animation every time the box opens.
+    panel.classList.remove('enter');
+    void panel.offsetWidth;
+    panel.classList.add('enter');
     targets = p.targets || [];
     maxLength = p.maxLength || 500;
     input.maxLength = maxLength + 50;

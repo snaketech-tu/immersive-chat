@@ -1,23 +1,46 @@
 /* The reply box: the same surfaces, fields, buttons and keys as the settings and setup windows (tokens.css). */
 body { padding: 4px; font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; font-size: 14px; user-select: text; -webkit-font-smoothing: antialiased; }
 #panel {
-  position: relative; overflow: hidden;
-  background: linear-gradient(180deg, rgba(28, 28, 36, 0.97), rgba(20, 20, 27, 0.97));
-  border: 1px solid var(--line-2); border-radius: var(--radius);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px rgba(0, 0, 0, 0.55);
-  padding: 10px; display: flex; flex-direction: column; gap: 8px;
+  position: relative; overflow: hidden; isolation: isolate;
+  /* Layered surface: a faint purple light from the top, over a deep, slightly see-through base. */
+  background:
+    radial-gradient(120% 70% at 50% -20%, rgba(169, 112, 255, 0.16), transparent 60%),
+    linear-gradient(180deg, rgba(30, 29, 40, 0.97), rgba(17, 17, 23, 0.97));
+  border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 16px;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.07) inset,
+    0 0 0 1px rgba(0, 0, 0, 0.5),
+    0 18px 40px -8px rgba(0, 0, 0, 0.7),
+    0 0 36px -12px rgba(124, 58, 237, 0.45);
+  padding: 11px; display: flex; flex-direction: column; gap: 9px;
 }
-/* The brand gradient as a thin line along the top edge. */
-#panel::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--grad); opacity: 0.9; }
-button { font: inherit; color: inherit; cursor: pointer; transition: background 0.15s, border-color 0.15s, filter 0.15s, transform 0.05s; }
+/* A light that fades in along the top edge. */
+#panel::before {
+  content: ''; position: absolute; left: 12%; right: 12%; top: 0; height: 1px; z-index: -1;
+  background: linear-gradient(90deg, transparent, rgba(196, 161, 255, 0.9), transparent);
+}
+#panel.enter { animation: panel-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+@keyframes panel-in { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: none; } }
+button { font: inherit; color: inherit; cursor: pointer; transition: background 0.15s, border-color 0.15s, filter 0.15s, transform 0.08s, opacity 0.15s, box-shadow 0.15s; }
 button:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
 svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-#reply-to[hidden], #notice[hidden], #suggest[hidden], #picker[hidden], #count[hidden] { display: none; }
+#reply-to[hidden], #notice[hidden], #suggest[hidden], #picker[hidden], #count[hidden], #head-pill[hidden] { display: none; }
 
-/* ---------- header: logo and channel, like the app's window headers */
-.head { display: flex; align-items: center; gap: 8px; padding: 0 2px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
-.head .logo { width: 18px; height: 18px; border-radius: 5px; box-shadow: 0 2px 8px rgba(124, 58, 237, 0.35); }
+/* ---------- header: logo, wordmark and the channel as a live pill */
+.head { display: flex; align-items: center; gap: 8px; padding: 0 1px 1px; }
+.head .logo { width: 20px; height: 20px; border-radius: 6px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 3px 10px rgba(124, 58, 237, 0.45); }
+.wordmark { font-size: 12.5px; font-weight: 600; letter-spacing: 0.01em; color: var(--text-2); }
+.wordmark b { background: linear-gradient(90deg, #c4a1ff, #a970ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#head-pill {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 6px; max-width: 55%; padding: 2px 9px 2px 7px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 600; color: var(--text-2); background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
+}
 #head-channel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#head-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
+#head-dot.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.15), 0 0 8px rgba(74, 222, 128, 0.7); }
+#head-dot.wait { background: var(--warn); animation: pulse 1.4s ease-in-out infinite; }
+#head-dot.bad { background: var(--bad); }
+@keyframes pulse { 50% { opacity: 0.35; } }
 
 /* ---------- replying to / notices */
 #reply-to {
@@ -47,26 +70,39 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 /* ---------- input: a text field with the emote button inside, and a send button */
 .input-row { display: flex; align-items: stretch; gap: 8px; }
 .input-wrap {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding-right: 4px;
-  background: var(--field); border: 1px solid var(--line-2); border-radius: var(--radius-sm); transition: border-color 0.15s, box-shadow 0.15s;
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding-right: 5px;
+  background: linear-gradient(180deg, rgba(8, 8, 12, 0.85), rgba(14, 14, 19, 0.85));
+  border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 11px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5) inset, 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition: border-color 0.18s, box-shadow 0.18s;
 }
-.input-wrap:hover { border-color: rgba(255, 255, 255, 0.2); }
-.input-wrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
-#input { flex: 1; min-width: 0; font: inherit; font-size: 15px; color: var(--text); background: none; border: 0; outline: none; padding: 9px 4px 9px 12px; }
+.input-wrap:hover { border-color: rgba(255, 255, 255, 0.18); }
+.input-wrap:focus-within {
+  border-color: rgba(169, 112, 255, 0.75);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5) inset, 0 0 0 3px rgba(169, 112, 255, 0.18), 0 0 18px -4px rgba(169, 112, 255, 0.5);
+}
+#input { flex: 1; min-width: 0; height: 42px; font: inherit; font-size: 15px; color: var(--text); background: none; border: 0; outline: none; padding: 0 4px 0 13px; caret-color: #c4a1ff; }
 #input::placeholder, #picker-search::placeholder { color: #5f5f6b; }
 #input:disabled { opacity: 0.5; }
-#count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; padding: 0 2px; }
-#count.over { color: var(--bad); font-weight: 700; }
-#picker-btn { border: 0; background: none; color: var(--muted); width: 32px; height: 32px; border-radius: 7px; display: grid; place-items: center; padding: 0; }
+#count { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; padding: 1px 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); }
+#count.over { color: #fecaca; background: rgba(248, 113, 113, 0.18); font-weight: 700; }
+#picker-btn { border: 0; background: none; color: var(--muted); width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; padding: 0; }
 #picker-btn svg { width: 19px; height: 19px; }
 #picker-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.07); }
-#picker-btn.active { color: #d8c2ff; background: var(--accent-soft); }
+#picker-btn.active { color: #e4d4ff; background: rgba(169, 112, 255, 0.2); box-shadow: 0 0 0 1px rgba(169, 112, 255, 0.4) inset; }
+/* Dim until there is something to send, then glossy and glowing. */
 #send-btn {
-  flex-shrink: 0; width: 42px; display: grid; place-items: center; padding: 0; color: #fff; border-radius: var(--radius-sm);
-  background: var(--grad); border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.2) inset, 0 4px 14px rgba(124, 58, 237, 0.3);
+  flex-shrink: 0; width: 44px; display: grid; place-items: center; padding: 0; color: rgba(255, 255, 255, 0.55); border-radius: 11px;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1);
 }
-#send-btn svg { width: 18px; height: 18px; stroke-width: 2.2; }
-#send-btn:hover { filter: brightness(1.1); }
+#send-btn svg { width: 18px; height: 18px; stroke-width: 2.2; transition: transform 0.15s; }
+#send-btn.ready {
+  color: #fff; border-color: rgba(255, 255, 255, 0.18);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 55%), linear-gradient(135deg, #b383ff, #6d28d9);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 6px 18px -4px rgba(124, 58, 237, 0.7);
+}
+#send-btn.ready:hover { filter: brightness(1.1); }
+#send-btn.ready:hover svg { transform: translateX(2px); }
 #send-btn:active { transform: translateY(1px); }
 
 /* ---------- completion chips */
@@ -93,7 +129,7 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 #tabs { display: flex; gap: 5px; flex-wrap: wrap; }
 .tab { border: 1px solid var(--line-2); border-radius: 8px; padding: 3px 10px; font-size: 12px; background: rgba(255, 255, 255, 0.04); color: var(--muted); }
 .tab:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
-.tab.active { border-color: var(--accent); background: var(--accent-soft); color: #fff; font-weight: 600; }
+.tab.active { border-color: rgba(169, 112, 255, 0.7); background: linear-gradient(180deg, rgba(169, 112, 255, 0.28), rgba(169, 112, 255, 0.12)); color: #fff; font-weight: 600; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1) inset; }
 .tab .n { opacity: 0.6; margin-left: 4px; font-size: 11px; }
 #grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 3px;
@@ -106,10 +142,10 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 .cell img { max-height: 32px; max-width: 36px; }
 .cell .emo { font-size: 24px; line-height: 1; }
 .cell:hover { background: rgba(255, 255, 255, 0.07); transform: scale(1.08); }
-.cell.sel { background: var(--accent-soft); border-color: var(--accent); }
+.cell.sel { background: var(--accent-soft); border-color: rgba(169, 112, 255, 0.8); box-shadow: 0 0 14px -4px rgba(169, 112, 255, 0.8); }
 #grid::-webkit-scrollbar { width: 8px; }
 
 /* ---------- key hints */
-#hint { display: flex; flex-wrap: wrap; gap: 5px 14px; font-size: 11.5px; color: var(--muted); padding: 8px 2px 0; border-top: 1px solid var(--line); }
+#hint { display: flex; flex-wrap: wrap; gap: 5px 14px; font-size: 11.5px; color: #75757f; padding: 8px 2px 0; border-top: 1px solid var(--line); }
 #hint > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
-#hint kbd { font-size: 10.5px; padding: 0 5px; border-radius: 5px; line-height: 1.6; }
+#hint kbd { font-size: 10.5px; padding: 0 5px; border-radius: 5px; line-height: 1.6; color: #b4b4bf; background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.1); }
