@@ -54,7 +54,7 @@
   function setState(st) {
     state = st;
     const edit = document.body.classList.contains('edit');
-    const names = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick' };
+    const names = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', chzzk: 'CHZZK', soop: 'SOOP', bilibili: 'Bilibili' };
     const active = Object.entries(st.platforms).filter(([, p]) => p.state !== 'off');
     const problems = active.filter(([, p]) => p.state !== 'connected');
     let text = '';

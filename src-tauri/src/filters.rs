@@ -63,6 +63,7 @@ pub fn should_show(m: &Message, s: &Settings) -> bool {
         }
         Platform::Youtube => !listed(&s.youtube.blacklist) && (s.youtube.events || !matches!(m.kind, Kind::Event | Kind::Superchat)),
         Platform::Kick => !listed(&s.kick.blacklist) && (s.kick.events || m.kind != Kind::Event),
+        p => s.read_only(p).is_some_and(|k| !listed(&k.blacklist) && (k.events || !matches!(m.kind, Kind::Event | Kind::Superchat))),
     }
 }
 
@@ -71,7 +72,7 @@ pub fn fade_after(m: &Message, s: &Settings) -> u32 {
     let (fade, secs) = match m.platform {
         Platform::Twitch => (s.twitch.fade, s.twitch.fade_timeout),
         Platform::Youtube => (s.youtube.fade, s.youtube.fade_timeout),
-        Platform::Kick => (s.kick.fade, s.kick.fade_timeout),
+        p => s.read_only(p).map(|k| (k.fade, k.fade_timeout)).unwrap_or((true, 30)),
     };
     if m.kind == Kind::System {
         return if fade { secs.min(15) } else { 15 };

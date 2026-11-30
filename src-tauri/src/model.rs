@@ -62,6 +62,9 @@ pub enum Platform {
     Twitch,
     Youtube,
     Kick,
+    Chzzk,
+    Soop,
+    Bilibili,
 }
 
 impl Platform {
@@ -70,6 +73,9 @@ impl Platform {
             Platform::Twitch => "twitch",
             Platform::Youtube => "youtube",
             Platform::Kick => "kick",
+            Platform::Chzzk => "chzzk",
+            Platform::Soop => "soop",
+            Platform::Bilibili => "bilibili",
         }
     }
 }

@@ -219,7 +219,7 @@
 
   // ------------------------------------------------------------------ status in the sidebar
   function renderStatus() {
-    const names = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick' };
+    const names = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', chzzk: 'CHZZK', soop: 'SOOP', bilibili: 'Bilibili' };
     const box = $('#nav-status');
     box.replaceChildren();
     for (const [k, p] of Object.entries(state.platforms)) {

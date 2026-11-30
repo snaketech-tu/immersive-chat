@@ -224,6 +224,44 @@ pub fn tokenize_kick(content: &str) -> Vec<Part> {
     parts
 }
 
+/// Split `content` at the matches of `re` that `emote` knows: it gets the matched text
+/// and returns the emote's name and image URL. Unknown matches stay text.
+pub fn tokenize_by(content: &str, re: &Regex, provider: &str, emote: impl Fn(&str) -> Option<(String, String)>) -> Vec<Part> {
+    let mut parts: Vec<Part> = vec![];
+    let mut text = String::new();
+    let mut last = 0;
+    for m in re.find_iter(content) {
+        let Some((name, url)) = emote(m.as_str()) else { continue };
+        text.push_str(&content[last..m.start()]);
+        if !text.is_empty() {
+            parts.push(Part::text(std::mem::take(&mut text)));
+        }
+        parts.push(Part::Emote { name, url, url2x: String::new(), provider: provider.into(), zero_width: false });
+        last = m.end();
+    }
+    text.push_str(&content[last..]);
+    if !text.is_empty() {
+        parts.push(Part::text(text));
+    }
+    parts
+}
+
+/// 12345 → "12,345".
+pub fn group_digits(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 {
+        out.insert(0, '-');
+    }
+    out
+}
+
 pub fn strip_kick_emotes(content: &str) -> String {
     static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[emote:\d+:([^\]]*)\]").unwrap());
     RE.replace_all(content, "$1").into_owned()
@@ -279,6 +317,15 @@ mod tests {
         assert_eq!(readable("#FFFFFF", "x"), "#FFFFFF");
         assert_ne!(readable("#000080", "x"), "#000080");
         assert!(readable("", "someone").starts_with('#'));
+    }
+
+    #[test]
+    fn emotes_by_name() {
+        let re = Regex::new(r"\{:[^:{}]+:\}").unwrap();
+        let p = tokenize_by("a {:smile:} b {:nope:} c", &re, "chzzk", |m| (m == "{:smile:}").then(|| ("smile".into(), "u".into())));
+        assert_eq!(kinds(&p), vec!["text", "emote", "text"]);
+        assert_eq!(p[2], Part::text(" b {:nope:} c"));
+        assert_eq!(kinds(&tokenize_by("{:smile:}", &re, "chzzk", |_| Some(("s".into(), "u".into())))), vec!["emote"]);
     }
 
     #[test]

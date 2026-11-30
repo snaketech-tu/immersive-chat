@@ -73,7 +73,7 @@
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   }
 
-  const PLATFORM_LETTER = { twitch: 'T', youtube: 'Y', kick: 'K' };
+  const PLATFORM_LETTER = { twitch: 'T', youtube: 'Y', kick: 'K', chzzk: 'C', soop: 'S', bilibili: 'B' };
 
   /**
    * Build the DOM node for one chat message.

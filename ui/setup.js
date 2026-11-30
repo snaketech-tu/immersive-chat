@@ -128,10 +128,17 @@
   }
 
   // ------------------------------------------------------------------ channel
+  /** The read-only platforms in the "more platforms" group. */
+  const MORE = ['chzzk', 'soop', 'bilibili'];
+  const NAMES = { chzzk: 'CHZZK', soop: 'SOOP', bilibili: 'Bilibili' };
+
   function fillChannel() {
     $('#twitch-channel').value = settings.twitch.channel;
     $('#youtube-source').value = settings.youtube.source;
     $('#kick-channel').value = settings.kick.channel;
+    for (const pf of MORE) $(`#${pf}-channel`).value = settings[pf].channel;
+    // Open the other platforms when one of them is in use.
+    if (MORE.some((pf) => settings[pf].channel)) $('#more-sources').open = true;
     $('#channel-error').hidden = true;
   }
 
@@ -144,6 +151,8 @@
     if (tw !== settings.twitch.channel) patch.twitch = { channel: tw };
     if (yt !== settings.youtube.source) patch.youtube = { source: yt };
     if (kick !== settings.kick.channel) patch.kick = { channel: kick };
+    const more = Object.fromEntries(MORE.map((pf) => [pf, $(`#${pf}-channel`).value.trim()]));
+    for (const pf of MORE) if (more[pf] !== settings[pf].channel) patch[pf] = { channel: more[pf] };
     if (Object.keys(patch).length) await save(patch);
     // The app strips links, # and @; anything else it cannot use comes back empty.
     const bad = (tw && !settings.twitch.channel && tw) || (kick && !settings.kick.channel && kick);
@@ -152,9 +161,17 @@
       err.hidden = false;
       return false;
     }
+    // CHZZK wants an ID, Bilibili a room number: what the app cannot read comes back empty.
+    const badMore = MORE.find((pf) => more[pf] && !settings[pf].channel);
+    if (badMore) {
+      err.innerHTML = tr('channel.invalidOther', { value: more[badMore], platform: NAMES[badMore] });
+      err.hidden = false;
+      return false;
+    }
     $('#twitch-channel').value = settings.twitch.channel;
     $('#kick-channel').value = settings.kick.channel;
-    const none = !settings.twitch.channel && !settings.youtube.source && !settings.kick.channel && !state.user;
+    for (const pf of MORE) $(`#${pf}-channel`).value = settings[pf].channel;
+    const none = !settings.twitch.channel && !settings.youtube.source && !settings.kick.channel && !MORE.some((pf) => settings[pf].channel) && !state.user;
     // Warn once about an empty channel; a second click on Next goes on anyway.
     if (none && warnEmpty && err.hidden) {
       err.innerHTML = tr('channel.empty');
@@ -165,12 +182,13 @@
     return true;
   }
 
-  for (const id of ['#twitch-channel', '#youtube-source', '#kick-channel']) {
+  const CHANNEL_FIELDS = ['#twitch-channel', '#youtube-source', '#kick-channel', ...MORE.map((pf) => `#${pf}-channel`)];
+  for (const id of CHANNEL_FIELDS) {
     $(id).addEventListener('input', () => { $('#channel-error').hidden = true; });
     $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btn-next').click(); });
   }
   // Connect as soon as a channel is typed, so the chat already shows in the overlay.
-  for (const id of ['#twitch-channel', '#youtube-source', '#kick-channel']) $(id).addEventListener('change', () => saveChannel(false));
+  for (const id of CHANNEL_FIELDS) $(id).addEventListener('change', () => saveChannel(false));
 
   /** One status line under each platform field, from the live connection state. */
   function renderLive() {
@@ -178,6 +196,7 @@
       ['twitch', '#twitch-live', 'channel.live', state.twitchChannel || settings.twitch.channel],
       ['youtube', '#youtube-live', 'channel.yt', settings.youtube.source],
       ['kick', '#kick-live', 'channel.kick', settings.kick.channel],
+      ...MORE.map((pf) => [pf, `#${pf}-live`, `channel.${pf}`, settings[pf].channel]),
     ];
     for (const [pf, sel, prefix, channel] of lines) {
       const box = $(sel);
@@ -190,8 +209,8 @@
       const key = `${prefix}.${p.state}`;
       box.innerHTML = tr(S.en[key] ? key : `${prefix}.connecting`, { channel, detail: p.detail || '' });
       if (p.state === 'connected') box.classList.add('ok');
-      // "No live stream right now" is normal for YouTube before going live, so it stays grey.
-      if (p.state === 'error' && pf !== 'youtube') box.classList.add('bad');
+      // "No live stream right now" is normal before going live, so it stays grey there.
+      if (p.state === 'error' && !['youtube', 'chzzk', 'soop'].includes(pf)) box.classList.add('bad');
     }
   }
 
@@ -268,7 +287,8 @@
     else if (own) add(true, tr('done.ownChannel', { channel: state.user.login }));
     if (settings.youtube.source) add(true, tr('done.youtube', { source: settings.youtube.source }));
     if (settings.kick.channel) add(true, tr('done.kick', { channel: settings.kick.channel }));
-    if (!settings.twitch.channel && !own && !settings.youtube.source && !settings.kick.channel) add(false, tr('done.noChannel'));
+    for (const pf of MORE) if (settings[pf].channel) add(true, tr('done.more', { platform: NAMES[pf], channel: settings[pf].channel }));
+    if (!settings.twitch.channel && !own && !settings.youtube.source && !settings.kick.channel && !MORE.some((pf) => settings[pf].channel)) add(false, tr('done.noChannel'));
     if (state.user) add(true, tr('done.loggedIn', { login: state.user.login }).replace('{keys}', keysHtml(settings.hotkeys.reply)));
     else add(false, tr('done.readOnly'));
     add(true, tr('done.edit').replace('{keys}', keysHtml(settings.hotkeys.editMode)));

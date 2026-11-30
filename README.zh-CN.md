@@ -4,7 +4,7 @@
 
 # Immersive Chat
 
-**把你的 Twitch、YouTube 和 Kick 聊天直接放在游戏画面上方。<br>只有你自己能看到。**
+**把你的 Twitch、YouTube、Kick、CHZZK、SOOP 和哔哩哔哩聊天直接放在游戏画面上方。<br>只有你自己能看到。**
 
 [English](README.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md)
 
@@ -39,8 +39,8 @@
   </tr>
   <tr>
     <td valign="top">
-      <b>同时支持三个平台</b><br>
-      Twitch、YouTube 和 Kick 合并在一个聊天中，支持 7TV、BetterTTV 和 FrankerFaceZ 表情、徽章、订阅、突袭和频道积分。
+      <b>同时支持六个平台</b><br>
+      Twitch、YouTube、Kick 以及 CHZZK、SOOP 和哔哩哔哩合并在一个聊天中，支持 7TV、BetterTTV 和 FrankerFaceZ 表情、徽章、订阅、突袭和频道积分。
     </td>
     <td valign="top">
       <b>点击穿透</b><br>
@@ -91,7 +91,7 @@
 
 ## 快速上手
 
-首次启动时，一个简短的设置向导会在大约一分钟内带你完成所有设置：你在 Twitch、YouTube 和 Kick 上的频道、用于回复的 Twitch 登录（可选）、快捷键以及叠加层的位置。
+首次启动时，一个简短的设置向导会在大约一分钟内带你完成所有设置：你在 Twitch、YouTube、Kick、CHZZK、SOOP 和哔哩哔哩上的频道、用于回复的 Twitch 登录（可选）、快捷键以及叠加层的位置。
 
 <table>
   <tr>
@@ -153,7 +153,7 @@
 
 ## 须知
 
-- **回复** 仅支持 Twitch。YouTube 和 Kick 为只读。要回复，你需要一次性创建一个免费的 Twitch 客户端 ID，设置向导会一步步告诉你怎么做。
+- **回复** 仅支持 Twitch。YouTube、Kick、CHZZK、SOOP 和哔哩哔哩为只读。哔哩哔哩不会向未登录的观众显示发送者昵称，所以昵称会被隐藏。要回复，你需要一次性创建一个免费的 Twitch 客户端 ID，设置向导会一步步告诉你怎么做。
 - 回复框打开时，游戏会短暂失去焦点。有些游戏会因此暂停或显示鼠标指针。
 - 带有反作弊并覆盖所有其他窗口的游戏可能会遮住叠加层。连按两次 `Ctrl+Shift+O` 通常可以让它重新出现。
 - 频道积分兑换只会在你自己的频道中显示（Twitch 的规定）。

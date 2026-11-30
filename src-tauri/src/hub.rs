@@ -59,6 +59,16 @@ pub struct Platforms {
     pub twitch: SourceStatus,
     pub youtube: SourceStatus,
     pub kick: SourceStatus,
+    pub chzzk: SourceStatus,
+    pub soop: SourceStatus,
+    pub bilibili: SourceStatus,
+}
+
+impl Platforms {
+    /// Every source with its name, in the order the app shows them.
+    pub fn named(&self) -> [(&'static str, &SourceStatus); 6] {
+        [("Twitch", &self.twitch), ("YouTube", &self.youtube), ("Kick", &self.kick), ("CHZZK", &self.chzzk), ("SOOP", &self.soop), ("Bilibili", &self.bilibili)]
+    }
 }
 
 pub struct Hub {
@@ -70,7 +80,14 @@ impl Default for Hub {
     fn default() -> Self {
         Hub {
             recent: Mutex::new(VecDeque::new()),
-            status: Mutex::new(Platforms { twitch: SourceStatus::off(), youtube: SourceStatus::off(), kick: SourceStatus::off() }),
+            status: Mutex::new(Platforms {
+                twitch: SourceStatus::off(),
+                youtube: SourceStatus::off(),
+                kick: SourceStatus::off(),
+                chzzk: SourceStatus::off(),
+                soop: SourceStatus::off(),
+                bilibili: SourceStatus::off(),
+            }),
         }
     }
 }
@@ -82,6 +99,9 @@ impl Hub {
             Platform::Twitch => st.twitch = s,
             Platform::Youtube => st.youtube = s,
             Platform::Kick => st.kick = s,
+            Platform::Chzzk => st.chzzk = s,
+            Platform::Soop => st.soop = s,
+            Platform::Bilibili => st.bilibili = s,
         }
     }
 
