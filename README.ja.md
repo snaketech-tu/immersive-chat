@@ -18,7 +18,8 @@
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Linux 版をダウンロード"></a>
 
 オーバーレイは配信、録画、スクリーンショットには映りません。<br>
-ホットキーを押せば、ゲームを離れずに返信できます。入力して Enter を押せば、すぐにゲームに戻ります。**Alt-Tab は不要です。**
+ホットキーを押せば、ゲームを離れずに返信できます。入力して Enter を押せば、すぐにゲームに戻ります。**Alt-Tab は不要です。**<br>
+とても軽量：Windows 版のダウンロードは **3 MB** 未満。ブラウザーを丸ごと同梱せず、システムに組み込まれた WebView を使います。
 
 <img src="docs/screenshots/overlay.png" width="100%" alt="ゲームの上に表示されたチャットオーバーレイ">
 
@@ -29,6 +30,16 @@
 <table>
   <tr>
     <td width="50%" valign="top">
+      <b>とても軽量</b><br>
+      Rust と Tauri で作られています。Electron アプリのようにブラウザーを丸ごと同梱せず、システムに組み込まれた WebView を使うので、Windows のインストーラーは 3 MB 未満です。必要になるまでタスクトレイで静かに待機します。
+    </td>
+    <td width="50%" valign="top">
+      <b>あなたの言語で</b><br>
+      アプリは英語、ドイツ語、簡体字中国語、日本語、韓国語に対応。中国語・日本語・韓国語のチャットも適切なフォントで表示されます。
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
       <b>配信には映らない</b><br>
       Windows と macOS では OBS、Discord、録画から隠れます。キャプチャしたい場合はオフにできます。
     </td>
@@ -74,7 +85,7 @@
     </td>
     <td valign="top">
       <b>自動で再接続</b><br>
-      スリープからの復帰や Wi-Fi の切り替え後も自動で再接続します。英語、ドイツ語、簡体字中国語、日本語、韓国語に対応しています。
+      スリープからの復帰や Wi-Fi の切り替え後も自動で再接続します。
     </td>
   </tr>
 </table>
@@ -146,8 +157,9 @@
 
 <table>
   <tr>
-    <td width="54%" align="center"><img src="docs/screenshots/reply.png" alt="オーバーレイの横の返信ボックス"><br><sub>ゲームから直接返信</sub></td>
-    <td width="46%" align="center"><img src="docs/screenshots/themes.png" alt="設定のテーマギャラリー"><br><sub>デザインを選ぶか、自分で作る</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/reply.png" alt="オーバーレイの上の返信ボックス"><br><sub>ゲームから直接返信</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/settings.png" alt="設定ウィンドウ"><br><sub>すべての設定をひとつの画面に</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/themes.png" alt="設定のテーマギャラリー"><br><sub>デザインを選ぶか、自分で作る</sub></td>
   </tr>
 </table>
 

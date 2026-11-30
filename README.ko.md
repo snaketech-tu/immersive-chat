@@ -18,7 +18,8 @@
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Linux용 다운로드"></a>
 
 오버레이는 방송, 녹화, 스크린샷에 나타나지 않습니다.<br>
-단축키를 누르면 게임을 떠나지 않고 답장할 수 있습니다. 입력하고 Enter를 누르면 바로 게임으로 돌아갑니다. **Alt-Tab이 필요 없습니다.**
+단축키를 누르면 게임을 떠나지 않고 답장할 수 있습니다. 입력하고 Enter를 누르면 바로 게임으로 돌아갑니다. **Alt-Tab이 필요 없습니다.**<br>
+아주 가볍습니다. Windows 다운로드는 **3 MB** 미만이며, 브라우저를 통째로 넣지 않고 시스템에 이미 있는 WebView를 사용합니다.
 
 <img src="docs/screenshots/overlay.png" width="100%" alt="게임 위에 표시된 채팅 오버레이">
 
@@ -29,6 +30,16 @@
 <table>
   <tr>
     <td width="50%" valign="top">
+      <b>아주 가벼움</b><br>
+      Rust와 Tauri로 만들었습니다. Electron 앱처럼 브라우저를 통째로 넣지 않고 시스템에 이미 있는 WebView를 사용하기 때문에 Windows 설치 파일이 3 MB 미만입니다. 필요할 때까지 트레이에서 조용히 기다립니다.
+    </td>
+    <td width="50%" valign="top">
+      <b>내 언어로</b><br>
+      앱은 영어, 독일어, 중국어(간체), 일본어, 한국어를 지원하며, 한중일 채팅 메시지도 알맞은 글꼴로 표시됩니다.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
       <b>방송에는 보이지 않음</b><br>
       Windows와 macOS에서 OBS, Discord, 녹화에 숨겨집니다. 캡처하고 싶다면 끌 수 있습니다.
     </td>
@@ -74,7 +85,7 @@
     </td>
     <td valign="top">
       <b>자동 재연결</b><br>
-      절전 모드에서 깨어나거나 Wi-Fi를 바꾼 뒤에도 알아서 다시 연결됩니다. 영어, 독일어, 중국어(간체), 일본어, 한국어를 지원합니다.
+      절전 모드에서 깨어나거나 Wi-Fi를 바꾼 뒤에도 알아서 다시 연결됩니다.
     </td>
   </tr>
 </table>
@@ -146,8 +157,9 @@
 
 <table>
   <tr>
-    <td width="54%" align="center"><img src="docs/screenshots/reply.png" alt="오버레이 옆의 답장 상자"><br><sub>게임에서 바로 답장</sub></td>
-    <td width="46%" align="center"><img src="docs/screenshots/themes.png" alt="설정의 테마 갤러리"><br><sub>디자인을 고르거나 직접 만들기</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/reply.png" alt="오버레이 위의 답장 상자"><br><sub>게임에서 바로 답장</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/settings.png" alt="설정 창"><br><sub>모든 설정을 한곳에서</sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/themes.png" alt="설정의 테마 갤러리"><br><sub>디자인을 고르거나 직접 만들기</sub></td>
   </tr>
 </table>
 
