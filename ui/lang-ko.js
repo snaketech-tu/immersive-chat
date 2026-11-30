@@ -32,6 +32,7 @@
     'general.behaviour': '동작',
     'general.restoreFocus': '보낸 후 자동으로 게임으로 돌아가기',
     'general.startup': 'Windows 시작 시 실행',
+    'general.openSettingsOnStart': '시작 시 설정 열기',
     'general.fullscreen': '전체 화면 게임 안내',
     'general.fullscreenText': '오버레이(Ghost Chat, Discord 등 포함)는 “전용 전체 화면” 위에 표시될 수 없습니다. 게임을 “테두리 없는 창” 또는 “전체 화면(창 모드)”으로 설정하세요. 보기에는 똑같고 오버레이가 위에 표시됩니다.',
     'hotkeys.title': '단축키',

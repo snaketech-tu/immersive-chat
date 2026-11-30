@@ -32,6 +32,7 @@
     'general.behaviour': '行为',
     'general.restoreFocus': '发送后自动返回游戏',
     'general.startup': '开机时启动',
+    'general.openSettingsOnStart': '启动时打开设置',
     'general.fullscreen': '全屏游戏须知',
     'general.fullscreenText': '叠加层（包括 Ghost Chat、Discord 等）无法显示在“独占全屏”上方。请将游戏设置为“无边框窗口”或“全屏（窗口化）”。看起来完全一样，而且叠加层会显示在最上层。',
     'hotkeys.title': '快捷键',
