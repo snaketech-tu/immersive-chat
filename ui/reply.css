@@ -26,9 +26,8 @@ button:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2p
 svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #reply-to[hidden], #notice[hidden], #suggest[hidden], #picker[hidden], #count[hidden], #head-pill[hidden] { display: none; }
 
-/* ---------- header: logo, wordmark and the channel as a live pill */
+/* ---------- header: wordmark and the channel as a live pill */
 .head { display: flex; align-items: center; gap: 8px; padding: 0 1px 1px; }
-.head .logo { width: 20px; height: 20px; border-radius: 6px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 3px 10px rgba(124, 58, 237, 0.45); }
 .wordmark { font-size: 12.5px; font-weight: 600; letter-spacing: 0.01em; color: var(--text-2); }
 .wordmark b { background: linear-gradient(90deg, #c4a1ff, #a970ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 #head-pill {
@@ -63,7 +62,7 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 #notice-text { flex: 1; }
 #notice-action {
   flex-shrink: 0; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; padding: 4px 11px; background: var(--grad); color: #fff;
-  font-weight: 600; font-size: 12px; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.2) inset, 0 3px 10px rgba(124, 58, 237, 0.3);
+  font-weight: 600; font-size: 12px; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.2) inset;
 }
 #notice-action:hover { filter: brightness(1.1); }
 
@@ -90,7 +89,7 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 #picker-btn svg { width: 19px; height: 19px; }
 #picker-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.07); }
 #picker-btn.active { color: #e4d4ff; background: rgba(169, 112, 255, 0.2); box-shadow: 0 0 0 1px rgba(169, 112, 255, 0.4) inset; }
-/* Dim until there is something to send, then glossy and glowing. */
+/* Dim until there is something to send, then glossy purple. */
 #send-btn {
   flex-shrink: 0; width: 44px; display: grid; place-items: center; padding: 0; color: rgba(255, 255, 255, 0.55); border-radius: 11px;
   background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1);
@@ -99,7 +98,7 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 #send-btn.ready {
   color: #fff; border-color: rgba(255, 255, 255, 0.18);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 55%), linear-gradient(135deg, #b383ff, #6d28d9);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 6px 18px -4px rgba(124, 58, 237, 0.7);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset;
 }
 #send-btn.ready:hover { filter: brightness(1.1); }
 #send-btn.ready:hover svg { transform: translateX(2px); }
@@ -115,7 +114,7 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 .chip img { height: 22px; width: auto; max-width: 44px; }
 .chip .emo { font-size: 18px; line-height: 22px; }
 .chip:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.2); }
-.chip.sel { border-color: var(--accent); background: var(--accent-soft); color: var(--text); box-shadow: 0 0 0 3px var(--accent-ring); }
+.chip.sel { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 
 /* ---------- emote and emoji picker */
 #picker { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
@@ -142,7 +141,7 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 .cell img { max-height: 32px; max-width: 36px; }
 .cell .emo { font-size: 24px; line-height: 1; }
 .cell:hover { background: rgba(255, 255, 255, 0.07); transform: scale(1.08); }
-.cell.sel { background: var(--accent-soft); border-color: rgba(169, 112, 255, 0.8); box-shadow: 0 0 14px -4px rgba(169, 112, 255, 0.8); }
+.cell.sel { background: var(--accent-soft); border-color: rgba(169, 112, 255, 0.8); }
 #grid::-webkit-scrollbar { width: 8px; }
 
 /* ---------- key hints */
