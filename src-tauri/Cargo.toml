@@ -3,7 +3,7 @@ name = "immersive-chat"
 version = "0.3.1"
 description = "Twitch, YouTube and Kick chat as an overlay streams cannot see, with quick reply"
 authors = ["SnakeTech"]
-license = "MIT"
+license = "Apache-2.0"
 edition = "2021"
 rust-version = "1.82"
 
