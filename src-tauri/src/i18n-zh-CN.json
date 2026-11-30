@@ -41,6 +41,7 @@
  "reply.readOnly": "Twitch 不接受此登录用于聊天。请在设置中退出后重新登录。",
  "reply.clearTitle": "取消回复（Ctrl+↓）",
  "reply.pickerTitle": "表情和 Emoji（Ctrl+E）",
+ "reply.sendTitle": "发送（Enter）",
  "key.ctrl": "Ctrl",
  "delivery.rejected": "被 Twitch 拒绝。",
  "twitch.expired": "Twitch：登录已过期。请在设置中重新登录。",

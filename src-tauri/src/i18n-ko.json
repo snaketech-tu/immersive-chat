@@ -41,6 +41,7 @@
  "reply.readOnly": "Twitch가 채팅용 로그인을 받아들이지 않습니다. 설정에서 로그아웃한 후 다시 로그인하세요.",
  "reply.clearTitle": "답장 취소 (Ctrl+↓)",
  "reply.pickerTitle": "이모티콘과 이모지 (Ctrl+E)",
+ "reply.sendTitle": "보내기 (Enter)",
  "key.ctrl": "Ctrl",
  "delivery.rejected": "Twitch에서 거부했습니다.",
  "twitch.expired": "Twitch: 로그인이 만료되었습니다. 설정에서 다시 로그인하세요.",

@@ -41,6 +41,7 @@
  "reply.readOnly": "Twitch がチャット用のログインを受け付けていません。設定で一度ログアウトしてから再ログインしてください。",
  "reply.clearTitle": "返信をやめる（Ctrl+↓）",
  "reply.pickerTitle": "エモートと絵文字（Ctrl+E）",
+ "reply.sendTitle": "送信（Enter）",
  "key.ctrl": "Ctrl",
  "delivery.rejected": "Twitch に拒否されました。",
  "twitch.expired": "Twitch：ログインの有効期限が切れました。設定で再ログインしてください。",
