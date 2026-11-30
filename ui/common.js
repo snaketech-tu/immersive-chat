@@ -73,7 +73,7 @@
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   }
 
-  const PLATFORM_LETTER = { twitch: 'T', youtube: 'Y', kick: 'K', chzzk: 'C', soop: 'S', bilibili: 'B' };
+  const PLATFORM_NAME = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', chzzk: 'CHZZK', soop: 'SOOP', bilibili: 'Bilibili' };
 
   /**
    * Build the DOM node for one chat message.
@@ -104,7 +104,12 @@
     if (m.reply) row.appendChild(el('div', 'reply-ctx', `↪ @${m.reply.parentDisplayName}: ${m.reply.parentBody}`));
 
     const line = el('div', 'line');
-    if (opts.platformIcon && m.platform) line.appendChild(el('span', `pf pf-icon-${m.platform}`, PLATFORM_LETTER[m.platform] || '?'));
+    if (opts.platformIcon && m.platform) {
+      const pf = el('span', `pf pf-icon-${m.platform}`);
+      pf.title = PLATFORM_NAME[m.platform] || m.platform;
+      pf.setAttribute('aria-label', pf.title);
+      line.appendChild(pf);
+    }
     if (opts.timestamps) line.appendChild(el('span', 'ts', time(m.timestamp)));
     const av = img(m.avatar || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', '', '', 'avatar');
     if (!m.avatar) av.classList.add('empty');
