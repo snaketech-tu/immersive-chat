@@ -208,7 +208,7 @@ pub fn handle(cmd: i64, bdy: &Value, hide_badges: bool) -> Vec<Ev> {
         93101 | 93102 => list()
             .into_iter()
             .filter(|d| !matches!(d["msgStatusType"].as_str(), Some("HIDDEN" | "CBOTBLIND")))
-            .map(|d| {
+            .filter_map(|d| {
                 let mut m = render(&d, hide_badges);
                 let extras = inner(&d["extras"]);
                 let code = d["msgTypeCode"].as_i64().or_else(|| d["messageTypeCode"].as_i64()).unwrap_or(1);
@@ -224,8 +224,18 @@ pub fn handle(cmd: i64, bdy: &Value, hide_badges: bool) -> Vec<Ev> {
                     m.kind = Kind::Event;
                     let months = extras["month"].as_i64().unwrap_or(1).to_string();
                     m.system = t("chzzk.subscribed", &[("user", &m.display_name), ("months", &months)]);
+                } else if code == 12 {
+                    // A gifted subscription, one frame per receiver; the sender stays anonymous.
+                    let receiver = extras["receiverNickname"].as_str().filter(|n| !n.is_empty())?;
+                    m.kind = Kind::Event;
+                    m.display_name = receiver.into();
+                    m.login = receiver.to_lowercase();
+                    m.system = t("chzzk.giftReceived", &[("user", receiver)]);
+                } else if m.text.is_empty() {
+                    // Other notices without text (new kinds the app does not know yet).
+                    return None;
                 }
-                Ev::Msg(m)
+                Some(Ev::Msg(m))
             })
             .collect(),
         // A manager hid a message.
@@ -280,5 +290,15 @@ mod tests {
         let blind = json!({ "userId": "u1", "messageTime": 1704067200000i64 });
         assert!(matches!(&handle(94008, &blind, false)[0], Ev::Remove(r) if r.ids.as_deref() == Some(&["u1-1704067200000".to_string()][..])));
         assert!(handle(12345, &json!({}), false).is_empty());
+
+        // Seen live: a gifted sub arrives with profile null and uid "anonymous".
+        let gift = json!([{ "uid": "anonymous", "profile": null, "msg": "", "msgTypeCode": 12, "msgStatusType": "NORMAL", "msgTime": 5,
+            "extras": json!({ "giftType": "SUBSCRIPTION_GIFT_RECEIVER", "receiverNickname": "박사 붐", "giftTierName": "도리" }).to_string() }]);
+        let Some(Ev::Msg(m)) = handle(93102, &gift, false).into_iter().next() else { panic!() };
+        assert_eq!((m.kind, m.system.as_str()), (Kind::Event, "박사 붐 received a gifted sub"));
+        assert!(handle(93102, &json!([{ "uid": "x", "profile": null, "msg": "", "msgTypeCode": 99 }]), false).is_empty());
+        // Several messages in one frame.
+        let two = json!([{ "uid": "a", "msg": "1", "msgTime": 1 }, { "uid": "b", "msg": "2", "msgTime": 2 }]);
+        assert_eq!(handle(93101, &two, false).len(), 2);
     }
 }

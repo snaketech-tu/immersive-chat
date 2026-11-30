@@ -119,6 +119,7 @@
  "chzzk.cheese": "{n} チーズ",
  "chzzk.donation": "{user} が {amount} を投げ銭しました",
  "chzzk.subscribed": "{user} がサブスクしました（{months} か月）",
+ "chzzk.giftReceived": "{user} がギフトサブを受け取りました",
  "soop.adult": "この配信は 19 歳以上向けで、SOOP へのログインが必要です。",
  "soop.balloons": "{user} が星風船を {n} 個贈りました",
  "bilibili.guard": "{user} が{title}になりました",
