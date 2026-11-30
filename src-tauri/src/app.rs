@@ -137,6 +137,7 @@ impl App {
     fn start_twitch_as(&self, read_only: bool) {
         let login = self.login.lock().unwrap().clone();
         let typed = self.settings().client_id;
+        let channel_before = self.twitch.channel();
         self.twitch.start(
             self.ctx.clone(),
             login.map(|(tk, user)| {
@@ -145,16 +146,31 @@ impl App {
                 Login { token: tk.access_token, user, client_id, read_only }
             }),
         );
+        // Another channel is another chat. A reconnect to the same one (refreshed login,
+        // emote settings) keeps what is on screen.
+        if self.twitch.channel() != channel_before {
+            self.clear_chat(Platform::Twitch);
+        }
     }
 
-    fn restart(&self, p: Platform) {
+    /// Take a platform's messages off the overlay and out of the reply targets.
+    fn clear_chat(&self, p: Platform) {
         let r = Removal { platform: Some(p), all: true, ..Default::default() };
         self.hub.remove(&r);
         self.emit("chat:remove", r);
+    }
+
+    fn restart(&self, p: Platform) {
         match p {
             Platform::Twitch => self.start_twitch(),
-            Platform::Youtube => self.youtube.start(self.ctx.clone()),
-            Platform::Kick => self.kick.start(self.ctx.clone()),
+            Platform::Youtube => {
+                self.clear_chat(p);
+                self.youtube.start(self.ctx.clone())
+            }
+            Platform::Kick => {
+                self.clear_chat(p);
+                self.kick.start(self.ctx.clone())
+            }
         }
     }
 
@@ -412,7 +428,7 @@ impl App {
             self.save_overlay_bounds(None);
             // Hand the focus back (game or settings) while the overlay still has it.
             if focus::foreground() == own {
-                focus::restore(back_to);
+                focus::restore(back_to, false);
             }
         }
         self.emit("overlay:edit-mode", on);
@@ -483,7 +499,7 @@ impl App {
         // Hand the focus back while the reply box still has it: Windows only lets the
         // foreground program choose the next foreground window.
         if restore_focus && self.settings().general.restore_focus && game != 0 {
-            focus::restore(game);
+            focus::restore(game, true);
         }
         if let Some(w) = self.win("reply") {
             let _ = w.hide();
@@ -778,7 +794,7 @@ impl App {
                     "focusHelper": focus::AVAILABLE,
                     "version": self.handle.package_info().version.to_string(),
                     "strings": i18n::strings(),
-                    "themes": { "builtIn": *themes::BUILT_IN, "fields": themes::fields_json() },
+                    "themes": { "builtIn": *themes::BUILT_IN, "fields": themes::fields_json(), "max": crate::settings::MAX_THEMES },
                     "sampleBadges": crate::twitch::badges::samples(),
                     "update": *self.update.lock().unwrap(),
                     "configPath": self.config_dir(),
@@ -916,13 +932,20 @@ impl App {
                 use tauri_plugin_dialog::DialogExt;
                 let path = self.handle.dialog().file().set_title(t("theme.importTitle", &[])).add_filter("Theme", &["json"]).blocking_pick_file();
                 let Some(path) = path.and_then(|p| p.into_path().ok()) else { return Ok(json!({ "ok": false })) };
+                let mut list = self.settings().themes;
+                if list.len() >= crate::settings::MAX_THEMES {
+                    return Ok(json!({ "ok": false, "error": t("theme.tooMany", &[("max", &crate::settings::MAX_THEMES.to_string())]) }));
+                }
+                // A theme file is a few hundred bytes; don't read a huge file picked by mistake.
+                if std::fs::metadata(&path).is_ok_and(|m| m.len() > 1_000_000) {
+                    return Ok(json!({ "ok": false, "error": t("theme.invalid", &[]) }));
+                }
                 let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()));
                 match raw {
                     Ok(mut raw) if raw.is_object() => {
                         let id = themes::new_id();
                         raw["id"] = json!(id);
                         let theme = themes::sanitize_theme(&raw);
-                        let mut list = self.settings().themes;
                         list.push(theme);
                         let s = self.update_settings(&json!({ "themes": list, "theme": id }));
                         self.emit("settings:changed", self.view());
@@ -1039,10 +1062,11 @@ fn default_bounds_in(a: Area) -> Bounds {
     Bounds { x: x.round() as i32, y: (a.y + (a.h - height) / 2.0).round() as i32, width: width as u32, height: height as u32 }
 }
 
-/// True when enough of the overlay is on some monitor to see and grab it.
+/// True when enough of the overlay is on some monitor to see and grab it: a strip of its top
+/// bar (where it is dragged in edit mode) must be on screen.
 fn on_any_monitor(b: Bounds, monitors: &[Area]) -> bool {
-    let (bx, by) = (b.x as f64, b.y as f64);
-    monitors.iter().any(|a| bx + 60.0 > a.x && bx < a.x + a.w - 60.0 && by + 40.0 > a.y && by < a.y + a.h - 40.0)
+    let (bx, by, bw) = (b.x as f64, b.y as f64, b.width as f64);
+    monitors.iter().any(|a| bx + bw > a.x + 60.0 && bx < a.x + a.w - 60.0 && by + 40.0 > a.y && by < a.y + a.h - 40.0)
 }
 
 /// Where the reply box goes for an overlay at `ob` on monitor `a`: below the overlay, above
@@ -1204,6 +1228,14 @@ fn build_windows(app: &Shared) -> tauri::Result<()> {
                     me.save_overlay_bounds(None);
                 }
             }
+            // Alt+F4 in edit mode would destroy the overlay until the next start: it only
+            // ends edit mode.
+            if let WindowEvent::CloseRequested { api, .. } = e {
+                api.prevent_close();
+                if me.ui.lock().unwrap().edit_mode {
+                    me.set_edit_mode(false);
+                }
+            }
         });
     }
     if s.overlay.visible {
@@ -1245,6 +1277,11 @@ fn build_windows(app: &Shared) -> tauri::Result<()> {
                 me.close_reply(false);
             }
         }
+        // Alt+F4 while typing closes the box like Esc; the window itself stays for next time.
+        if let WindowEvent::CloseRequested { api, .. } = e {
+            api.prevent_close();
+            me.close_reply(true);
+        }
     });
     Ok(())
 }
@@ -1285,7 +1322,9 @@ fn spawn_event_loop(app: Shared, mut rx: mpsc::UnboundedReceiver<Ev>) {
                     let _ = app.handle.run_on_main_thread(move || me.update_tray());
                 }
                 Ev::Msg(m) => {
-                    if let Some(m) = app.hub.accept(m, &app.settings()) {
+                    // (Bound first, so the settings are not locked while the pages are told.)
+                    let shown = app.hub.accept(m, &app.settings.read().unwrap());
+                    if let Some(m) = shown {
                         app.emit("chat:message", m);
                     }
                 }
@@ -1412,11 +1451,13 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 let s = me.settings();
                 let mut unchecked = false;
+                let mut expired = false;
                 if let Some(tk) = me.tokens.load() {
                     let _one_at_a_time = me.auth_lock.lock().await;
                     let keep = |fresh: &Tokens| me.tokens.save(Some(fresh));
                     match auth::ensure_valid(&s.client_id, &tk, &keep).await {
                         Ok(l) => {
+                            expired = l.is_none();
                             me.tokens.save(l.as_ref().map(|(t, _)| t));
                             *me.login.lock().unwrap() = l;
                         }
@@ -1429,6 +1470,10 @@ pub fn run() {
                     }
                 }
                 me.start_twitch();
+                if expired {
+                    // Say so: otherwise the reply box is the first place the user notices.
+                    me.system(&t("twitch.expired", &[]));
+                }
                 if unchecked {
                     let m = me.clone();
                     tokio::spawn(async move {
@@ -1559,6 +1604,10 @@ mod tests {
         assert!(on_any_monitor(saved, &[FHD, UHD_LEFT]));
         assert!(!on_any_monitor(saved, &[FHD])); // second monitor unplugged
         assert!(!on_any_monitor(Bounds { x: 1900, y: 100, width: 400, height: 500 }, &[FHD]));
+        // Placed partly past the left edge (Shift while dragging): still visible, so it is kept.
+        assert!(on_any_monitor(Bounds { x: -150, y: 100, width: 400, height: 500 }, &[FHD]));
+        assert!(!on_any_monitor(Bounds { x: -380, y: 100, width: 400, height: 500 }, &[FHD]));
+        assert!(!on_any_monitor(Bounds { x: 100, y: 1030, width: 400, height: 500 }, &[FHD]));
     }
 
     #[test]

@@ -132,6 +132,9 @@ impl Default for Settings {
     }
 }
 
+/// How many own themes are kept.
+pub const MAX_THEMES: usize = 50;
+
 // ------------------------------------------------------------------ lenient readers
 
 struct R<'a>(&'a Value);
@@ -165,9 +168,14 @@ impl<'a> R<'a> {
 /// Normalise a channel name: strip "#", "@", URLs and whitespace.
 pub fn normalize_channel(v: &str, host: &str) -> String {
     let mut c = v.trim().to_lowercase();
-    let re = Regex::new(&format!(r"{}/(?:popout/)?([a-z0-9_-]+)", regex::escape(host))).unwrap();
-    if let Some(m) = re.captures(&c) {
-        c = m[1].to_string();
+    // A link: the name is what follows "twitch.tv/" (or "twitch.tv/popout/").
+    if let Some(at) = c.find(&format!("{host}/")) {
+        let rest = &c[at + host.len() + 1..];
+        let rest = rest.strip_prefix("popout/").unwrap_or(rest);
+        let name: String = rest.chars().take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_' || *ch == '-').collect();
+        if !name.is_empty() {
+            c = name;
+        }
     }
     let c = c.trim_start_matches(['#', '@']).to_string();
     static OK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9_-]{1,30}$").unwrap());
@@ -279,7 +287,7 @@ pub fn sanitize(input: &Value) -> Settings {
         themes: input
             .get("themes")
             .and_then(Value::as_array)
-            .map(|a| a.iter().take(50).map(themes::sanitize_theme).collect())
+            .map(|a| a.iter().take(MAX_THEMES).map(themes::sanitize_theme).collect())
             .unwrap_or_default(),
         overlay: Overlay { bounds: bounds(ov.get("bounds").0), visible: ov.bool("visible", true) },
         hotkeys: Hotkeys {
@@ -331,8 +339,20 @@ pub struct SettingsFile {
 
 impl SettingsFile {
     pub fn load(&self) -> Settings {
-        let v = std::fs::read_to_string(&self.path).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(Value::Null);
-        sanitize(&v)
+        let Ok(text) = std::fs::read_to_string(&self.path) else { return sanitize(&Value::Null) };
+        match serde_json::from_str::<Value>(&text) {
+            Ok(v) if v.is_object() => sanitize(&v),
+            _ => {
+                // Unreadable (edited by hand, disk problem): start from the defaults, but keep
+                // the file, because the next save would overwrite it for good.
+                let keep = self.path.with_extension("broken.json");
+                match std::fs::copy(&self.path, &keep) {
+                    Ok(_) => log::error!("settings.json could not be read, starting with defaults; the old file is kept as {}", keep.display()),
+                    Err(e) => log::error!("settings.json could not be read, starting with defaults ({e})"),
+                }
+                sanitize(&Value::Null)
+            }
+        }
     }
 
     pub fn save(&self, s: &Settings) {
@@ -389,6 +409,9 @@ mod tests {
         assert_eq!(normalize_channel("#Foo_Bar", "twitch.tv"), "foo_bar");
         assert_eq!(normalize_channel("kick.com/some-one", "kick.com"), "some-one");
         assert_eq!(normalize_channel("bad name!", "twitch.tv"), "");
+        assert_eq!(normalize_channel("https://www.twitch.tv/popout/Foo/chat?popout=", "twitch.tv"), "foo");
+        assert_eq!(normalize_channel("twitch.tv/", "twitch.tv"), "");
+        assert_eq!(normalize_channel(" @SnakeTech ", "twitch.tv"), "snaketech");
         assert_eq!(parse_list(Some(&json!("Nightbot, @Foo  foo;bar"))), vec!["nightbot", "foo", "bar"]);
         assert_eq!(sanitize_url("javascript:alert(1)"), "");
         assert_eq!(sanitize_url("https://example.com/x"), "https://example.com/x");
@@ -413,6 +436,22 @@ mod tests {
         let s = sanitize(&json!({ "general": { "language": "de", "languageChosen": true } }));
         assert_eq!(s.general.language, "de");
         assert_eq!(sanitize(&s.to_value()).general.language, "de");
+    }
+
+    #[test]
+    fn broken_settings_file_is_kept() {
+        let dir = std::env::temp_dir().join(format!("ic-settings-{}", fastrand::u64(..)));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = SettingsFile { path: dir.join("settings.json") };
+        assert_eq!(f.load(), Settings::default(), "no file yet");
+        let s = Settings::default().patched(&json!({ "twitch": { "channel": "foo" } }));
+        f.save(&s);
+        assert_eq!(f.load(), s);
+        assert!(!dir.join("settings.broken.json").exists());
+        std::fs::write(&f.path, "{ \"twitch\": { \"channel\": \"foo\" ").unwrap();
+        assert_eq!(f.load(), Settings::default());
+        assert!(std::fs::read_to_string(dir.join("settings.broken.json")).unwrap().contains("foo"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

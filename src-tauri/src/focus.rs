@@ -11,7 +11,8 @@ mod imp {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_MENU};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, IsIconic, IsWindow, SetForegroundWindow, SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        GetForegroundWindow, IsIconic, IsWindow, SetForegroundWindow, SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SW_RESTORE,
     };
 
     fn h(v: Hwnd) -> HWND {
@@ -35,13 +36,22 @@ mod imp {
         }
     }
 
-    pub fn restore(target: Hwnd) -> bool {
+    /// Give the focus back to `target`. A minimised window is left alone unless `unminimize`
+    /// is set: a fullscreen game that minimised itself when the reply box took the focus is
+    /// brought back up, so the user does not have to Alt-Tab after all.
+    pub fn restore(target: Hwnd, unminimize: bool) -> bool {
         if target == 0 {
             return false;
         }
         unsafe {
-            if !IsWindow(Some(h(target))).as_bool() || IsIconic(h(target)).as_bool() {
+            if !IsWindow(Some(h(target))).as_bool() {
                 return false;
+            }
+            if IsIconic(h(target)).as_bool() {
+                if !unminimize {
+                    return false;
+                }
+                let _ = ShowWindow(h(target), SW_RESTORE);
             }
             SetForegroundWindow(h(target)).as_bool()
         }
@@ -64,7 +74,7 @@ mod imp {
         0
     }
     pub fn bring_to_front(_: Hwnd) {}
-    pub fn restore(_: Hwnd) -> bool {
+    pub fn restore(_: Hwnd, _unminimize: bool) -> bool {
         false
     }
     pub fn keep_on_top(_: Hwnd) {}
