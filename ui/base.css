@@ -1,5 +1,5 @@
 :root {
-  --font: 'Segoe UI', system-ui, sans-serif;
+  --font: 'Segoe UI', var(--cjk-font, system-ui), system-ui, sans-serif;
   --font-size: 15px;
   --line-height: 1.45;
   --emote-h: 28px;
@@ -14,6 +14,13 @@
   --msg-border: transparent;
   --msg-border-w: 0px;
 }
+/* Segoe UI has no Chinese, Japanese or Korean glyphs. Name the Windows UI font of each script,
+   so shared Han characters get the right regional shapes and not a font of another region. */
+:lang(zh-CN) { --cjk-font: 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC'; }
+:lang(ja) { --cjk-font: 'Yu Gothic UI', 'Meiryo UI', 'Meiryo', 'Hiragino Sans', 'Noto Sans CJK JP'; }
+:lang(ko) { --cjk-font: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans CJK KR'; }
+/* Korean puts spaces between words and breaks lines there, not inside a word. */
+:lang(ko) body { word-break: keep-all; overflow-wrap: anywhere; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
 body { font-family: var(--font); font-size: var(--font-size); color: var(--text); user-select: none; }

@@ -28,7 +28,7 @@ body {
     radial-gradient(900px 420px at 0% 0%, rgba(124, 58, 237, 0.13), transparent 60%),
     radial-gradient(700px 380px at 100% 100%, rgba(169, 112, 255, 0.06), transparent 60%),
     var(--bg);
-  color: var(--text); font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; font-size: 14px; user-select: auto;
+  color: var(--text); font-family: 'Segoe UI Variable Text', 'Segoe UI', var(--cjk-font, system-ui), system-ui, sans-serif; font-size: 14px; user-select: auto;
   -webkit-font-smoothing: antialiased;
 }
 a { color: #c4a1ff; text-decoration: none; border-bottom: 1px solid rgba(196, 161, 255, 0.35); }

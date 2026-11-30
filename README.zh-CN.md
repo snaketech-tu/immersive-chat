@@ -1,0 +1,175 @@
+<div align="center">
+
+<img src="src-tauri/icons/icon.png" width="120" alt="Immersive Chat 图标">
+
+# Immersive Chat
+
+**把你的 Twitch、YouTube 和 Kick 聊天直接放在游戏画面上方。<br>只有你自己能看到。**
+
+[English](README.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md)
+
+[![Latest release](https://img.shields.io/github/v/release/snaketech-tu/immersive-chat?style=flat-square&color=7c3aed&label=release)](https://github.com/snaketech-tu/immersive-chat/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/snaketech-tu/immersive-chat/total?style=flat-square&color=7c3aed)](https://github.com/snaketech-tu/immersive-chat/releases)
+[![Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-7c3aed?style=flat-square)](#下载)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-7c3aed?style=flat-square)](LICENSE)
+
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Windows-7c3aed?style=for-the-badge&logo=windows11&logoColor=white" height="40" alt="下载 Windows 版"></a>
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/macOS-7c3aed?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="下载 macOS 版"></a>
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="下载 Linux 版"></a>
+
+叠加层不会出现在你的直播、录像或截图中。<br>
+按下快捷键即可在游戏中回复：输入、按 Enter，马上回到游戏。**无需 Alt-Tab。**
+
+<img src="docs/screenshots/overlay.png" width="100%" alt="显示在游戏上方的聊天叠加层">
+
+</div>
+
+## 功能
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>直播中不可见</b><br>
+      在 Windows 和 macOS 上对 OBS、Discord 和录像隐藏。如果你确实想捕获它，也可以关闭此功能。
+    </td>
+    <td width="50%" valign="top">
+      <b>无需 Alt-Tab 即可回复</b><br>
+      快捷键会在游戏上方打开回复框。按 Enter 发送后直接回到游戏。回复会发送到 Twitch。
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>同时支持三个平台</b><br>
+      Twitch、YouTube 和 Kick 合并在一个聊天中，支持 7TV、BetterTTV 和 FrankerFaceZ 表情、徽章、订阅、突袭和频道积分。
+    </td>
+    <td valign="top">
+      <b>点击穿透</b><br>
+      叠加层永远不会妨碍你的鼠标和键盘。
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>11 种聊天设计</b><br>
+      还有主题编辑器可以制作你自己的主题。主题可以作为文件导入和导出。
+    </td>
+    <td valign="top">
+      <b>放在哪里就留在哪里</b><br>
+      记住位置和大小，多显示器也没问题，并且会吸附到屏幕边缘。
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>安静时自动淡出</b><br>
+      没有新消息时聊天会消失，回复时会重新出现。
+    </td>
+    <td valign="top">
+      <b>过滤</b><br>
+      隐藏机器人、<code>!命令</code> 以及你不想看到的用户。
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>安全回复</b><br>
+      遵守 Twitch 的频率限制，并告诉你 Twitch 拒绝消息的原因。
+    </td>
+    <td valign="top">
+      <b>自动重新连接</b><br>
+      睡眠唤醒或切换 Wi-Fi 后自动恢复。支持英语、德语、简体中文、日语和韩语。
+    </td>
+  </tr>
+</table>
+
+## 下载
+
+从 [**Releases**](https://github.com/snaketech-tu/immersive-chat/releases/latest) 下载适合你系统的文件。有新版本时应用会自动更新。
+
+| 系统 | 文件 | 首次启动 |
+| --- | --- | --- |
+| **Windows** 10 (2004) 或更新版本 | `…_x64-setup.exe` | 不需要管理员权限。由于应用尚未签名，SmartScreen 可能会发出警告：点击 **更多信息 → 仍要运行**。 |
+| **macOS** 10.15 或更新版本 | `…_universal.dmg` | 将应用拖到“应用程序”文件夹。应用尚未经过公证，因此 macOS 会阻止首次启动：打开 **系统设置 → 隐私与安全性**，然后点击 **仍要打开**。 |
+| **Linux** (x64) | `.AppImage`、`.deb` 或 `.rpm` | 为 AppImage 添加可执行权限（`chmod +x`）后运行，或安装 `.deb` / `.rpm` 软件包。 |
+
+## 快速上手
+
+首次启动时，一个简短的设置向导会在大约一分钟内带你完成所有设置：你在 Twitch、YouTube 和 Kick 上的频道、用于回复的 Twitch 登录（可选）、快捷键以及叠加层的位置。
+
+<table>
+  <tr>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-welcome.png" alt="设置向导：欢迎"><br><sub>1. 欢迎</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-channel.png" alt="设置向导：选择频道"><br><sub>2. 选择频道</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-hotkeys.png" alt="设置向导：快捷键"><br><sub>3. 选择快捷键</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-done.png" alt="设置向导：完成"><br><sub>4. 全部完成</sub></td>
+  </tr>
+</table>
+
+**提示：** 将游戏设置为 **无边框窗口**。任何叠加层都无法显示在*独占*全屏上方，而无边框窗口看起来完全一样。
+
+你可以随时通过托盘图标重新运行设置向导。左键点击托盘图标可打开所有设置。
+
+截图为英文界面。语言可以在设置向导的第一步或设置中切换。
+
+## 快捷键
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+
+**在游戏中**
+
+| 按键 | 作用 |
+| --- | --- |
+| `Ctrl+Shift+Enter` | 在游戏中回复 |
+| `Ctrl+Shift+O` | 显示或隐藏叠加层 |
+| `Ctrl+Shift+L` | 移动叠加层并调整大小 |
+
+叠加层会吸附到屏幕边缘。继续拖动即可脱离，或按住 `Shift` 跳过吸附。
+
+</td>
+    <td width="50%" valign="top">
+
+**在回复框中**
+
+| 按键 | 作用 |
+| --- | --- |
+| `Enter` | 发送并立即回到游戏 |
+| `Esc` | 取消（草稿会保留） |
+| `Tab` | 补全表情、`:emoji` 和 `@名字` |
+| `Ctrl+E` | 表情和 Emoji 选择器 |
+| `Ctrl+↑` / `Ctrl+↓` | 选择要回复的消息 |
+| `↑` | 找回之前发送的内容 |
+
+</td>
+  </tr>
+</table>
+
+所有快捷键都可以在设置中更改。
+
+<table>
+  <tr>
+    <td width="54%" align="center"><img src="docs/screenshots/reply.png" alt="叠加层旁的回复框"><br><sub>直接在游戏中回复</sub></td>
+    <td width="46%" align="center"><img src="docs/screenshots/themes.png" alt="设置中的主题库"><br><sub>选择一个设计或制作你自己的</sub></td>
+  </tr>
+</table>
+
+## 须知
+
+- **回复** 仅支持 Twitch。YouTube 和 Kick 为只读。要回复，你需要一次性创建一个免费的 Twitch 客户端 ID，设置向导会一步步告诉你怎么做。
+- 回复框打开时，游戏会短暂失去焦点。有些游戏会因此暂停或显示鼠标指针。
+- 带有反作弊并覆盖所有其他窗口的游戏可能会遮住叠加层。连按两次 `Ctrl+Shift+O` 通常可以让它重新出现。
+- 频道积分兑换只会在你自己的频道中显示（Twitch 的规定）。
+- **macOS 和 Linux：** 发送回复后，请点击游戏窗口回到游戏（在 Windows 上会自动恢复焦点）。边缘吸附仅在 Windows 上可用。
+- **Linux：** 在 Linux 上无法对屏幕捕获隐藏叠加层，因此它会出现在 OBS 中。
+- 发现了问题？使用 **设置 → 帮助 → 报告问题**，它会为你收集诊断信息。
+
+## 开发者
+
+构建说明、演示模式以及工作原理（英文）：[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
+
+## 许可证
+
+Immersive Chat 采用 [Apache License 2.0](LICENSE) 许可证。版权声明见 [NOTICE](NOTICE)。
+
+<div align="center">
+<br>
+<sub>由 <a href="https://github.com/snaketech-tu">SnakeTech</a> 制作 · <a href="LICENSE">Apache License 2.0</a></sub>
+</div>
