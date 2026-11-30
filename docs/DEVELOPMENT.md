@@ -43,7 +43,14 @@ src-tauri/src/platforms/    YouTube and Kick
 src-tauri/src/power.rs      detects waking from sleep
 src-tauri/src/snap.rs       edge snapping while moving the overlay
 src-tauri/src/demo.rs       demo messages (IMMERSIVE_CHAT_DEMO=1)
-src-tauri/src/i18n.json     all texts, English and German
+src-tauri/src/i18n*.json    texts for tray, overlay, reply box and errors: English and German in i18n.json, one file per other language
 src-tauri/src/*.rs          pure logic (IRC, text, filters, themes, settings), with tests
 ui/                         overlay, reply box, settings, first-run setup (HTML/CSS/JS, no framework)
+ui/lang-*.js                settings and setup texts for Simplified Chinese, Japanese and Korean
 ```
+
+### Adding a language
+
+1. Add the code to `LANGUAGES` in `src-tauri/src/i18n.rs` and include a new `i18n-<code>.json` there (same keys as `en`; a test checks keys and `{placeholders}`).
+2. Add `ui/lang-<code>.js` with the settings, theme editor and setup texts, and load it in `settings.html` and `setup.html`.
+3. Add the language to the select in `settings.html` and the buttons in `setup.html`. For a new script, name its Windows UI font in `ui/base.css`.

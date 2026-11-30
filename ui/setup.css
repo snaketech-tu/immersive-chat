@@ -30,8 +30,9 @@ h1 { margin: 0 0 8px; }
 button.link { background: none; border: 0; color: var(--muted); padding: 7px 4px; box-shadow: none; }
 button.link:hover { color: var(--text); background: none; text-decoration: underline; }
 
-.choice { display: flex; gap: 10px; }
+.choice { display: flex; flex-wrap: wrap; gap: 10px; }
 .choice button { min-width: 130px; padding: 10px 16px; }
+#lang button { min-width: 0; flex: 1 1 0; white-space: nowrap; }
 .choice button.active { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; box-shadow: 0 0 0 3px var(--accent-ring); }
 
 .field { display: flex; gap: 6px; padding: 4px 0; }
