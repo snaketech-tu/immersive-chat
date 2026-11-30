@@ -8,10 +8,12 @@
 
 [![Latest release](https://img.shields.io/github/v/release/snaketech-tu/immersive-chat?style=flat-square&color=7c3aed&label=release)](https://github.com/snaketech-tu/immersive-chat/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/snaketech-tu/immersive-chat/total?style=flat-square&color=7c3aed)](https://github.com/snaketech-tu/immersive-chat/releases)
-[![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-7c3aed?style=flat-square&logo=windows11&logoColor=white)](#download)
+[![Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-7c3aed?style=flat-square)](#download)
 [![License: Apache 2.0](https://img.shields.io/github/license/snaketech-tu/immersive-chat?style=flat-square&color=7c3aed)](LICENSE)
 
-<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-7c3aed?style=for-the-badge&logo=windows11&logoColor=white" height="44" alt="Download for Windows"></a>
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Windows-7c3aed?style=for-the-badge&logo=windows11&logoColor=white" height="40" alt="Download for Windows"></a>
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/macOS-7c3aed?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="Download for macOS"></a>
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Download for Linux"></a>
 
 The overlay doesn't show up in your stream, recordings or screenshots.<br>
 Press a hotkey to reply without leaving the game: type, hit Enter, and you're back in. **No Alt-Tab.**
@@ -26,7 +28,7 @@ Press a hotkey to reply without leaving the game: type, hit Enter, and you're ba
   <tr>
     <td width="50%" valign="top">
       <b>Invisible to your stream</b><br>
-      Hidden from OBS, Discord and recordings. Turn that off if you do want to capture it.
+      Hidden from OBS, Discord and recordings on Windows and macOS. Turn that off if you do want to capture it.
     </td>
     <td width="50%" valign="top">
       <b>Reply without Alt-Tab</b><br>
@@ -77,10 +79,13 @@ Press a hotkey to reply without leaving the game: type, hit Enter, and you're ba
 
 ## Download
 
-1. Get the latest installer (`…_x64-setup.exe`) from [**Releases**](https://github.com/snaketech-tu/immersive-chat/releases/latest). No admin rights needed.
-2. Windows SmartScreen may warn because the app isn't signed yet: click **More info → Run anyway**.
+Get the file for your system from [**Releases**](https://github.com/snaketech-tu/immersive-chat/releases/latest). The app updates itself when a new version is out.
 
-Needs Windows 10 (2004) or newer. The app updates itself when a new version is out.
+| System | File | First start |
+| --- | --- | --- |
+| **Windows** 10 (2004) or newer | `…_x64-setup.exe` | No admin rights needed. SmartScreen may warn because the app isn't signed yet: click **More info → Run anyway**. |
+| **macOS** 10.15 or newer | `…_universal.dmg` | Drag the app to Applications. It isn't notarized yet, so macOS blocks the first start: open **System Settings → Privacy & Security** and click **Open Anyway**. |
+| **Linux** (x64) | `.AppImage`, `.deb` or `.rpm` | Make the AppImage executable (`chmod +x`) and run it, or install the `.deb` / `.rpm` package. |
 
 ## Quick start
 
@@ -148,6 +153,8 @@ All hotkeys can be changed in the settings.
 - While the reply box is open the game briefly loses focus. Some games pause or show the cursor then.
 - Games with anti-cheat that cover all other windows can hide the overlay. Pressing `Ctrl+Shift+O` twice usually brings it back.
 - Channel point redemptions only show for your own channel (a Twitch rule).
+- **macOS and Linux:** after sending a reply, click back into your game (on Windows it gets the focus back by itself). Edge snapping is Windows-only.
+- **Linux:** hiding the overlay from screen capture isn't possible there, so it will show up in OBS.
 - Found a bug? Use **Settings → Help → Report a bug**, which collects diagnostics for you.
 
 ## For developers
