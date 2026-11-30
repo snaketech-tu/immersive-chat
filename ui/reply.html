@@ -4,24 +4,32 @@
   <meta charset="utf-8" />
   <title>Immersive Chat Reply</title>
   <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="reply.css" />
 </head>
 <body>
   <div id="panel">
+    <div class="head">
+      <img class="logo" src="logo.svg" alt="" />
+      <span id="head-channel"></span>
+    </div>
     <div id="reply-to" hidden>
-      <span class="arrow">↪</span>
+      <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4L2.5 7.5 6 11"/><path d="M3 7.5h6.5a4 4 0 0 1 4 4v1"/></svg>
       <span class="who"></span>
       <span class="what"></span>
-      <button id="reply-clear" type="button">✕</button>
+      <button id="reply-clear" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button>
     </div>
     <div id="notice" hidden>
       <span id="notice-text"></span>
       <button id="notice-action" type="button" hidden></button>
     </div>
     <div class="input-row">
-      <input id="input" type="text" autocomplete="off" spellcheck="false" />
-      <span id="count" hidden></span>
-      <button id="picker-btn" type="button">😀</button>
+      <div class="input-wrap">
+        <input id="input" type="text" autocomplete="off" spellcheck="false" />
+        <span id="count" hidden></span>
+        <button id="picker-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/></svg></button>
+      </div>
+      <button id="send-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
     </div>
     <div id="suggest" hidden></div>
     <div id="picker" hidden>
