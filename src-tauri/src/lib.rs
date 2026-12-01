@@ -10,6 +10,7 @@ pub mod http;
 pub mod hub;
 pub mod i18n;
 pub mod irc;
+pub mod lab;
 pub mod logbuf;
 pub mod model;
 pub mod platforms;

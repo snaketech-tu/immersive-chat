@@ -34,7 +34,7 @@ const REPLY_WIDTH_MIN: f64 = 400.0;
 const REPLY_WIDTH_MAX: f64 = 640.0;
 /// The pages that may talk to the Rust side. Every other window (the hidden one that loads
 /// Kick's channel data) shows a web page from the internet and gets no access.
-const PAGES: [&str; 4] = ["overlay", "reply", "settings", "setup"];
+const PAGES: [&str; 5] = ["overlay", "reply", "settings", "setup", "lab"];
 /// Windows refuses to open longer links (ShellExecute limit), so bug reports stay below it.
 const MAX_LINK: usize = 2000;
 
@@ -85,6 +85,8 @@ pub struct App {
     auth_lock: tokio::sync::Mutex<()>,
     /// Times in a row Twitch chat refused a login that Twitch's own check accepts.
     auth_failures: AtomicU32,
+    /// Test build only: the "Send test" window for Kick and YouTube.
+    lab: crate::lab::Lab,
 }
 
 type Shared = Arc<App>;
@@ -557,6 +559,25 @@ impl App {
         }
     }
 
+    // ------------------------------------------------------------------ send test (test build)
+
+    fn open_lab(&self) {
+        if let Some(w) = self.win("lab") {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+            return;
+        }
+        let built = WebviewWindowBuilder::new(&self.handle, "lab", WebviewUrl::App("lab.html".into()))
+            .title("Immersive Chat – send test")
+            .inner_size(980.0, 860.0)
+            .background_color(tauri::window::Color(24, 24, 27, 255))
+            .build();
+        if let Err(e) = built {
+            log::error!("lab window: {e}");
+        }
+    }
+
     // ------------------------------------------------------------------ first-run setup
 
     /// The setup wizard: channel, optional Twitch login, hotkeys, overlay placement. It opens
@@ -686,6 +707,7 @@ impl App {
         menu.append(&MenuItem::with_id(h, "settings", t("tray.settings", &[]), true, None::<&str>)?)?;
         menu.append(&MenuItem::with_id(h, "setup", t("tray.setup", &[]), true, None::<&str>)?)?;
         menu.append(&MenuItem::with_id(h, "config", t("tray.config", &[]), true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(h, "lab", "Send test (Kick/YouTube)", true, None::<&str>)?)?;
         menu.append(&MenuItem::with_id(h, "quit", t("tray.quit", &[]), true, None::<&str>)?)?;
         Ok(menu)
     }
@@ -768,6 +790,7 @@ impl App {
             "settings" => self.open_settings(None),
             "setup" => self.open_setup(),
             "config" => self.open_config_folder(),
+            "lab" => self.open_lab(),
             "quit" => {
                 self.twitch.stop();
                 self.youtube.stop();
@@ -823,6 +846,12 @@ impl App {
         }
         let from = |l: &str| label == l;
         let ok = json!({ "ok": true });
+        if channel.starts_with("lab:") {
+            if !from("lab") {
+                return Err("not allowed".into());
+            }
+            return self.lab.ipc(&self.handle, &self.hub, &self.settings(), &channel, p).await;
+        }
         Ok(match channel.as_str() {
             "app:init" => {
                 let s = self.settings();
@@ -1466,6 +1495,7 @@ pub fn run() {
                 save_tx,
                 auth_lock: tokio::sync::Mutex::new(()),
                 auth_failures: AtomicU32::new(0),
+                lab: crate::lab::Lab::default(),
             });
             handle.manage(app.clone());
             spawn_saver(Arc::downgrade(&app), save_rx);

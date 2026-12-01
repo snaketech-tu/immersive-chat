@@ -6,7 +6,8 @@
     "overlay",
     "reply",
     "settings",
-    "setup"
+    "setup",
+    "lab"
   ],
   "permissions": [
     "core:default",

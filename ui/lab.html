@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Immersive Chat – send test</title>
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="tokens.css" />
+  <style>
+    body { background: #18181b; color: #e4e4e7; font: 14px/1.45 system-ui, sans-serif; margin: 0; padding: 18px 22px 40px; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    h2 { font-size: 15px; margin: 22px 0 8px; }
+    p.note { color: #a1a1aa; margin: 4px 0 10px; max-width: 900px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    section { background: #222226; border: 1px solid #333338; border-radius: 10px; padding: 12px 14px 14px; }
+    label { display: block; color: #a1a1aa; font-size: 12px; margin: 8px 0 3px; }
+    input, select { width: 100%; box-sizing: border-box; background: #121214; color: #e4e4e7; border: 1px solid #3f3f46; border-radius: 6px; padding: 6px 8px; font: inherit; }
+    .row { display: flex; gap: 8px; align-items: end; }
+    .row > * { flex: 1; }
+    button { background: #3f3f46; color: #fafafa; border: 0; border-radius: 6px; padding: 7px 11px; font: inherit; cursor: pointer; margin: 8px 6px 0 0; }
+    button.primary { background: #7c3aed; }
+    button:disabled { opacity: .5; cursor: default; }
+    ol { margin: 4px 0 0 18px; padding: 0; color: #a1a1aa; }
+    #log { white-space: pre-wrap; word-break: break-word; background: #0d0d0f; border: 1px solid #333338; border-radius: 8px; padding: 10px; font: 12px/1.4 Consolas, monospace; max-height: 420px; overflow: auto; }
+  </style>
+</head>
+<body>
+  <h1>Send test: Kick and YouTube</h1>
+  <p class="note">Test build only. Nothing here is saved: the Kick secret stays in memory until the app closes. When you are done, press "Copy log" and paste it into the chat.</p>
+
+  <div class="grid">
+    <section>
+      <h2>Kick (official API)</h2>
+      <ol>
+        <li>Kick account with 2FA, then kick.com/settings/developer → Create app.</li>
+        <li>Redirect URL exactly: <code id="k-redirect-show">http://localhost:38275/callback</code></li>
+        <li>Scopes: chat:write, user:read, channel:read.</li>
+      </ol>
+      <label>Client ID</label><input id="k-id" autocomplete="off" />
+      <label>Client Secret</label><input id="k-secret" type="password" autocomplete="off" />
+      <div class="row">
+        <div><label>Port</label><input id="k-port" value="38275" /></div>
+        <div><label>Path</label><input id="k-path" value="/callback" /></div>
+      </div>
+      <button class="primary" id="k-login">1. Log in with Kick</button>
+      <button id="k-refresh">Test token refresh</button>
+      <label>Channel</label><input id="k-channel" />
+      <button id="k-lookup">2. Look up channel</button>
+      <label>Reply to (optional, loads the last Kick messages from the overlay)</label>
+      <div class="row"><select id="k-reply"><option value="">No reply</option></select><button id="k-recent" style="flex:0 0 auto">Reload</button></div>
+      <label>Message</label><input id="k-text" value="Test from Immersive Chat" />
+      <button class="primary" id="k-send">3. Send</button>
+      <button id="k-emote">Send with emote [emote:37226:KEKW]</button>
+      <button id="k-pusher">Check Kick chat connection</button>
+    </section>
+
+    <section>
+      <h2>YouTube (logged-in website)</h2>
+      <ol>
+        <li>Sign in to Google in the window that opens. Note exactly what Google says.</li>
+        <li>Start or pick a live stream with chat.</li>
+        <li>Try both send methods. Then move the chat window off-screen, wait 5 minutes, send again.</li>
+      </ol>
+      <button class="primary" id="y-login">1. Sign in to YouTube</button>
+      <button id="y-check">Check sign-in</button>
+      <label>Stream (channel, @handle, URL or video id; empty = the one from settings)</label>
+      <input id="y-source" />
+      <button class="primary" id="y-open">2. Open chat page</button>
+      <button id="y-info">Chat page info</button>
+      <label>Message</label><input id="y-text" value="Test from Immersive Chat" />
+      <button class="primary" id="y-type">3a. Send by typing</button>
+      <button class="primary" id="y-fetch">3b. Send by page request</button>
+      <br />
+      <button id="y-off">Move chat window off-screen</button>
+      <button id="y-on">Bring it back</button>
+      <button id="y-logout">Sign out (delete test profile)</button>
+    </section>
+  </div>
+
+  <h2>Log <button id="copy" style="margin-left:8px">Copy log</button><button id="clear">Clear</button></h2>
+  <div id="log"></div>
+
+  <script src="bridge.js"></script>
+  <script src="lab.js"></script>
+</body>
+</html>
