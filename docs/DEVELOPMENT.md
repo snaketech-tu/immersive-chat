@@ -28,7 +28,7 @@ The screenshots in [`docs/screenshots`](screenshots) were taken this way.
 - **Tauri 2 + Rust** (Windows). Small installer, little memory: the UI runs in Windows' WebView2, everything else in Rust.
 - The overlay is a frameless, transparent window that ignores clicks and never takes focus. Capture protection is Windows' `WDA_EXCLUDEFROMCAPTURE`, which is why OBS & co. can't see it.
 - **Focus back to the game**: when the hotkey is pressed, the app remembers the foreground window (the game) and brings it back with `SetForegroundWindow` after sending.
-- **Twitch**: IRC over WebSocket, login via the OAuth *Device Code Flow* (no client secret, no local server), token encrypted with Windows DPAPI, channel points via an EventSub WebSocket. Sending stays under Twitch's limit (20 messages per 30 s, 100 as mod/VIP/broadcaster) and blocks an identical message within 30 s; messages Twitch still refuses are struck through in the overlay with the reason.
+- **Twitch**: IRC over WebSocket, login via the OAuth *Device Code Flow* (no client secret, no local server), token encrypted with Windows DPAPI, channel points and AutoMod's held messages (`automod.message.hold` / `automod.message.update` v2, scope `moderator:manage:automod`, broadcaster or moderator) via an EventSub WebSocket; allow / deny goes through Helix `POST /moderation/automod/message`. Sending stays under Twitch's limit (20 messages per 30 s, 100 as mod/VIP/broadcaster) and blocks an identical message within 30 s; messages Twitch still refuses are struck through in the overlay with the reason.
 - **YouTube**: the live chat endpoint of the YouTube website (polling). **Kick**: Kick's public Pusher WebSocket; if Cloudflare blocks the channel lookup, a hidden browser window loads it like a normal browser. **CHZZK**, **SOOP** and **Bilibili**: the chat websockets their own websites use (CHZZK `kr-ssN.chat.naver.com`, SOOP's player chat socket, Bilibili's danmaku socket with a WBI-signed lookup); they share one reconnect loop (`platforms::Runner`). All of these are read without an official API, so a site change may need an update.
 - Twitch chat commands like `/ban` don't work for third-party apps; `/me` does.
 - **Security**: only the app's own pages can talk to the Rust side, and each one only for what it needs. Links open in the browser only if they are https links to Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili or GitHub. The Twitch token never appears in logs or diagnostics.
@@ -38,7 +38,7 @@ The screenshots in [`docs/screenshots`](screenshots) were taken this way.
 
 ```
 src-tauri/src/app.rs        windows, tray, hotkeys, login, link to the UI
-src-tauri/src/twitch/       chat, login, Helix, badges, 7TV/BTTV/FFZ, channel points, send safety
+src-tauri/src/twitch/       chat, login, Helix, badges, 7TV/BTTV/FFZ, channel points, AutoMod, send safety
 src-tauri/src/platforms/    YouTube, Kick, CHZZK, SOOP and Bilibili
 src-tauri/src/power.rs      detects waking from sleep
 src-tauri/src/snap.rs       edge snapping while moving the overlay

@@ -101,6 +101,7 @@
       // Events without a user message (raids, gift bombs …) stop here.
       if (!m.parts?.length) return row;
     }
+    if (m.held) setHeld(row, m.held);
     if (m.reply) row.appendChild(el('div', 'reply-ctx', `↪ @${m.reply.parentDisplayName}: ${m.reply.parentBody}`));
 
     const line = el('div', 'line');
@@ -159,6 +160,32 @@
     if (state === 'rejected') row.appendChild(el('div', 'delivery-note', `⚠ ${note || rejectedText}`));
   }
 
+  /**
+   * Messages AutoMod holds back: a note with the reason above the message, until a moderator
+   * decides. `held` is { reason, state: pending | denied | expired, by }.
+   */
+  let heldT = (k) => k;
+  function setHeldTranslator(t) {
+    heldT = t;
+  }
+
+  function setHeld(row, held) {
+    const st = held ? held.state : '';
+    row.classList.toggle('is-held', st === 'pending');
+    row.classList.toggle('held-denied', st === 'denied');
+    row.classList.toggle('held-expired', st === 'expired');
+    let note = row.querySelector('.held-note');
+    if (!held) return note?.remove();
+    if (!note) {
+      note = el('div', 'held-note');
+      row.prepend(note);
+    }
+    note.dataset.reason = held.reason;
+    if (st === 'denied') note.textContent = `✕ ${held.by ? heldT('held.deniedBy', { name: held.by }) : heldT('held.denied')} · ${held.reason}`;
+    else if (st === 'expired') note.textContent = `⌛ ${heldT('held.expired')} · ${held.reason}`;
+    else note.textContent = `⏸ ${heldT('held.label')} · ${held.reason} · ${heldT('held.decide')}`;
+  }
+
   /** Apply a theme ({ vars, classes }) to the document. */
   function applyTheme(css, target = document.documentElement) {
     const root = target.style;
@@ -173,5 +200,5 @@
     return (key, vars = {}) => (table[key] ?? strings.en[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
   }
 
-  window.UI = { el, img, renderParts, renderBadges, renderMessage, setDelivery, setRejectedText, time, applyTheme, translator };
+  window.UI = { el, img, renderParts, renderBadges, renderMessage, setDelivery, setRejectedText, setHeld, setHeldTranslator, time, applyTheme, translator };
 })();

@@ -69,6 +69,13 @@ body { font-family: var(--font); font-size: var(--font-size); color: var(--text)
 .msg.is-pending .line { opacity: 0.6; }
 .msg.is-rejected .line { opacity: 0.55; text-decoration: line-through; text-decoration-color: rgba(255, 90, 90, 0.8); }
 .msg .delivery-note { color: #ff7b7b; font-size: 0.85em; margin-top: 2px; }
+/* Held back by AutoMod until a moderator decides. */
+.msg.is-held { box-shadow: inset 3px 0 0 #f59e0b; background-image: linear-gradient(rgba(120, 53, 15, 0.55), rgba(120, 53, 15, 0.55)); }
+.msg .held-note { color: #fbbf24; font-size: 0.8em; font-weight: 600; margin-bottom: 2px; }
+.msg.held-denied .line { opacity: 0.55; text-decoration: line-through; text-decoration-color: rgba(255, 90, 90, 0.8); }
+.msg.held-denied .held-note { color: #ff7b7b; }
+.msg.held-expired .line { opacity: 0.55; }
+.msg.held-expired .held-note { color: #a1a1aa; }
 
 /* ---------- message box and theme options (shared by the overlay and the theme previews) */
 .msg {

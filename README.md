@@ -167,6 +167,7 @@ All hotkeys can be changed in the settings.
 - While the reply box is open the game briefly loses focus. Some games pause or show the cursor then.
 - Games with anti-cheat that cover all other windows can hide the overlay. Pressing `Ctrl+Shift+O` twice usually brings it back.
 - Channel point redemptions only show for your own channel (a Twitch rule).
+- Messages AutoMod holds back show up in the overlay for the broadcaster and moderators. Allow or deny them in the reply box (`Alt+A` / `Alt+D`). After updating from an older version, log out of Twitch and in again once so the app gets the new permission.
 - **macOS and Linux:** after sending a reply, click back into your game (on Windows it gets the focus back by itself). Edge snapping is Windows-only.
 - **Linux:** hiding the overlay from screen capture isn't possible there, so it will show up in OBS.
 - Found a bug? Use **Settings → Help → Report a bug**, which collects diagnostics for you.

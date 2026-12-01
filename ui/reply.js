@@ -34,6 +34,8 @@
   let gridItems = [];
   let gridSel = 0;
   let sending = false;
+  let held = []; // messages AutoMod holds back, oldest first
+  const HELD_SHOWN = 3;
 
   // ------------------------------------------------------------------ sizing
   const reportSize = () => api.send('reply:resize', Math.ceil(panel.getBoundingClientRect().height) + 8);
@@ -168,6 +170,55 @@
     else setReplyIndex(replyIndex === -1 || replyIndex >= targets.length - 1 ? -1 : replyIndex + 1);
   }
 
+  // ------------------------------------------------------------------ held by AutoMod
+  function renderHeld() {
+    const box = $('held');
+    const listBox = $('held-list');
+    listBox.replaceChildren();
+    box.hidden = held.length === 0;
+    $('held-title').textContent = `${t('held.title')} (${held.length})`;
+    held.slice(0, HELD_SHOWN).forEach((m) => {
+      const row = UI.el('div', 'held-row');
+      const what = UI.el('span', 'what');
+      const who = UI.el('span', 'who', `${m.displayName}: `);
+      who.style.color = m.color;
+      what.appendChild(who);
+      UI.renderParts(what, m.parts || []);
+      what.appendChild(UI.el('span', 'why', m.held.reason));
+      row.appendChild(what);
+      for (const allow of [true, false]) {
+        const b = UI.el('button', allow ? 'allow' : 'deny', t(allow ? 'held.allow' : 'held.deny'));
+        b.type = 'button';
+        b.tabIndex = -1;
+        b.addEventListener('mousedown', (e) => e.preventDefault());
+        b.addEventListener('click', () => decide(m, allow, row));
+        row.appendChild(b);
+      }
+      listBox.appendChild(row);
+    });
+    const more = held.length - HELD_SHOWN;
+    $('held-more').hidden = more <= 0;
+    $('held-more').textContent = more > 0 ? t('held.more', { n: more }) : '';
+  }
+
+  async function decide(m, allow, row) {
+    if (!m) return;
+    for (const b of row?.querySelectorAll('button') || []) b.disabled = true;
+    const r = await api.invoke('reply:held-decide', { id: m.id, allow });
+    if (!r.ok) {
+      showNotice(r.error);
+      for (const b of row?.querySelectorAll('button') || []) b.disabled = false;
+      return;
+    }
+    dropHeld(m.id);
+  }
+
+  function dropHeld(id) {
+    const before = held.length;
+    held = held.filter((h) => h.id !== id);
+    if (held.length !== before) renderHeld();
+  }
+
   // ------------------------------------------------------------------ notice / state
   function showNotice(text, { error = true, action = false } = {}) {
     notice.hidden = !text;
@@ -204,6 +255,7 @@
     sendBtn.title = t('reply.sendTitle');
     document.documentElement.lang = lang;
     UI.setRejectedText(t('delivery.rejected'));
+    renderHeld();
     if (state.platforms) applyState(state);
   }
   noticeAction.addEventListener('click', () => api.send('reply:open-settings'));
@@ -391,7 +443,11 @@
       return;
     }
     if (k !== 'Shift') completion = null;
-    if (k === 'Enter') {
+    if (e.altKey && !e.ctrlKey && held.length && (e.code === 'KeyA' || e.code === 'KeyD')) {
+      // Decide about the oldest held message (the one Twitch lets expire first).
+      e.preventDefault();
+      decide(held[0], e.code === 'KeyA', $('held-list').firstElementChild);
+    } else if (k === 'Enter') {
       e.preventDefault();
       submit(e.shiftKey);
     } else if (k === 'Escape') {
@@ -438,6 +494,8 @@
     void panel.offsetWidth;
     panel.classList.add('enter');
     targets = p.targets || [];
+    held = p.held || [];
+    renderHeld();
     maxLength = p.maxLength || 500;
     input.maxLength = maxLength + 50;
     setReplyIndex(-1);
@@ -457,7 +515,16 @@
   });
   api.on('chat:state', applyState);
   api.on('chat:emotes', () => loadEmotes(true));
+  api.on('chat:held', ({ id }) => dropHeld(id));
   api.on('chat:message', (m) => {
+    if (m.held) {
+      if (m.held.state === 'pending' && !held.some((h) => h.id === m.id)) {
+        held.push(m);
+        if (held.length > 20) held.shift();
+        renderHeld();
+      }
+      return;
+    }
     if (m.kind !== 'chat' || m.isSelf || m.self || !m.canReply) return;
     targets.push(m);
     if (targets.length > 30) {
@@ -471,6 +538,9 @@
     const keep = (t) => (r.platform && t.platform !== r.platform) || !(r.all || (r.login && t.login === r.login) || (r.ids && r.ids.includes(t.id)));
     const current = targets[replyIndex];
     targets = targets.filter(keep);
+    const heldBefore = held.length;
+    held = held.filter(keep);
+    if (held.length !== heldBefore) renderHeld();
     setReplyIndex(current ? targets.indexOf(current) : -1);
   });
 
