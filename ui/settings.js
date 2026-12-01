@@ -39,14 +39,23 @@
   });
 
   // ------------------------------------------------------------------ tabs
+  // The top bar holds the pages; the platforms page has its own row of sources.
+  const SOURCES = ['twitch', 'youtube', 'kick', 'chzzk', 'soop', 'bilibili', 'custom'];
+  let lastSource = 'twitch';
   function showTab(id) {
     if (!document.getElementById(`tab-${id}`)) id = 'general';
-    for (const b of $$('#nav [data-tab]')) b.classList.toggle('active', b.dataset.tab === id);
+    const isSource = SOURCES.includes(id);
+    if (isSource) lastSource = id;
+    for (const b of $$('#nav [data-tab]')) b.classList.toggle('active', b.dataset.tab === id || (isSource && !!b.dataset.for));
+    for (const b of $$('#source-bar [data-tab]')) b.classList.toggle('active', b.dataset.tab === id);
+    $('#sources').hidden = !isSource;
     for (const s of $$('main > section')) s.hidden = s.id !== `tab-${id}`;
+    $('main').scrollTop = 0;
     if (id === 'help') refreshDiagnostics();
     if (id === 'themes') renderPreview();
   }
-  for (const b of $$('#nav [data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
+  for (const b of $$('#nav [data-tab]')) b.addEventListener('click', () => showTab(b.dataset.for ? lastSource : b.dataset.tab));
+  for (const b of $$('#source-bar [data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
   api.on('settings:tab', showTab);
 
   // ------------------------------------------------------------------ generic bindings
@@ -217,25 +226,30 @@
     if (r.ok && input.value.trim() !== settings.youtube.source) await save({ youtube: { source: input.value.trim() } });
   });
 
-  // ------------------------------------------------------------------ status in the sidebar
+  // ------------------------------------------------------------------ connection status (status bar and source row)
   function renderStatus() {
     const names = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', chzzk: 'CHZZK', soop: 'SOOP', bilibili: 'Bilibili' };
     const box = $('#nav-status');
     box.replaceChildren();
     for (const [k, p] of Object.entries(state.platforms)) {
-      const line = document.createElement('div');
-      const cls = p.state === 'connected' ? 'ok' : p.state === 'off' ? '' : 'bad';
-      const dot = document.createElement('span');
-      dot.className = `dot pf-icon-${k}`;
+      const cls = p.state === 'connected' ? 'ok' : p.state === 'off' ? 'off' : 'bad';
+      const label = js(`js.state.${p.state}`);
+      const tip = p.state === 'error' && p.detail ? `${names[k]}: ${label} (${p.detail})` : `${names[k]}: ${label}`;
+      const dot = $(`#source-bar .sdot[data-pf="${k}"]`);
+      if (dot) {
+        dot.className = `sdot ${cls}`;
+        dot.closest('button').title = tip;
+      }
+      if (p.state === 'off') continue;
+      const item = document.createElement('span');
+      item.className = `st ${cls}`;
+      item.title = tip;
+      const icon = document.createElement('span');
+      icon.className = `dot pf-icon-${k}`;
       const name = document.createElement('span');
-      name.className = 'pname';
       name.textContent = names[k];
-      const s = document.createElement('span');
-      s.className = `pstate ${cls}`;
-      s.textContent = js(`js.state.${p.state}`);
-      line.append(dot, name, s);
-      if (p.state === 'error' && p.detail) line.title = p.detail;
-      box.appendChild(line);
+      item.append(icon, name);
+      box.appendChild(item);
     }
   }
 
