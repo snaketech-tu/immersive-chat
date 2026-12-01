@@ -76,6 +76,7 @@
     'twitch.announcements': 'お知らせ',
     'twitch.other': 'その他のイベント',
     'twitch.redemptions': 'チャンネルポイントの引き換え（自分のチャンネルのみ、ログインが必要）',
+    'twitch.automod': 'AutoMod が保留したメッセージ（許可・拒否つき、配信者とモデレーターのみ、ログインが必要）',
     'twitch.emotes': 'エモート',
     'youtube.hint': 'ログインは不要です。@ハンドル、チャンネル ID、またはライブ配信のリンクを入力してください。配信中でなければ 1 分ごとに再確認します。',
     'youtube.source': 'チャンネル / 動画 URL',

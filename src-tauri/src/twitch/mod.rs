@@ -29,6 +29,8 @@ const IRC_URL: &str = "wss://irc-ws.chat.twitch.tv:443";
 /// How long Twitch may take to confirm the JOIN before the channel name is doubted.
 const JOIN_TIMEOUT: Duration = Duration::from_secs(12);
 pub const MAX_MESSAGE_LENGTH: usize = 500;
+/// Needed to see and decide about messages AutoMod holds back.
+pub const AUTOMOD_SCOPE: &str = "moderator:manage:automod";
 const BADGE_TEXT: &[&str] = &["broadcaster", "moderator", "vip", "subscriber", "founder", "staff", "partner"];
 
 #[derive(Default)]
@@ -468,18 +470,57 @@ impl Twitch {
             }
             ctx.emit(Ev::Emotes);
             // Channel points: only the broadcaster may read their own redemptions.
-            if let (true, Some(h), Some(u)) = (s.twitch.redemptions, helix, user) {
-                if u.user_id == room_id {
-                    if u.scopes.iter().any(|x| x == "channel:read:redemptions") {
-                        let t = tokio::spawn(eventsub::run(ctx.clone(), h, room_id.clone(), me.clone()));
-                        me.tasks.lock().unwrap().push(t);
-                    } else {
-                        ctx.system(Platform::Twitch, t("twitch.redemptionScope", &[]));
-                    }
+            // AutoMod's held messages: the broadcaster and the moderators.
+            let (Some(h), Some(u)) = (helix, user) else { return };
+            let has = |scope: &str| u.scopes.iter().any(|x| x == scope);
+            let own = u.user_id == room_id;
+            let mut subs = eventsub::Subs::default();
+            if s.twitch.redemptions && own {
+                if has("channel:read:redemptions") {
+                    subs.redemptions = true;
+                } else {
+                    ctx.system(Platform::Twitch, t("twitch.redemptionScope", &[]));
                 }
+            }
+            if s.twitch.automod && (own || me.is_moderator()) {
+                if has(AUTOMOD_SCOPE) {
+                    subs.automod = Some(u.user_id.clone());
+                } else {
+                    ctx.system(Platform::Twitch, t("twitch.automodScope", &[]));
+                }
+            }
+            if subs.any() {
+                let t = tokio::spawn(eventsub::run(ctx.clone(), h, room_id.clone(), me.clone(), subs));
+                me.tasks.lock().unwrap().push(t);
             }
         });
         self.tasks.lock().unwrap().push(task);
+    }
+
+    /// The logged-in user moderates this channel (as Twitch said when joining).
+    fn is_moderator(&self) -> bool {
+        let d = self.data.lock().unwrap();
+        let badges = d.userstate.get("badges").map(String::as_str).unwrap_or("");
+        d.userstate.get("mod").is_some_and(|m| m == "1") || irc::parse_badges_tag(badges).iter().any(|(set, _)| matches!(set.as_str(), "broadcaster" | "moderator"))
+    }
+
+    /// Allow or deny a message AutoMod holds back.
+    pub async fn automod_decide(&self, msg_id: &str, allow: bool) -> Result<(), String> {
+        let (helix, user) = {
+            let d = self.data.lock().unwrap();
+            (d.helix.clone(), d.user.clone())
+        };
+        let (Some(helix), Some(user)) = (helix, user) else { return Err(t("send.notLoggedIn", &[])) };
+        helix.automod_decide(&user.user_id, msg_id, allow).await.map_err(|e| {
+            let key = match e.split(':').next().unwrap_or_default() {
+                "404" => "held.gone",
+                "403" => "held.notModerator",
+                "401" => "twitch.automodScope",
+                _ => "held.failed",
+            };
+            log::warn!("AutoMod decision: {e}");
+            t(key, &[("detail", &e)])
+        })
     }
 
     /// Broadcaster, moderators and VIPs get Twitch's higher limit (100 per 30 s).

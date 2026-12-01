@@ -24,7 +24,7 @@ body { padding: 4px; font-family: 'Segoe UI Variable Text', 'Segoe UI', system-u
 button { font: inherit; color: inherit; cursor: pointer; transition: background 0.15s, border-color 0.15s, filter 0.15s, transform 0.08s, opacity 0.15s, box-shadow 0.15s; }
 button:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
 svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-#reply-to[hidden], #notice[hidden], #suggest[hidden], #picker[hidden], #count[hidden], #head-pill[hidden] { display: none; }
+#held[hidden], #held-more[hidden], #reply-to[hidden], #notice[hidden], #suggest[hidden], #picker[hidden], #count[hidden], #head-pill[hidden] { display: none; }
 
 /* ---------- header: logo, wordmark and the channel as a live pill */
 .head { display: flex; align-items: center; gap: 8px; padding: 0 1px 1px; }
@@ -41,6 +41,28 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 #head-dot.wait { background: var(--warn); animation: pulse 1.4s ease-in-out infinite; }
 #head-dot.bad { background: var(--bad); }
 @keyframes pulse { 50% { opacity: 0.35; } }
+
+/* ---------- messages AutoMod holds back, with allow / deny */
+#held {
+  display: flex; flex-direction: column; gap: 5px; padding: 7px 8px; border-radius: var(--radius-sm);
+  background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3);
+}
+.held-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; font-weight: 700; color: #fbbf24; }
+#held-keys { font-weight: 400; color: var(--muted); white-space: nowrap; }
+#held-keys kbd { font: inherit; font-size: 10.5px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--line-2); background: rgba(255, 255, 255, 0.05); }
+.held-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; min-width: 0; }
+.held-row .what { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.held-row .what .who { font-weight: 700; }
+.held-row .what .emote { height: 1.4em; vertical-align: middle; }
+.held-row .why { display: block; font-size: 11px; color: var(--muted); }
+.held-row button {
+  flex-shrink: 0; border: 1px solid var(--line-2); border-radius: 7px; padding: 3px 10px; font: inherit; font-size: 12px; font-weight: 600;
+  background: rgba(255, 255, 255, 0.05); color: var(--text-2);
+}
+.held-row button.allow:hover { background: rgba(74, 222, 128, 0.18); border-color: rgba(74, 222, 128, 0.5); color: #dcfce7; }
+.held-row button.deny:hover { background: rgba(248, 113, 113, 0.18); border-color: rgba(248, 113, 113, 0.5); color: #fee2e2; }
+.held-row button:disabled { opacity: 0.5; }
+#held-more { font-size: 11px; color: var(--muted); }
 
 /* ---------- replying to / notices */
 #reply-to {

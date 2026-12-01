@@ -49,6 +49,8 @@ pub struct Twitch {
     pub blacklist: Vec<String>,
     pub events: TwitchEvents,
     pub redemptions: bool,
+    /// Show messages AutoMod holds back (broadcaster and moderators) with allow / deny.
+    pub automod: bool,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -320,6 +322,7 @@ pub fn sanitize(input: &Value) -> Settings {
                 other: ev.bool("other", true),
             },
             redemptions: tw.bool("redemptions", true),
+            automod: tw.bool("automod", true),
         },
         youtube: YouTube {
             source: yt.str("source", "", 300),

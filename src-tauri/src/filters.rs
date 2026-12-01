@@ -36,6 +36,10 @@ pub fn should_show(m: &Message, s: &Settings) -> bool {
             if listed(&t.blacklist) {
                 return false;
             }
+            // Held messages are for the moderators: bot and command filters don't hide them.
+            if m.held.is_some() {
+                return t.automod;
+            }
             match m.kind {
                 Kind::Chat => {
                     if !t.show_bots && KNOWN_BOTS.contains(&login.as_str()) {

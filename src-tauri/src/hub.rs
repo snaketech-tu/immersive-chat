@@ -1,7 +1,7 @@
 //! Event bus between the chat sources and the UI, plus the list of recent messages.
 
 use crate::filters::{fade_after, should_show};
-use crate::model::{Delivery, Kind, Message, Platform, Removal, SourceStatus};
+use crate::model::{Delivery, HeldUpdate, Kind, Message, Platform, Removal, SourceStatus};
 use crate::settings::Settings;
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -15,6 +15,8 @@ pub enum Ev {
     Remove(Removal),
     /// Twitch accepted or refused an own message.
     Delivery(Delivery),
+    /// A held message was allowed, denied or expired.
+    Held(HeldUpdate),
     Avatar { platform: Platform, login: String, url: String },
     Emotes,
     /// Twitch refused the login: the app refreshes the token and restarts Twitch.
@@ -153,6 +155,31 @@ impl Hub {
         }
     }
 
+    /// Apply a decision about a held message. An allowed one is removed: Twitch now sends it
+    /// to chat like any other message. Returns false when the message is not known (any more).
+    pub fn held(&self, u: &HeldUpdate) -> bool {
+        let mut r = self.recent.lock().unwrap();
+        if u.state == "approved" {
+            let before = r.len();
+            r.retain(|m| m.id != u.id);
+            return r.len() != before;
+        }
+        let Some(h) = r.iter_mut().find(|m| m.id == u.id).and_then(|m| m.held.as_mut()) else { return false };
+        if h.state == u.state {
+            return false;
+        }
+        h.state = u.state.clone();
+        h.by = u.by.clone();
+        true
+    }
+
+    /// Held messages still waiting for a decision (newest last), for the reply box.
+    pub fn held_pending(&self) -> Vec<Message> {
+        let r = self.recent.lock().unwrap();
+        let v: Vec<Message> = r.iter().filter(|m| m.held.as_ref().is_some_and(|h| h.state == "pending")).cloned().collect();
+        v[v.len().saturating_sub(20)..].to_vec()
+    }
+
     pub fn recent(&self, n: usize) -> Vec<Message> {
         let r = self.recent.lock().unwrap();
         r.iter().skip(r.len().saturating_sub(n)).cloned().collect()
@@ -207,5 +234,34 @@ mod tests {
         assert!(hub.find("real").is_some_and(|m| m.delivery.is_none()));
         hub.delivery(&Delivery { id: "real".into(), new_id: None, state: "rejected".into(), reason: Some("dup".into()) });
         assert_eq!(hub.find("real").unwrap().delivery.as_deref(), Some("rejected"));
+    }
+
+    #[test]
+    fn held_messages() {
+        use crate::model::{held_id, Held};
+        let s = sanitize(&json!({ "twitch": { "hideCommands": true } }));
+        let hub = Hub::default();
+        let held = |msg_id: &str, text: &str| {
+            let mut m = Message::new(Platform::Twitch, Kind::Chat, held_id(msg_id));
+            m.login = "a".into();
+            m.text = text.into();
+            m.held = Some(Held { msg_id: msg_id.into(), reason: "AutoMod".into(), state: "pending".into(), by: None });
+            m
+        };
+        assert!(hub.accept(held("m1", "bad"), &s).is_some());
+        assert!(hub.accept(held("m2", "!bad command"), &s).is_some(), "held commands are still shown to the mods");
+        assert_eq!(hub.held_pending().len(), 2);
+        assert!(hub.reply_targets().is_empty(), "held messages can't be answered");
+        // Allowed: the held entry goes, and the real chat message with Twitch's id is no replay.
+        assert!(hub.held(&HeldUpdate { id: held_id("m1"), state: "approved".into(), by: Some("Mod".into()) }));
+        let mut real = Message::new(Platform::Twitch, Kind::Chat, "m1");
+        real.text = "bad".into();
+        assert!(hub.accept(real, &s).is_some());
+        assert!(hub.held(&HeldUpdate { id: held_id("m2"), state: "denied".into(), by: None }));
+        assert_eq!(hub.find(&held_id("m2")).unwrap().held.unwrap().state, "denied");
+        assert!(hub.held_pending().is_empty());
+        assert!(!hub.held(&HeldUpdate { id: held_id("gone"), state: "denied".into(), by: None }));
+        let off = sanitize(&json!({ "twitch": { "automod": false } }));
+        assert!(hub.accept(held("m3", "x"), &off).is_none());
     }
 }

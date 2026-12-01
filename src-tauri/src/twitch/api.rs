@@ -98,19 +98,30 @@ impl Helix {
             .collect())
     }
 
-    /// Subscribe an EventSub websocket session to channel point redemptions.
-    pub async fn subscribe_redemptions(&self, session_id: &str, broadcaster_id: &str) -> Result<(), String> {
+    /// Subscribe an EventSub websocket session to one event type.
+    /// The error is Twitch's reason ("403: subscription missing proper authorization").
+    pub async fn subscribe(&self, session_id: &str, kind: &str, version: &str, condition: Value) -> Result<(), String> {
         let body = serde_json::json!({
-            "type": "channel.channel_points_custom_reward_redemption.add",
-            "version": "1",
-            "condition": { "broadcaster_user_id": broadcaster_id },
+            "type": kind,
+            "version": version,
+            "condition": condition,
             "transport": { "method": "websocket", "session_id": session_id },
         });
+        self.post("/eventsub/subscriptions", &body).await
+    }
+
+    /// Allow or deny a message AutoMod holds back. `moderator_id` is the logged-in user.
+    pub async fn automod_decide(&self, moderator_id: &str, msg_id: &str, allow: bool) -> Result<(), String> {
+        let body = serde_json::json!({ "user_id": moderator_id, "msg_id": msg_id, "action": if allow { "ALLOW" } else { "DENY" } });
+        self.post("/moderation/automod/message", &body).await
+    }
+
+    async fn post(&self, path: &str, body: &Value) -> Result<(), String> {
         let res = client()
-            .post("https://api.twitch.tv/helix/eventsub/subscriptions")
+            .post(format!("https://api.twitch.tv/helix{path}"))
             .header("Client-Id", &self.client_id)
             .header("Authorization", format!("Bearer {}", self.token))
-            .json(&body)
+            .json(body)
             .send()
             .await
             .map_err(crate::http::describe)?;
@@ -119,7 +130,6 @@ impl Helix {
         }
         let status = res.status().as_u16();
         let detail = res.json::<Value>().await.ok().and_then(|j| j["message"].as_str().map(String::from)).unwrap_or_default();
-        let detail = if detail.is_empty() { status.to_string() } else { format!("{status}: {detail}") };
-        Err(crate::i18n::t("twitch.redemptionsUnavailable", &[("detail", &detail)]))
+        Err(if detail.is_empty() { status.to_string() } else { format!("{status}: {detail}") })
     }
 }

@@ -2,7 +2,7 @@
 //! Enabled with the environment variable IMMERSIVE_CHAT_DEMO=1.
 
 use crate::hub::Ctx;
-use crate::model::{Badge, Delivery, Kind, Message, Part, Platform};
+use crate::model::{held_id, Badge, Delivery, Held, HeldUpdate, Kind, Message, Part, Platform};
 use crate::text::readable;
 use std::time::Duration;
 
@@ -73,6 +73,24 @@ pub fn start(ctx: Ctx) {
                         state: "rejected".into(),
                         reason: Some(crate::twitch::safety::refusal_reason("msg_duplicate", "")),
                     }));
+                });
+            }
+            if i == 3 {
+                // Messages AutoMod holds back: one waits, one gets denied.
+                for (id, name, text, reason) in [("demo-held-1", "Troll99", "you are so bad at this game", "AutoMod: bullying, level 2"), ("demo-held-2", "Spammer", "free followers at sketchy.link", "Blocked link")] {
+                    let mut h = Message::new(Platform::Twitch, Kind::Chat, held_id(id));
+                    h.login = name.to_lowercase();
+                    h.display_name = name.into();
+                    h.color = readable("", &h.login);
+                    h.text = text.into();
+                    h.parts = vec![Part::text(text)];
+                    h.held = Some(Held { msg_id: id.into(), reason: reason.into(), state: "pending".into(), by: None });
+                    ctx.msg(h);
+                }
+                let c = ctx.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(1500)).await;
+                    c.emit(crate::hub::Ev::Held(HeldUpdate { id: held_id("demo-held-2"), state: "denied".into(), by: Some("ModMarie".into()) }));
                 });
             }
             tokio::time::sleep(Duration::from_millis(if i < 6 { 50 } else { 4000 })).await;
