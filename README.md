@@ -1,10 +1,11 @@
 <div align="center">
 
-<img src="src-tauri/icons/icon.png" width="120" alt="Immersive Chat logo">
+<img src="src-tauri/icons/icon.png" width="112" alt="Immersive Chat logo">
 
 # Immersive Chat
 
-**Your Twitch, YouTube, Kick, CHZZK, SOOP and Bilibili chat, right on top of your game.<br>Only you can see it.**
+**Your stream chat, right on top of your game. Only you can see it.**<br>
+Read Twitch, YouTube, Kick, CHZZK, SOOP and Bilibili in one overlay, and reply without ever leaving the game.
 
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
@@ -13,69 +14,77 @@
 [![Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-7c3aed?style=flat-square)](#download)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-7c3aed?style=flat-square)](LICENSE)
 
+<br>
+
+<img src="docs/showcase.gif" width="100%" alt="Chat messages from six platforms arrive in the overlay; a hotkey opens the reply box, a reply is typed and sent, and the box closes again">
+
+<sub>Real app, real speed: messages arrive, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> opens the reply box, <kbd>Ctrl</kbd>+<kbd>↑</kbd> picks a message, <kbd>Enter</kbd> sends it and you're back in the game. <a href="docs/showcase.mp4">Watch as MP4</a></sub>
+
+<br>
+
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Windows-7c3aed?style=for-the-badge&logo=windows11&logoColor=white" height="40" alt="Download for Windows"></a>
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/macOS-7c3aed?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="Download for macOS"></a>
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Download for Linux"></a>
 
-The overlay doesn't show up in your stream, recordings or screenshots.<br>
-Press a hotkey to reply without leaving the game: type, hit Enter, and you're back in. **No Alt-Tab.**<br>
-Very lightweight: the Windows download is under **3 MB**, and the app uses the WebView already built into your system instead of shipping its own browser.
+<sub>Free and open source · under 3 MB on Windows · updates itself</sub>
 
-<img src="docs/screenshots/overlay.png" width="100%" alt="The chat overlay on top of a game">
+</div>
 
+<br>
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>Invisible to your stream</h3>
+      Hidden from OBS, Discord, recordings and screenshots on Windows and macOS. Your viewers see the game, you see the chat.
+    </td>
+    <td width="33%" valign="top">
+      <h3>Reply without Alt-Tab</h3>
+      One hotkey opens a reply box over the game. Type, press <kbd>Enter</kbd>, and the game has the focus again. Replies go to Twitch and YouTube.
+    </td>
+    <td width="33%" valign="top">
+      <h3>Six platforms, one chat</h3>
+      Every chat in one list, with 7TV, BetterTTV and FrankerFaceZ emotes, badges, subs, raids and channel points.
+    </td>
+  </tr>
+</table>
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/platforms-dark.svg">
+  <img src="docs/platforms-light.svg" alt="Twitch, YouTube, Kick, CHZZK, SOOP and Bilibili">
+</picture>
 </div>
 
 ## Features
 
 <table>
   <tr>
-    <td width="50%" valign="top">
-      <b>Very lightweight</b><br>
-      Written in Rust with Tauri. The Windows installer is under 3 MB, because the app uses the WebView already built into your system instead of bundling a whole browser like Electron apps. It sits quietly in the tray until you need it.
-    </td>
-    <td width="50%" valign="top">
-      <b>Your language</b><br>
-      The app speaks English, German, Simplified Chinese, Japanese and Korean, and CJK chat messages show up with proper fonts.
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <b>Invisible to your stream</b><br>
-      Hidden from OBS, Discord and recordings on Windows and macOS. Turn that off if you do want to capture it.
-    </td>
-    <td width="50%" valign="top">
-      <b>Reply without Alt-Tab</b><br>
-      A hotkey opens a reply box over the game. Enter sends it and puts you straight back in. Replies go to Twitch and YouTube.
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <b>Six platforms at once</b><br>
-      Twitch, YouTube and Kick, plus CHZZK, SOOP and Bilibili, in one chat, with 7TV, BetterTTV and FrankerFaceZ emotes, badges, subs, raids and channel points.
-    </td>
-    <td valign="top">
+    <td width="33%" valign="top">
       <b>Click-through</b><br>
-      The overlay never gets in the way of your mouse or keyboard.
+      The overlay never catches your mouse or keyboard. The game gets every click.
     </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <b>11 chat designs</b><br>
-      Plus a theme editor to make your own. Import and export themes as files.
-    </td>
-    <td valign="top">
+    <td width="33%" valign="top">
       <b>Stays where you put it</b><br>
       Remembers position and size, also across several monitors, and snaps to screen edges.
+    </td>
+    <td width="33%" valign="top">
+      <b>11 chat designs</b><br>
+      From minimal to bubbles and neon, plus a theme editor. Import and export themes as files.
     </td>
   </tr>
   <tr>
     <td valign="top">
       <b>Fades out when quiet</b><br>
-      Chat disappears when nothing happens and comes back while you reply.
+      Messages disappear after a while and come back while you reply.
     </td>
     <td valign="top">
       <b>Filters</b><br>
       Hide bots, <code>!commands</code> and users you don't want to see.
+    </td>
+    <td valign="top">
+      <b>Moderation</b><br>
+      Messages AutoMod holds back show up for you, and you allow or deny them right from the reply box.
     </td>
   </tr>
   <tr>
@@ -84,8 +93,12 @@ Very lightweight: the Windows download is under **3 MB**, and the app uses the W
       Stays under Twitch's rate limits and tells you why Twitch refused a message.
     </td>
     <td valign="top">
-      <b>Reconnects by itself</b><br>
-      After sleep or a Wi-Fi switch.
+      <b>Your language</b><br>
+      English, German, Simplified Chinese, Japanese and Korean, with proper fonts for CJK chat.
+    </td>
+    <td valign="top">
+      <b>Very lightweight</b><br>
+      Rust and Tauri on the WebView already built into your system, instead of a bundled browser. Reconnects by itself after sleep or a Wi-Fi switch.
     </td>
   </tr>
 </table>
@@ -102,18 +115,19 @@ Get the file for your system from [**Releases**](https://github.com/snaketech-tu
 
 ## Quick start
 
-On the first start, a short setup walks you through everything in about a minute: your channels on Twitch, YouTube, Kick, CHZZK, SOOP and Bilibili, an optional Twitch login for replying, the hotkeys and where to put the overlay.
+On the first start, a short setup walks you through everything in about a minute: your channels, an optional Twitch login for replying, the hotkeys and where to put the overlay.
 
 <table>
   <tr>
-    <td width="25%" align="center"><img src="docs/screenshots/setup-welcome.png" alt="Setup: welcome"><br><sub>1. Welcome</sub></td>
-    <td width="25%" align="center"><img src="docs/screenshots/setup-channel.png" alt="Setup: pick your channels"><br><sub>2. Pick your channels</sub></td>
-    <td width="25%" align="center"><img src="docs/screenshots/setup-hotkeys.png" alt="Setup: hotkeys"><br><sub>3. Choose hotkeys</sub></td>
-    <td width="25%" align="center"><img src="docs/screenshots/setup-done.png" alt="Setup: all set"><br><sub>4. All set</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-welcome.png" alt="Setup: welcome"><br><sub><b>1</b> · Welcome</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-channel.png" alt="Setup: pick your channels"><br><sub><b>2</b> · Pick your channels</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-hotkeys.png" alt="Setup: hotkeys"><br><sub><b>3</b> · Choose hotkeys</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-done.png" alt="Setup: all set"><br><sub><b>4</b> · All set</sub></td>
   </tr>
 </table>
 
-**Tip:** set your game to **borderless window**. No overlay can draw over *exclusive* fullscreen, and borderless looks the same.
+> [!TIP]
+> Set your game to **borderless window**. No overlay can draw over *exclusive* fullscreen, and borderless looks the same.
 
 You can run the setup again any time from the tray icon. Left-click the tray icon for all settings.
 
@@ -127,11 +141,11 @@ You can run the setup again any time from the tray icon. Left-click the tray ico
 
 | Key | What it does |
 | --- | --- |
-| `Ctrl+Shift+Enter` | Reply from the game |
-| `Ctrl+Shift+O` | Show or hide the overlay |
-| `Ctrl+Shift+L` | Move and resize the overlay |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | Reply from the game |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | Show or hide the overlay |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | Move and resize the overlay |
 
-The overlay snaps to screen edges. Keep dragging to pull it off again, or hold `Shift` to skip snapping.
+The overlay snaps to screen edges. Keep dragging to pull it off again, or hold <kbd>Shift</kbd> to skip snapping.
 
 </td>
     <td width="50%" valign="top">
@@ -140,19 +154,21 @@ The overlay snaps to screen edges. Keep dragging to pull it off again, or hold `
 
 | Key | What it does |
 | --- | --- |
-| `Enter` | Send and jump back into the game |
-| `Esc` | Cancel (your draft is kept) |
-| `Tab` | Complete emotes, `:emoji` and `@names` |
-| `Ctrl+E` | Emote and emoji picker |
-| `Ctrl+↑` / `Ctrl+↓` | Pick a message to reply to |
-| `Ctrl+Tab` | Switch between Twitch and YouTube |
-| `↑` | Bring back what you sent before |
+| <kbd>Enter</kbd> | Send and jump back into the game |
+| <kbd>Esc</kbd> | Cancel (your draft is kept) |
+| <kbd>Tab</kbd> | Complete emotes, `:emoji` and `@names` |
+| <kbd>Ctrl</kbd>+<kbd>E</kbd> | Emote and emoji picker |
+| <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd> | Pick a message to reply to |
+| <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Switch between Twitch and YouTube |
+| <kbd>↑</kbd> | Bring back what you sent before |
 
 </td>
   </tr>
 </table>
 
 All hotkeys can be changed in the settings.
+
+## A closer look
 
 <table>
   <tr>
@@ -164,14 +180,46 @@ All hotkeys can be changed in the settings.
 
 ## Good to know
 
-- **Replying** works for Twitch and YouTube. Kick, CHZZK, SOOP and Bilibili are read-only. Bilibili hides the sender names from viewers who are not logged in, so they show up hidden. To reply on Twitch you need a free Twitch Client ID once; the setup shows you how, step by step. To reply on YouTube, log in to YouTube once in the settings (YouTube page). YouTube allows 200 characters per message and has no reply threads, so a reply starts with @name.
-- While the reply box is open the game briefly loses focus. Some games pause or show the cursor then.
-- Games with anti-cheat that cover all other windows can hide the overlay. Pressing `Ctrl+Shift+O` twice usually brings it back.
-- Channel point redemptions only show for your own channel (a Twitch rule).
-- Messages AutoMod holds back show up in the overlay for the broadcaster and moderators. Allow or deny them in the reply box (`Alt+A` / `Alt+D`). After updating from an older version, log out of Twitch and in again once so the app gets the new permission.
-- **macOS and Linux:** after sending a reply, click back into your game (on Windows it gets the focus back by itself). Edge snapping is Windows-only.
-- **Linux:** hiding the overlay from screen capture isn't possible there, so it will show up in OBS.
-- Found a bug? Use **Settings → Help → Report a bug**, which collects diagnostics for you.
+<details>
+<summary><b>Replying on Twitch and YouTube</b></summary>
+<br>
+
+Replying works for Twitch and YouTube. Kick, CHZZK, SOOP and Bilibili are read-only. To reply on Twitch you need a free Twitch Client ID once; the setup shows you how, step by step. To reply on YouTube, log in to YouTube once in the settings (YouTube page). YouTube allows 200 characters per message and has no reply threads, so a reply starts with @name.
+
+While the reply box is open the game briefly loses focus. Some games pause or show the cursor then.
+</details>
+
+<details>
+<summary><b>The overlay doesn't show up in a game</b></summary>
+<br>
+
+No overlay can draw over *exclusive* fullscreen, so switch the game to borderless window. Games with anti-cheat that cover all other windows can hide the overlay too. Pressing <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> twice usually brings it back.
+</details>
+
+<details>
+<summary><b>AutoMod and channel points</b></summary>
+<br>
+
+Messages AutoMod holds back show up in the overlay for the broadcaster and moderators. Allow or deny them in the reply box (<kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>D</kbd>). After updating from an older version, log out of Twitch and in again once so the app gets the new permission.
+
+Channel point redemptions only show for your own channel (a Twitch rule).
+</details>
+
+<details>
+<summary><b>macOS and Linux</b></summary>
+<br>
+
+After sending a reply, click back into your game (on Windows it gets the focus back by itself). Edge snapping is Windows-only. On Linux, hiding the overlay from screen capture isn't possible, so it will show up in OBS.
+</details>
+
+<details>
+<summary><b>Bilibili sender names</b></summary>
+<br>
+
+Bilibili hides the sender names from viewers who are not logged in, so they show up hidden.
+</details>
+
+Found a bug? Use **Settings → Help → Report a bug**, which collects diagnostics for you.
 
 ## For developers
 
@@ -183,5 +231,6 @@ Immersive Chat is licensed under the [Apache License 2.0](LICENSE). See [NOTICE]
 
 <div align="center">
 <br>
+<img src="src-tauri/icons/icon.png" width="40" alt=""><br>
 <sub>Made by <a href="https://github.com/snaketech-tu">SnakeTech</a> · <a href="LICENSE">Apache License 2.0</a></sub>
 </div>
