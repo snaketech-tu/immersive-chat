@@ -37,6 +37,10 @@ fn release_page(repo: &str, version: &str) -> String {
 /// Looks for a newer version. Returns the hint plus, when it can be installed in place,
 /// the signed update.
 pub async fn check(app: &AppHandle, repo: &str, current: &str) -> Option<(Update, Option<tauri_plugin_updater::Update>)> {
+    // Test build: never replace itself with a release.
+    if crate::lab::TEST_BUILD {
+        return None;
+    }
     match app.updater() {
         Ok(updater) => match updater.check().await {
             Ok(Some(u)) => {

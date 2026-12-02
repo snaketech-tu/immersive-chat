@@ -570,7 +570,7 @@ impl App {
             return;
         }
         let built = WebviewWindowBuilder::new(&self.handle, "lab", WebviewUrl::App("lab.html".into()))
-            .title("Immersive Chat – send test")
+            .title(format!("Immersive Chat {} – send test build", self.handle.package_info().version))
             .inner_size(980.0, 860.0)
             .background_color(tauri::window::Color(24, 24, 27, 255))
             .build();

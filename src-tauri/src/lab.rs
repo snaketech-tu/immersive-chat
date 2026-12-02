@@ -23,6 +23,9 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 
+/// This build is the send test: it must not update itself to a release.
+pub const TEST_BUILD: bool = true;
+
 const KICK_ID: &str = "https://id.kick.com";
 const KICK_API: &str = "https://api.kick.com/public/v1";
 const KICK_SCOPES: &str = "chat:write user:read channel:read";
