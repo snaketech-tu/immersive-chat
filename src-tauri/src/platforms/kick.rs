@@ -8,12 +8,24 @@ use crate::text::{readable, strip_kick_emotes, tokenize_kick};
 use futures_util::future::BoxFuture;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 
-const PUSHER_URL: &str = "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0&flash=false";
+/// Kick's public Pusher app keys, the one in use first. Kick switched off 32cbd69e4b950bf97679 in
+/// late 2026 ("App key … not in this cluster"); when a key is refused, the next one is tried.
+const PUSHER_KEYS: [&str; 2] = ["34bf7a0ff419a2a775b9", "32cbd69e4b950bf97679"];
+static PUSHER_KEY: AtomicUsize = AtomicUsize::new(0);
+
+fn pusher_url() -> String {
+    let key = PUSHER_KEYS[PUSHER_KEY.load(Ordering::Relaxed) % PUSHER_KEYS.len()];
+    format!("wss://ws-us2.pusher.com/app/{key}?protocol=7&client=js&version=8.4.0&flash=false")
+}
+
+/// Pusher's answer to an app key it does not know (any more).
+const PUSHER_UNKNOWN_KEY: u64 = 4001;
 
 /// Fallback for JSON behind Cloudflare: load the URL in a hidden browser window.
 pub type BrowserJson = Arc<dyn Fn(String) -> BoxFuture<'static, Result<Value, String>> + Send + Sync>;
@@ -196,21 +208,31 @@ impl Kick {
 }
 
 pub async fn lookup(slug: &str, fallback: Option<&BrowserJson>) -> Result<Info, String> {
-    let url = format!("https://kick.com/api/v2/channels/{}", url::form_urlencoded::byte_serialize(slug.as_bytes()).collect::<String>());
-    let res = client().get(&url).header("Accept", "application/json").send().await.map_err(crate::http::describe)?;
-    let status = res.status().as_u16();
-    let j = match status {
-        404 => return Err(t("kick.notFound", &[("channel", slug)])),
-        200..=299 => res.json::<Value>().await.map_err(|e| e.to_string())?,
-        403 | 429 if fallback.is_some() => (fallback.unwrap())(url).await?,
-        _ => return Err(t("kick.loadFailed", &[("status", &status.to_string())])),
-    };
-    parse_channel(&j)
+    // Kick writes a username's "_" as "-" in the channel address ("snake_tech" is kick.com/snake-tech).
+    let dashed = slug.replace('_', "-");
+    let mut tries = vec![slug];
+    if dashed != slug {
+        tries.push(&dashed);
+    }
+    for (i, s) in tries.iter().enumerate() {
+        let url = format!("https://kick.com/api/v2/channels/{}", url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>());
+        let res = client().get(&url).header("Accept", "application/json").send().await.map_err(crate::http::describe)?;
+        let status = res.status().as_u16();
+        let j = match status {
+            404 if i + 1 < tries.len() => continue,
+            404 => return Err(t("kick.notFound", &[("channel", slug)])),
+            200..=299 => res.json::<Value>().await.map_err(|e| e.to_string())?,
+            403 | 429 if fallback.is_some() => (fallback.unwrap())(url).await?,
+            _ => return Err(t("kick.loadFailed", &[("status", &status.to_string())])),
+        };
+        return parse_channel(&j);
+    }
+    Err(t("kick.notFound", &[("channel", slug)]))
 }
 
 /// Runs one socket. Returns true when it ended because the PC woke up.
 async fn session(ctx: &Ctx, channel: &str, info: &Info, retries: &mut u32, wake: &mut tokio::sync::broadcast::Receiver<()>) -> bool {
-    let ws = match crate::http::ws_connect(PUSHER_URL).await {
+    let ws = match crate::http::ws_connect(&pusher_url()).await {
         Ok(ws) => ws,
         Err(e) => {
             log::warn!("Kick: {e}");
@@ -265,7 +287,13 @@ async fn session(ctx: &Ctx, channel: &str, info: &Info, retries: &mut u32, wake:
                 let _ = write.send(WsMessage::Text(json!({ "event": "pusher:pong", "data": {} }).to_string().into())).await;
             }
             "pusher:pong" => {}
-            "pusher:error" => log::warn!("Kick: {}", data["message"]),
+            "pusher:error" => {
+                log::warn!("Kick: {}", data["message"]);
+                if data["code"].as_u64() == Some(PUSHER_UNKNOWN_KEY) {
+                    PUSHER_KEY.fetch_add(1, Ordering::Relaxed);
+                    return false; // reconnect with the next key
+                }
+            }
             _ => {
                 let hide = ctx.read(|s| s.kick.hide_badges);
                 if let Some(ev) = handle_event(name, &data, info, hide) {
