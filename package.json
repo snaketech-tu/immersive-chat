@@ -1,7 +1,7 @@
 {
   "name": "immersive-chat",
   "productName": "Immersive Chat",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Twitch, YouTube, Kick, CHZZK, SOOP and Bilibili chat as an overlay over your game that streams cannot see, with a quick reply hotkey and no Alt-Tab.",
   "author": "SnakeTech",
   "license": "Apache-2.0",
