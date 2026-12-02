@@ -68,10 +68,33 @@
     updateWaiting();
   }
 
+  // The "waiting for messages" note only confirms a fresh connection: it shows for a short
+  // while after a channel connects and goes away with the first message or after that time.
+  // It does not come back when messages fade out, so a quiet chat leaves nothing over the game.
+  // While placing the overlay it shows whenever no message is visible, to mark where chat goes.
+  const WAITING_SECS = 15;
+  let waitingKey = '';
+  let waitingUntil = 0;
+  let waitingTimer = null;
+
   function updateWaiting() {
-    const hasChat = messageNodes().some((n) => !n.classList.contains('kind-system') && !n.classList.contains('faded'));
+    const key = state?.anyActive
+      ? Object.entries(state.platforms).filter(([, p]) => p.state === 'connected').map(([k, p]) => `${k}:${p.channel || ''}`).sort().join('|')
+      : '';
+    if (key !== waitingKey) {
+      // A channel (re)connected or changed: start the short window again.
+      waitingKey = key;
+      clearTimeout(waitingTimer);
+      waitingUntil = key ? Date.now() + WAITING_SECS * 1000 : 0;
+      if (key) waitingTimer = setTimeout(updateWaiting, WAITING_SECS * 1000 + 50);
+    }
+    const chat = messageNodes().filter((n) => !n.classList.contains('kind-system'));
+    const edit = document.body.classList.contains('edit');
+    const show = edit
+      ? !chat.some((n) => !n.classList.contains('faded'))
+      : !chat.length && Date.now() < waitingUntil;
     waiting.textContent = t('overlay.waiting');
-    waiting.hidden = !settings.general.showWaitingMessage || hasChat || !state?.anyActive;
+    waiting.hidden = !settings.general.showWaitingMessage || !state?.anyActive || !show;
   }
 
   function scheduleFade(node, from) {

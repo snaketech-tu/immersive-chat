@@ -27,7 +27,7 @@ window.SETTINGS_STRINGS = {
     'general.display': 'Display',
     'general.language': 'Language',
     'general.timestamps': 'Show timestamps',
-    'general.waiting': 'Show “waiting for messages” while the chat is empty',
+    'general.waiting': 'Show “waiting for messages” briefly after connecting',
     'general.platformIcons': 'Show platform icon when several platforms are connected',
     'general.mentions': 'Highlight messages that mention you',
     'general.behaviour': 'Behaviour',

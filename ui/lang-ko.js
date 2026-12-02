@@ -26,7 +26,7 @@
     'general.display': '표시',
     'general.language': '언어',
     'general.timestamps': '시간 표시',
-    'general.waiting': '채팅이 비어 있을 때 “메시지를 기다리는 중” 표시',
+    'general.waiting': '연결 직후 잠시 “메시지를 기다리는 중” 표시',
     'general.platformIcons': '여러 플랫폼에 연결되면 플랫폼 아이콘 표시',
     'general.mentions': '나를 언급한 메시지 강조',
     'general.behaviour': '동작',

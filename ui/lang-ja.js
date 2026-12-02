@@ -26,7 +26,7 @@
     'general.display': '表示',
     'general.language': '言語',
     'general.timestamps': 'タイムスタンプを表示',
-    'general.waiting': 'チャットが空のとき「メッセージを待っています」を表示',
+    'general.waiting': '接続直後に「メッセージを待っています」を少しの間表示',
     'general.platformIcons': '複数のプラットフォームに接続しているときにアイコンを表示',
     'general.mentions': '自分へのメンションを含むメッセージを強調表示',
     'general.behaviour': '動作',
