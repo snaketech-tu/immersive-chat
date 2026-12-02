@@ -26,7 +26,7 @@
     'general.display': '显示',
     'general.language': '语言',
     'general.timestamps': '显示时间戳',
-    'general.waiting': '聊天为空时显示“正在等待消息”',
+    'general.waiting': '连接后短暂显示“正在等待消息”',
     'general.platformIcons': '连接多个平台时显示平台图标',
     'general.mentions': '高亮提到你的消息',
     'general.behaviour': '行为',
