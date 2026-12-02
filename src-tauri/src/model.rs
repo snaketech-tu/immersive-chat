@@ -129,6 +129,41 @@ pub struct Message {
     /// Why Twitch refused the message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delivery_note: Option<String>,
+    /// Set when AutoMod (or a blocked term) holds the message back for the moderators.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<Held>,
+}
+
+/// A chat message AutoMod is holding back until a moderator allows or denies it.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Held {
+    /// Twitch's id of the held message, needed to allow or deny it.
+    pub msg_id: String,
+    /// Why it was held, ready to show ("AutoMod: swearing, level 4").
+    pub reason: String,
+    /// pending | approved | denied | expired
+    pub state: String,
+    /// The moderator who decided, once someone did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+}
+
+/// A moderator (or Twitch, by timing out) decided about a held message.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HeldUpdate {
+    /// The overlay id of the held message (`held-<msg_id>`).
+    pub id: String,
+    pub state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+}
+
+/// The overlay id for a held message. It differs from the chat message's id, so the message
+/// Twitch sends to chat once it is allowed is not taken for a replay of the held one.
+pub fn held_id(msg_id: &str) -> String {
+    format!("held-{msg_id}")
 }
 
 /// Delivery result for one own message. `new_id` is Twitch's real id once confirmed,
@@ -172,6 +207,7 @@ impl Message {
             fade_after: 0,
             delivery: None,
             delivery_note: None,
+            held: None,
         }
     }
 

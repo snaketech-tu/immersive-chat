@@ -77,6 +77,7 @@ window.SETTINGS_STRINGS = {
     'twitch.announcements': 'Announcements',
     'twitch.other': 'Other events',
     'twitch.redemptions': 'Channel point redemptions (own channel only, login required)',
+    'twitch.automod': 'Messages held by AutoMod, with allow and deny (broadcaster and moderators, login required)',
     'twitch.emotes': 'Emotes',
     'youtube.hint': 'No login needed. Enter your @handle, channel ID or the link to the live stream. If no stream is running it checks again every minute.',
     'youtube.source': 'Channel / video URL',

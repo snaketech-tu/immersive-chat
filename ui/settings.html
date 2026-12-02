@@ -9,27 +9,30 @@
   <link rel="stylesheet" href="settings.css" />
 </head>
 <body>
-  <nav id="nav">
-    <div class="brand"><img class="logo" src="logo.svg" alt="" /><span class="brand-text"><span>Immersive <b>Chat</b></span><span id="version"></span></span></div>
-    <div class="group" data-t="nav.app">App</div>
-    <button data-tab="general"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span data-t="nav.general">Allgemein</span></button>
-    <button data-tab="hotkeys"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></svg><span data-t="nav.hotkeys">Hotkeys</span></button>
-    <button data-tab="themes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><span data-t="nav.themes">Themes</span></button>
-    <div class="group" data-t="nav.platforms">Plattformen</div>
-    <button data-tab="twitch"><span class="dot pf-icon-twitch"></span>Twitch</button>
-    <button data-tab="youtube"><span class="dot pf-icon-youtube"></span>YouTube</button>
-    <button data-tab="kick"><span class="dot pf-icon-kick"></span>Kick</button>
-    <button data-tab="chzzk"><span class="dot pf-icon-chzzk"></span>CHZZK</button>
-    <button data-tab="soop"><span class="dot pf-icon-soop"></span>SOOP</button>
-    <button data-tab="bilibili"><span class="dot pf-icon-bilibili"></span>Bilibili</button>
-    <button data-tab="custom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg><span data-t="nav.custom">Eigene Quelle</span></button>
-    <div class="group" data-t="nav.support">Support</div>
-    <button data-tab="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.3-2.4 3.6M12 17h.01"/></svg><span data-t="nav.help">Hilfe &amp; Fehler melden</span></button>
-    <div id="update-banner" hidden></div>
-    <div class="nav-status" id="nav-status"></div>
-  </nav>
+  <header id="top">
+    <div class="brand"><img class="logo" src="logo.svg" alt="" /><span class="brand-text">Immersive <b>Chat</b></span></div>
+    <nav id="nav">
+      <button data-tab="general"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span data-t="nav.general">Allgemein</span></button>
+      <button data-tab="hotkeys"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></svg><span data-t="nav.hotkeys">Hotkeys</span></button>
+      <button data-tab="themes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><span data-t="nav.themes">Themes</span></button>
+      <button data-tab="twitch" data-for="twitch youtube kick chzzk soop bilibili custom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4 1-4h-1A2.5 2.5 0 0 1 4 13.5z"/><path d="M8.5 8.5l2 1.5-2 1.5M13 11.5h2.5"/></svg><span data-t="nav.platforms">Plattformen</span></button>
+      <button data-tab="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.3-2.4 3.6M12 17h.01"/></svg><span data-t="nav.help">Hilfe &amp; Fehler melden</span></button>
+    </nav>
+  </header>
 
   <main>
+    <div id="sources" hidden>
+      <h1 data-t="nav.platforms">Plattformen</h1>
+      <div id="source-bar">
+        <button data-tab="twitch"><span class="dot pf-icon-twitch"></span><span class="sname">Twitch</span><i class="sdot" data-pf="twitch"></i></button>
+        <button data-tab="youtube"><span class="dot pf-icon-youtube"></span><span class="sname">YouTube</span><i class="sdot" data-pf="youtube"></i></button>
+        <button data-tab="kick"><span class="dot pf-icon-kick"></span><span class="sname">Kick</span><i class="sdot" data-pf="kick"></i></button>
+        <button data-tab="chzzk"><span class="dot pf-icon-chzzk"></span><span class="sname">CHZZK</span><i class="sdot" data-pf="chzzk"></i></button>
+        <button data-tab="soop"><span class="dot pf-icon-soop"></span><span class="sname">SOOP</span><i class="sdot" data-pf="soop"></i></button>
+        <button data-tab="bilibili"><span class="dot pf-icon-bilibili"></span><span class="sname">Bilibili</span><i class="sdot" data-pf="bilibili"></i></button>
+        <button data-tab="custom"><span class="dot dot-custom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg></span><span class="sname" data-t="nav.custom">Eigene Quelle</span></button>
+      </div>
+    </div>
     <!-- ======================================================= GENERAL -->
     <section id="tab-general">
       <h1 data-t="general.title">Allgemein</h1>
@@ -94,7 +97,7 @@
     </section>
 
     <!-- ======================================================= TWITCH -->
-    <section id="tab-twitch" hidden>
+    <section id="tab-twitch" class="source" hidden>
       <h1>Twitch</h1>
       <div class="card">
         <h2 data-t="twitch.login">Anmelden (zum Antworten)</h2>
@@ -135,6 +138,7 @@
         <label class="toggle"><input type="checkbox" data-s="twitch.events.announcements" /><span data-t="twitch.announcements">Ankündigungen</span></label>
         <label class="toggle"><input type="checkbox" data-s="twitch.events.other" /><span data-t="twitch.other">Andere Events</span></label>
         <label class="toggle"><input type="checkbox" data-s="twitch.redemptions" /><span data-t="twitch.redemptions">Kanalpunkte-Einlösungen (nur im eigenen Kanal, Login nötig)</span></label>
+        <label class="toggle"><input type="checkbox" data-s="twitch.automod" /><span data-t="twitch.automod">Von AutoMod zurückgehaltene Nachrichten, mit Zulassen und Ablehnen (Streamer und Moderatoren, Login nötig)</span></label>
       </div>
       <div class="card">
         <h2 data-t="twitch.emotes">Emotes</h2>
@@ -145,7 +149,7 @@
     </section>
 
     <!-- ======================================================= YOUTUBE -->
-    <section id="tab-youtube" hidden>
+    <section id="tab-youtube" class="source" hidden>
       <h1>YouTube</h1>
       <div class="card">
         <p class="hint" data-t="youtube.hint">Kein Login nötig. Trag dein @Handle, deine Kanal-ID oder den Link zum Livestream ein. Läuft gerade kein Stream, wird jede Minute neu geprüft.</p>
@@ -162,7 +166,7 @@
     </section>
 
     <!-- ======================================================= KICK -->
-    <section id="tab-kick" hidden>
+    <section id="tab-kick" class="source" hidden>
       <h1>Kick</h1>
       <div class="card">
         <p class="hint" data-t="kick.hint">Kein Login nötig, nur der Kanalname.</p>
@@ -178,7 +182,7 @@
     </section>
 
     <!-- ======================================================= CHZZK -->
-    <section id="tab-chzzk" hidden>
+    <section id="tab-chzzk" class="source" hidden>
       <h1>CHZZK</h1>
       <div class="card">
         <p class="hint" data-t="chzzk.hint">Kein Login nötig. Füge den Link zum Kanal oder seine 32-stellige Kanal-ID ein (aus chzzk.naver.com/live/…).</p>
@@ -194,7 +198,7 @@
     </section>
 
     <!-- ======================================================= SOOP -->
-    <section id="tab-soop" hidden>
+    <section id="tab-soop" class="source" hidden>
       <h1>SOOP</h1>
       <div class="card">
         <p class="hint" data-t="soop.hint">Kein Login nötig, nur die Streamer-ID (der Name in play.sooplive.co.kr/…). Der Chat verbindet sich, solange der Stream live ist.</p>
@@ -210,7 +214,7 @@
     </section>
 
     <!-- ======================================================= BILIBILI -->
-    <section id="tab-bilibili" hidden>
+    <section id="tab-bilibili" class="source" hidden>
       <h1>Bilibili</h1>
       <div class="card">
         <p class="hint" data-t="bilibili.hint">Kein Login nötig, nur die Raumnummer oder der Link (live.bilibili.com/…). Ohne Bilibili-Login verdeckt Bilibili die Namen der Absender.</p>
@@ -251,7 +255,7 @@
     </section>
 
     <!-- ======================================================= CUSTOM SOURCE -->
-    <section id="tab-custom" hidden>
+    <section id="tab-custom" class="source" hidden>
       <h1 data-t="custom.title">Eigene Quelle</h1>
       <div class="card">
         <p class="hint" data-t="custom.hint">Zeigt eine beliebige Webseite (z. B. ein Chat-Widget von StreamElements oder Streamlabs) anstelle des eingebauten Chats im Overlay. Seiten, die das Einbetten verbieten, bleiben leer.</p>
@@ -285,6 +289,13 @@
       </div>
     </section>
   </main>
+
+  <footer id="statusbar">
+    <span class="prompt" aria-hidden="true">&gt;_</span>
+    <div id="nav-status"></div>
+    <button id="update-banner" hidden></button>
+    <span id="version"></span>
+  </footer>
 
   <script src="bridge.js"></script>
   <script src="common.js"></script>

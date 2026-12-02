@@ -76,6 +76,7 @@
     'twitch.announcements': '公告',
     'twitch.other': '其他事件',
     'twitch.redemptions': '频道积分兑换（仅限自己的频道，需要登录）',
+    'twitch.automod': '被 AutoMod 拦截的消息（可允许或拒绝，仅限主播和房管，需要登录）',
     'twitch.emotes': '表情',
     'youtube.hint': '无需登录。输入你的 @handle、频道 ID 或直播链接。如果当前没有直播，每分钟会重新检查一次。',
     'youtube.source': '频道 / 视频 URL',

@@ -199,6 +199,7 @@ impl App {
             || before.client_id != after.client_id
             || before.providers != after.providers
             || before.twitch.redemptions != after.twitch.redemptions
+            || before.twitch.automod != after.twitch.automod
         {
             self.restart(Platform::Twitch);
         }
@@ -500,7 +501,7 @@ impl App {
             ui.reply_height
         };
         self.place_reply(if height > 0.0 { height } else { 120.0 });
-        self.emit("reply:open", json!({ "targets": self.hub.reply_targets(), "state": self.state(), "maxLength": MAX_MESSAGE_LENGTH }));
+        self.emit("reply:open", json!({ "targets": self.hub.reply_targets(), "held": self.hub.held_pending(), "state": self.state(), "maxLength": MAX_MESSAGE_LENGTH }));
         let _ = w.show();
         let _ = w.set_focus();
         focus::bring_to_front(own);
@@ -919,6 +920,23 @@ impl App {
                 let parent = p["replyTo"].as_str().and_then(|id| self.hub.find(id)).filter(|m| m.platform == Platform::Twitch);
                 match self.twitch.send(&self.ctx, p["text"].as_str().unwrap_or_default(), parent) {
                     Ok(()) => ok,
+                    Err(e) => json!({ "ok": false, "error": e }),
+                }
+            }
+            "reply:held-decide" if !from("reply") => return Err("not allowed".into()),
+            "reply:held-decide" => {
+                let id = p["id"].as_str().unwrap_or_default();
+                let allow = p["allow"].as_bool() == Some(true);
+                let Some(held) = self.hub.find(id).and_then(|m| m.held).filter(|h| h.state == "pending") else {
+                    return Ok(json!({ "ok": false, "error": crate::i18n::t("held.gone", &[]) }));
+                };
+                match self.twitch.automod_decide(&held.msg_id, allow).await {
+                    Ok(()) => {
+                        // EventSub reports the decision too; show it now rather than waiting for it.
+                        let me = self.twitch.data.lock().unwrap().user.as_ref().map(|u| u.login.clone());
+                        self.ctx.emit(Ev::Held(crate::model::HeldUpdate { id: id.into(), state: (if allow { "approved" } else { "denied" }).into(), by: me }));
+                        ok
+                    }
                     Err(e) => json!({ "ok": false, "error": e }),
                 }
             }
@@ -1405,6 +1423,12 @@ fn spawn_event_loop(app: Shared, mut rx: mpsc::UnboundedReceiver<Ev>) {
                 Ev::Delivery(d) => {
                     app.hub.delivery(&d);
                     app.emit("chat:delivery", d);
+                }
+                Ev::Held(u) => {
+                    // Shown once: our own decision and Twitch's report of it both arrive.
+                    if app.hub.held(&u) {
+                        app.emit("chat:held", u);
+                    }
                 }
                 Ev::Avatar { platform, login, url } => app.emit("chat:avatar", json!({ "platform": platform, "login": login, "url": url })),
                 Ev::Emotes => app.emit("chat:emotes", ()),

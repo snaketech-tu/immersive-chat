@@ -76,6 +76,7 @@
     'twitch.announcements': '공지',
     'twitch.other': '기타 이벤트',
     'twitch.redemptions': '채널 포인트 교환 (내 채널만, 로그인 필요)',
+    'twitch.automod': 'AutoMod가 보류한 메시지 (허용/거부 가능, 스트리머와 모더레이터만, 로그인 필요)',
     'twitch.emotes': '이모티콘',
     'youtube.hint': '로그인이 필요 없습니다. @핸들, 채널 ID 또는 라이브 방송 링크를 입력하세요. 방송 중이 아니면 1분마다 다시 확인합니다.',
     'youtube.source': '채널 / 동영상 URL',

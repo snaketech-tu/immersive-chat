@@ -23,6 +23,7 @@
     t = UI.translator(strings, s.general.language);
     document.documentElement.lang = s.general.language;
     UI.setRejectedText(t('delivery.rejected'));
+    UI.setHeldTranslator(t);
     UI.applyTheme(themeCss);
     document.documentElement.style.setProperty('--opacity', String(s.general.opacity));
     document.getElementById('edit-title').textContent = t('overlay.edit');
@@ -77,7 +78,8 @@
     clearTimeout(fadeTimers.get(node));
     node.classList.remove('faded');
     const secs = Number(node.dataset.fade) || 0;
-    if (!secs) return;
+    // A held message waits for the moderators' decision, it does not fade before that.
+    if (!secs || node.classList.contains('is-held')) return;
     const remaining = from + secs * 1000 - Date.now();
     const fade = () => {
       node.classList.add('faded');
@@ -174,6 +176,22 @@
       n.dataset.fade = String(Math.max(Number(n.dataset.fade), 15));
       scheduleFade(n, Date.now());
     }
+  });
+  on('chat:held', ({ id, state: st, by }) => {
+    const n = list.querySelector(`[data-id="${CSS.escape(id)}"]`);
+    if (!n) return;
+    // Allowed: Twitch now sends it to chat like any other message, which shows it normally.
+    if (st === 'approved') {
+      drop(n);
+      settle();
+      updateWaiting();
+      return;
+    }
+    const reason = n.querySelector('.held-note')?.dataset.reason || '';
+    UI.setHeld(n, { reason, state: st, by });
+    // Keep the decision readable a while when fading is on.
+    if (Number(n.dataset.fade) > 0) n.dataset.fade = String(Math.max(Number(n.dataset.fade), 15));
+    scheduleFade(n, Date.now());
   });
   on('chat:avatar', ({ platform, login, url }) => {
     for (const img of list.querySelectorAll(`.msg[data-platform="${CSS.escape(platform)}"][data-login="${CSS.escape(login)}"] img.avatar`)) {
