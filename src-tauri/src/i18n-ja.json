@@ -131,6 +131,7 @@
  "source.http": "{platform} が {status} を返しました。",
  "source.notFound": "このチャンネルは存在しません。",
  "source.notLive": "このチャンネルは現在配信していません。",
+ "source.krOnly": "この配信は韓国国内でのみ視聴でき、チャットも同様です。",
  "source.noChat": "{platform} からこのチャンネルのチャットを取得できませんでした。",
  "chzzk.anonymous": "匿名",
  "chzzk.cheese": "{n} チーズ",

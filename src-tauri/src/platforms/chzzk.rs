@@ -35,7 +35,20 @@ pub fn parse_status(j: &Value) -> Result<String, String> {
 }
 
 async fn chat_channel(channel: &str) -> Result<String, String> {
-    parse_status(&fetch_json(&format!("{API}/polling/v2/channels/{channel}/live-status"), "CHZZK").await?)
+    let url = format!("{API}/polling/v2/channels/{channel}/live-status");
+    let res = crate::http::client().get(&url).header("Accept", "application/json").send().await.map_err(crate::http::describe)?;
+    let status = res.status();
+    let j: Value = res.json().await.unwrap_or(Value::Null);
+    status_error(status.as_u16(), &j).map_or_else(|| parse_status(&j), Err)
+}
+
+/// A refused live status as a sentence. Streams the streamer limited to Korea answer 500
+/// with code 9004 outside Korea.
+pub fn status_error(status: u16, j: &Value) -> Option<String> {
+    if j["code"].as_i64() == Some(9004) {
+        return Some(t("source.krOnly", &[]));
+    }
+    (!(200..300).contains(&status)).then(|| t("source.http", &[("platform", "CHZZK"), ("status", &status.to_string())]))
 }
 
 /// The chat server: CHZZK spreads chats over kr-ss1 … kr-ss9 by the chat ID.
@@ -253,6 +266,14 @@ pub fn handle(cmd: i64, bdy: &Value, hide_badges: bool) -> Vec<Ev> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_streams_limited_to_korea() {
+        let kr = json!({ "code": 9004, "message": "해외 시청 불가능한 컨텐츠 입니다." });
+        assert_eq!(status_error(500, &kr), Some(t("source.krOnly", &[])));
+        assert_eq!(status_error(500, &Value::Null), Some(t("source.http", &[("platform", "CHZZK"), ("status", "500")])));
+        assert_eq!(status_error(200, &json!({ "code": 200 })), None);
+    }
 
     #[test]
     fn reads_status_and_picks_a_server() {
