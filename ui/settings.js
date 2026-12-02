@@ -214,6 +214,36 @@
     }
   });
 
+  // ------------------------------------------------------------------ YouTube login (to reply)
+  let ytWaiting = false;
+  function renderYoutubeAuth() {
+    const yt = state.youtube || {};
+    if (yt.loggedIn) ytWaiting = false;
+    $('#btn-yt-logout').hidden = !yt.loggedIn;
+    $('#btn-yt-login').hidden = Boolean(yt.loggedIn);
+    const st = $('#yt-auth-status');
+    const account = (yt.account || '').replace(/^@/, '');
+    st.className = yt.loggedIn ? 'ok' : '';
+    if (yt.loggedIn) st.textContent = account ? js('js.ytLoggedIn', { account }) : js('js.ytLoggedInAnon');
+    else st.textContent = ytWaiting ? js('js.ytWaiting') : js('js.loggedOut');
+  }
+  $('#btn-yt-login').addEventListener('click', async () => {
+    const r = await api.invoke('youtube:login');
+    const st = $('#yt-auth-status');
+    if (!r.ok) {
+      st.className = 'err';
+      st.textContent = r.error;
+      return;
+    }
+    ytWaiting = true;
+    renderYoutubeAuth();
+  });
+  $('#btn-yt-logout').addEventListener('click', () => api.invoke('youtube:logout'));
+  api.on('youtube:login', () => {
+    ytWaiting = false;
+    renderYoutubeAuth();
+  });
+
   // ------------------------------------------------------------------ YouTube detect
   $('#btn-detect').addEventListener('click', async () => {
     const input = $('[data-s="youtube.source"]');
@@ -610,6 +640,7 @@
   function renderAll() {
     fill();
     renderAuth();
+    renderYoutubeAuth();
     renderStatus();
     renderThemes();
     $('#focus-hint').textContent = init.platform === 'win32' ? (init.focusHelper ? js('js.focusOk') : js('js.focusMissing')) : '';
@@ -624,6 +655,7 @@
   api.on('chat:state', (st) => {
     state = st;
     renderAuth();
+    renderYoutubeAuth();
     renderStatus();
   });
   api.on('settings:changed', (v) => {

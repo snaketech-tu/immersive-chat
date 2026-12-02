@@ -11,8 +11,8 @@ mod imp {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_MENU};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, IsIconic, IsWindow, SetForegroundWindow, SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SW_RESTORE,
+        GetForegroundWindow, GetWindowLongPtrW, IsIconic, IsWindow, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_RESTORE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
     };
 
     fn h(v: Hwnd) -> HWND {
@@ -64,6 +64,18 @@ mod imp {
         }
     }
 
+    /// A tool window: not in Alt+Tab and not on the taskbar.
+    pub fn hide_from_alt_tab(w: Hwnd) {
+        if w == 0 {
+            return;
+        }
+        unsafe {
+            let ex = GetWindowLongPtrW(h(w), GWL_EXSTYLE);
+            let ex = (ex | WS_EX_TOOLWINDOW.0 as isize) & !(WS_EX_APPWINDOW.0 as isize);
+            SetWindowLongPtrW(h(w), GWL_EXSTYLE, ex);
+        }
+    }
+
     pub const AVAILABLE: bool = true;
 }
 
@@ -78,6 +90,7 @@ mod imp {
         false
     }
     pub fn keep_on_top(_: Hwnd) {}
+    pub fn hide_from_alt_tab(_: Hwnd) {}
     pub const AVAILABLE: bool = false;
 }
 

@@ -20,7 +20,10 @@
   let state = { canSend: false, user: null };
   let strings = { de: {} };
   let t = (k) => k;
-  let maxLength = 500;
+  // The platform the next message goes to. It stays as chosen until the box is used for another one.
+  let platform = 'twitch';
+  let noticeTab = 'twitch'; // the settings tab the notice button opens
+  let sendingTimer = null;
   let emotes = [];
   let emoji = [];
   let emotesLoaded = false;
@@ -41,6 +44,76 @@
   const reportSize = () => api.send('reply:resize', Math.ceil(panel.getBoundingClientRect().height) + 8);
   new ResizeObserver(reportSize).observe(panel);
 
+  // ------------------------------------------------------------------ platforms
+  // The platforms the box can write to, in the order of the buttons in the head.
+  const SENDABLE = ['twitch', 'youtube'];
+  const PLATFORM_NAME = { twitch: 'Twitch', youtube: 'YouTube' };
+
+  /** The platforms to offer: the ones that are switched on, else Twitch (whose notices explain what is missing). */
+  function sendable() {
+    const p = state.platforms || {};
+    const on = SENDABLE.filter((id) => p[id] && p[id].state !== 'off');
+    return on.length ? on : ['twitch'];
+  }
+
+  const limitFor = (pf) => state.maxLength?.[pf] || (pf === 'youtube' ? 200 : 500);
+  const usable = (m) => sendable().includes(m.platform);
+
+  function setPlatform(pf) {
+    if (!sendable().includes(pf)) pf = sendable()[0];
+    const changed = pf !== platform;
+    platform = pf;
+    const target = targets[replyIndex];
+    if (target && target.platform !== pf) setReplyIndex(-1);
+    if (!changed) return;
+    completion = null;
+    applyState(state);
+    warmUp();
+    if (!picker.hidden) {
+      pickTab();
+      renderTabs();
+      renderGrid();
+    }
+    renderSuggestions();
+  }
+
+  /** YouTube sends through its chat page: have it loaded by the time the message is written. */
+  function warmUp() {
+    if (platform === 'youtube' && canSend('youtube')) api.send('reply:prewarm');
+  }
+
+  function cyclePlatform(dir) {
+    const list = sendable();
+    if (list.length < 2) return;
+    const i = list.indexOf(platform);
+    setPlatform(list[(i + dir + list.length) % list.length]);
+  }
+
+  function renderPlatforms(list) {
+    const box = $('head-platforms');
+    const p = state.platforms || {};
+    box.replaceChildren();
+    box.hidden = list.length === 1 && list[0] === 'twitch' && !state.twitchChannel;
+    box.classList.toggle('several', list.length > 1);
+    for (const id of list) {
+      const b = UI.el('button', `pfpill${id === platform ? ' active' : ''}`);
+      b.type = 'button';
+      b.tabIndex = -1;
+      const st = p[id]?.state;
+      b.appendChild(UI.el('span', `dot ${st === 'connected' ? 'ok' : st === 'error' ? 'bad' : 'wait'}`));
+      if (list.length > 1) b.appendChild(UI.el('span', `pf pf-icon-${id}`));
+      const label = id === 'twitch' && state.twitchChannel ? `#${state.twitchChannel}` : PLATFORM_NAME[id];
+      b.appendChild(UI.el('span', 'label', label));
+      b.title = list.length > 1 ? `${PLATFORM_NAME[id]} (${t('key.ctrl')}+Tab)` : PLATFORM_NAME[id];
+      b.addEventListener('mousedown', (e) => e.preventDefault());
+      b.addEventListener('click', () => {
+        setPlatform(id);
+        input.focus();
+      });
+      box.appendChild(b);
+    }
+  }
+
   // ------------------------------------------------------------------ search
   function matchByName(list, q, key = 'name', limit = 60) {
     q = q.toLowerCase();
@@ -60,10 +133,11 @@
       return matchByName(emoji, word.slice(1), 'name', 30).map((e) => ({ kind: 'emoji', label: `:${e.name}:`, insert: e.char, char: e.char }));
     }
     if (word.startsWith('@') && word.length >= 2) {
-      const names = [...new Map(targets.map((t) => [t.login, t])).values()];
-      return matchByName(names, word.slice(1), 'login', 10).map((t) => ({ kind: 'user', label: `@${t.displayName}`, insert: `@${t.displayName}` }));
+      const names = [...new Map(targets.filter((m) => m.platform === platform).map((m) => [m.login, m])).values()];
+      return matchByName(names, word.slice(1), 'login', 10).map((m) => ({ kind: 'user', label: `@${m.displayName}`, insert: `@${m.displayName}` }));
     }
-    if (word.length >= 2) {
+    // Twitch, 7TV, BTTV and FFZ emotes only work in Twitch chat.
+    if (word.length >= 2 && platform === 'twitch') {
       return matchByName(emotes, word, 'name', 30).map((e) => ({ kind: 'emote', label: e.name, insert: e.name, url: e.url, url2x: e.url2x }));
     }
     return [];
@@ -99,7 +173,14 @@
   }
 
   function updateCount() {
-    const n = Array.from(input.value).length;
+    const maxLength = limitFor(platform);
+    let n = Array.from(input.value).length;
+    // YouTube has no reply threads: a reply goes out as "@Name text", and that counts too.
+    const target = targets[replyIndex];
+    if (platform === 'youtube' && target && !input.value.trim().toLowerCase().startsWith(`@${target.displayName}`.toLowerCase())) {
+      n += Array.from(target.displayName).length + 2;
+    }
+    input.maxLength = maxLength + 50;
     sendBtn.classList.toggle('ready', input.value.trim() !== '');
     count.hidden = n < maxLength - 100;
     count.textContent = String(maxLength - n);
@@ -156,18 +237,27 @@
     const t = targets[i];
     replyBar.hidden = !t;
     if (t) {
+      const pf = replyBar.querySelector('.pf');
+      pf.className = `pf pf-icon-${t.platform}`;
+      pf.hidden = sendable().length < 2;
       replyBar.querySelector('.who').textContent = `@${t.displayName}`;
       const what = replyBar.querySelector('.what');
       what.replaceChildren();
       UI.renderParts(what, t.parts || []);
     }
     api.send('reply:target', t ? t.id : null);
+    // Answering a message means writing on its platform.
+    if (t && t.platform !== platform) setPlatform(t.platform);
+    updateCount();
   }
 
+  /** Step through the messages of all platforms the box can write to. */
   function moveReply(dir) {
-    if (!targets.length) return;
-    if (dir < 0) setReplyIndex(replyIndex === -1 ? targets.length - 1 : Math.max(0, replyIndex - 1));
-    else setReplyIndex(replyIndex === -1 || replyIndex >= targets.length - 1 ? -1 : replyIndex + 1);
+    const ok = targets.map((m, i) => (usable(m) ? i : -1)).filter((i) => i !== -1);
+    if (!ok.length) return;
+    const pos = ok.indexOf(replyIndex);
+    if (dir < 0) setReplyIndex(pos === -1 ? ok[ok.length - 1] : ok[Math.max(0, pos - 1)]);
+    else setReplyIndex(pos === -1 || pos >= ok.length - 1 ? -1 : ok[pos + 1]);
   }
 
   // ------------------------------------------------------------------ held by AutoMod
@@ -220,35 +310,53 @@
   }
 
   // ------------------------------------------------------------------ notice / state
-  function showNotice(text, { error = true, action = false } = {}) {
+  /** action: the settings tab ('twitch', 'youtube') a button next to the notice opens, or none. */
+  function showNotice(text, { error = true, action = null } = {}) {
     notice.hidden = !text;
     noticeText.textContent = text || '';
     notice.classList.toggle('info', !error);
     noticeAction.hidden = !action;
+    if (action) noticeTab = action;
   }
+
+  const canSend = (pf) => (pf === 'youtube' ? !!state.youtube?.canSend : !!state.canSend);
 
   function applyState(st) {
     state = st;
-    const channel = st.twitchChannel;
-    const tw = st.platforms?.twitch || {};
-    input.placeholder = channel ? t('reply.placeholder', { channel }) : t('reply.noChannel');
-    $('head-pill').hidden = !channel;
-    $('head-channel').textContent = channel ? `#${channel}` : '';
-    $('head-dot').className = tw.state === 'connected' ? 'ok' : tw.state === 'error' ? 'bad' : 'wait';
-    if (!st.user) showNotice(t('reply.login'), { action: true });
-    else if (!channel) showNotice(t('reply.noChannel'), { action: true });
-    else if (tw.state !== 'connected') showNotice(t('reply.connecting', { channel }), { error: false });
-    else if (!st.canSend) showNotice(t('reply.readOnly'), { action: true });
-    else if (st.activeCount > 1) showNotice(t('reply.twitchOnly'), { error: false });
-    else showNotice('');
+    const list = sendable();
+    if (!list.includes(platform)) platform = list[0];
+    const target = targets[replyIndex];
+    if (target && target.platform !== platform) setReplyIndex(-1);
+    renderPlatforms(list);
+    $('hint-platform').hidden = list.length < 2;
+    if (sending) return; // keep the "sending" note until the answer is there
+    if (platform === 'youtube') {
+      const yt = st.youtube || {};
+      const account = (yt.account || '').replace(/^@/, '');
+      input.placeholder = account ? t('reply.placeholderYoutube', { account }) : t('reply.placeholderYoutubeAnon');
+      if (!yt.loggedIn) showNotice(t('reply.youtubeLogin'), { action: 'youtube' });
+      else if (!yt.canSend) showNotice(t('reply.youtubeNoStream'), { error: false });
+      else showNotice('');
+    } else {
+      const channel = st.twitchChannel;
+      const tw = st.platforms?.twitch || {};
+      input.placeholder = channel ? t('reply.placeholder', { channel }) : t('reply.noChannel');
+      if (!st.user) showNotice(t('reply.login'), { action: 'twitch' });
+      else if (!channel) showNotice(t('reply.noChannel'), { action: 'twitch' });
+      else if (tw.state !== 'connected') showNotice(t('reply.connecting', { channel }), { error: false });
+      else if (!st.canSend) showNotice(t('reply.readOnly'), { action: 'twitch' });
+      // Other platforms are on, but none of them can be written to from here.
+      else if (list.length === 1 && st.activeCount > 1) showNotice(t('reply.twitchOnly'), { error: false });
+      else showNotice('');
+    }
+    updateCount();
   }
 
   function applyLanguage(lang) {
     t = UI.translator(strings, lang);
     noticeAction.textContent = t('reply.openSettings');
     pickerSearch.placeholder = t('reply.search');
-    const hints = ['send', 'back', 'complete', 'emotes', 'replyTo'];
-    document.querySelectorAll('#hint .h').forEach((n, i) => { n.textContent = ` ${t(`reply.hint.${hints[i]}`)}`; });
+    document.querySelectorAll('#hint .h').forEach((n) => { n.textContent = ` ${t(`reply.hint.${n.dataset.k}`)}`; });
     document.querySelectorAll('#hint kbd.ctrl').forEach((n) => { n.textContent = t('key.ctrl'); });
     $('reply-clear').title = t('reply.clearTitle');
     pickerBtn.title = t('reply.pickerTitle');
@@ -258,7 +366,7 @@
     renderHeld();
     if (state.platforms) applyState(state);
   }
-  noticeAction.addEventListener('click', () => api.send('reply:open-settings'));
+  noticeAction.addEventListener('click', () => api.send('reply:open-settings', { tab: noticeTab }));
 
   // ------------------------------------------------------------------ picker
   const TABS = [
@@ -273,9 +381,17 @@
 
   const tr = (k, v) => t(k, v);
 
+  /** YouTube only takes emoji (emotes of other services would arrive as plain words). */
+  const tabsFor = () => (platform === 'twitch' ? TABS : TABS.filter((x) => x.id === 'emoji'));
+
+  function pickTab() {
+    if (platform !== 'twitch' || !emotes.length) activeTab = 'emoji';
+    else if (activeTab === 'emoji' && !pickerSearch.value) activeTab = 'all';
+  }
+
   function renderTabs() {
     tabsBox.replaceChildren();
-    for (const t of TABS) {
+    for (const t of tabsFor()) {
       const n = t.id === 'emoji' ? emoji.length : emotes.filter(t.test).length;
       if (!n && t.id !== 'all' && t.id !== 'emoji') continue;
       const b = UI.el('button', `tab${t.id === activeTab ? ' active' : ''}`);
@@ -351,8 +467,7 @@
     picker.hidden = !open;
     pickerBtn.classList.toggle('active', open);
     if (open) {
-      if (!emotes.length && activeTab !== 'emoji') activeTab = 'emoji';
-      else if (emotes.length && activeTab === 'emoji' && !pickerSearch.value) activeTab = 'all';
+      pickTab();
       renderTabs();
       renderGrid();
       pickerSearch.focus();
@@ -381,9 +496,12 @@
       e.preventDefault();
       e.stopPropagation();
       togglePicker(false);
+    } else if (e.key === 'Tab' && e.ctrlKey) {
+      e.preventDefault();
+      cyclePlatform(e.shiftKey ? -1 : 1);
     } else if (e.key === 'Tab') {
       e.preventDefault();
-      const visible = TABS.filter((t) => t.id === 'all' || t.id === 'emoji' || emotes.some(t.test || (() => false)));
+      const visible = tabsFor().filter((t) => t.id === 'all' || t.id === 'emoji' || emotes.some(t.test || (() => false)));
       const cur = visible.findIndex((t) => t.id === activeTab);
       activeTab = visible[(cur + (e.shiftKey ? -1 : 1) + visible.length) % visible.length].id;
       renderTabs();
@@ -408,14 +526,17 @@
   async function submit(keepOpen) {
     const text = input.value.trim();
     if (!text || sending) return;
-    if (!state.canSend) {
+    if (!canSend(platform)) {
       applyState(state);
       return;
     }
     sending = true;
     input.disabled = true;
     const target = targets[replyIndex];
-    const r = await api.invoke('reply:send', { text, replyTo: target ? target.id : null });
+    // YouTube may need a few seconds (its chat page loads in the background the first time).
+    sendingTimer = setTimeout(() => showNotice(t('reply.sending'), { error: false }), 700);
+    const r = await api.invoke('reply:send', { platform, text, replyTo: target && target.platform === platform ? target.id : null }).catch((e) => ({ ok: false, error: String(e) }));
+    clearTimeout(sendingTimer);
     sending = false;
     input.disabled = false;
     input.focus();
@@ -423,6 +544,7 @@
       showNotice(r.error);
       return;
     }
+    applyState(state);
     history.push(text);
     if (history.length > 50) history.shift();
     historyIndex = -1;
@@ -431,12 +553,16 @@
     completion = null;
     renderSuggestions();
     setReplyIndex(-1);
-    showNotice('');
     if (!keepOpen) close(true);
   }
 
   input.addEventListener('keydown', (e) => {
     const k = e.key;
+    if (k === 'Tab' && e.ctrlKey) {
+      e.preventDefault();
+      cyclePlatform(e.shiftKey ? -1 : 1);
+      return;
+    }
     if (k === 'Tab') {
       e.preventDefault();
       tabComplete(e.shiftKey);
@@ -496,10 +622,10 @@
     targets = p.targets || [];
     held = p.held || [];
     renderHeld();
-    maxLength = p.maxLength || 500;
-    input.maxLength = maxLength + 50;
+    state = p.state;
     setReplyIndex(-1);
     applyState(p.state);
+    warmUp();
     if (!picker.hidden) togglePicker(false);
     input.disabled = false;
     input.focus();
@@ -525,7 +651,7 @@
       }
       return;
     }
-    if (m.kind !== 'chat' || m.isSelf || m.self || !m.canReply) return;
+    if (m.kind !== 'chat' || m.isSelf || m.self || !m.canReply || !SENDABLE.includes(m.platform)) return;
     targets.push(m);
     if (targets.length > 30) {
       targets.shift();

@@ -12,7 +12,7 @@
     <div class="head">
       <img class="logo" src="logo.svg" alt="" />
       <span class="wordmark">Immersive <b>Chat</b></span>
-      <span id="head-pill" hidden><span id="head-dot"></span><span id="head-channel"></span></span>
+      <span id="head-platforms" hidden></span>
     </div>
     <div id="held" hidden>
       <div class="held-head"><span id="held-title"></span><span id="held-keys"><kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>D</kbd></span></div>
@@ -21,6 +21,7 @@
     </div>
     <div id="reply-to" hidden>
       <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4L2.5 7.5 6 11"/><path d="M3 7.5h6.5a4 4 0 0 1 4 4v1"/></svg>
+      <span class="pf" hidden></span>
       <span class="who"></span>
       <span class="what"></span>
       <button id="reply-clear" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button>
@@ -46,11 +47,12 @@
       <div id="grid" role="listbox"></div>
     </div>
     <div id="hint">
-      <span><kbd>Enter</kbd><span class="h"></span></span>
-      <span><kbd>Esc</kbd><span class="h"></span></span>
-      <span><kbd>Tab</kbd><span class="h"></span></span>
-      <span><kbd class="ctrl">Ctrl</kbd>+<kbd>E</kbd><span class="h"></span></span>
-      <span><kbd class="ctrl">Ctrl</kbd>+<kbd>↑</kbd><span class="h"></span></span>
+      <span><kbd>Enter</kbd><span class="h" data-k="send"></span></span>
+      <span><kbd>Esc</kbd><span class="h" data-k="back"></span></span>
+      <span><kbd>Tab</kbd><span class="h" data-k="complete"></span></span>
+      <span><kbd class="ctrl">Ctrl</kbd>+<kbd>E</kbd><span class="h" data-k="emotes"></span></span>
+      <span><kbd class="ctrl">Ctrl</kbd>+<kbd>↑</kbd><span class="h" data-k="replyTo"></span></span>
+      <span id="hint-platform" hidden><kbd class="ctrl">Ctrl</kbd>+<kbd>Tab</kbd><span class="h" data-k="platform"></span></span>
     </div>
   </div>
   <script src="bridge.js"></script>

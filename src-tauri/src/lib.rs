@@ -21,5 +21,6 @@ pub mod text;
 pub mod themes;
 pub mod twitch;
 pub mod updates;
+pub mod ytweb;
 
 pub use app::run;

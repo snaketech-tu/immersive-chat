@@ -15,6 +15,18 @@ use tokio::task::JoinHandle;
 
 const OFFLINE_RETRY: Duration = Duration::from_secs(60);
 
+/// The video whose chat is being read right now (None while offline or stopped).
+/// Sending (`ytweb.rs`) opens the same video's chat.
+static CURRENT_VIDEO: Mutex<Option<String>> = Mutex::new(None);
+
+pub fn current_video() -> Option<String> {
+    CURRENT_VIDEO.lock().unwrap().clone()
+}
+
+fn set_current_video(v: Option<String>) {
+    *CURRENT_VIDEO.lock().unwrap() = v;
+}
+
 // ---------- parsing (pure) ----------
 
 #[derive(Debug, PartialEq)]
@@ -248,6 +260,7 @@ fn parse_item(item: &Value) -> Option<Item> {
         "liveChatTextMessageRenderer" => {
             m.parts = runs_to_parts(&r["message"]["runs"]);
             m.text = text_of(&r["message"]);
+            m.can_reply = true;
         }
         "liveChatPaidMessageRenderer" => {
             let amount = text_of(&r["purchaseAmountText"]);
@@ -326,6 +339,7 @@ impl YouTube {
         if let Some(t) = self.task.lock().unwrap().take() {
             t.abort();
         }
+        set_current_video(None);
     }
 
     pub fn start(self: &Arc<Self>, ctx: Ctx) {
@@ -344,7 +358,9 @@ impl YouTube {
                 if shown.is_empty() {
                     ctx.status(Platform::Youtube, "connecting", "", source.clone());
                 }
-                match session(&ctx, &source, &mut authors, &mut wake, &mut shown).await {
+                let end = session(&ctx, &source, &mut authors, &mut wake, &mut shown).await;
+                set_current_video(None);
+                match end {
                     End::Woke => continue,
                     End::Retry(e) => {
                         ctx.status(Platform::Youtube, "error", e.clone(), source.clone());
@@ -370,12 +386,13 @@ async fn session(ctx: &Ctx, source: &str, authors: &mut HashMap<String, String>,
         let html = page(&format!("https://www.youtube.com/live_chat?is_popout=1&v={vid}")).await?;
         let cfg = extract_config(&html);
         let init = initial_from_live_chat(&html).ok_or_else(|| t("youtube.chatDisabled", &[]))?;
-        Ok::<_, String>((cfg, init))
+        Ok::<_, String>((vid, cfg, init))
     };
-    let ((key, version), (mut cont, _, actions)) = match start.await {
+    let (vid, (key, version), (mut cont, _, actions)) = match start.await {
         Ok(v) => v,
         Err(e) => return End::Retry(e),
     };
+    set_current_video(Some(vid));
     ctx.status(Platform::Youtube, "connected", "", source);
     shown.clear();
     ctx.system(Platform::Youtube, t("youtube.connected", &[("source", source)]));

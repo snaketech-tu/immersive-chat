@@ -152,7 +152,7 @@
     <section id="tab-youtube" class="source" hidden>
       <h1>YouTube</h1>
       <div class="card">
-        <p class="hint" data-t="youtube.hint">Kein Login nötig. Trag dein @Handle, deine Kanal-ID oder den Link zum Livestream ein. Läuft gerade kein Stream, wird jede Minute neu geprüft.</p>
+        <p class="hint" data-t="youtube.hint">Zum Lesen ist kein Login nötig. Trag dein @Handle, deine Kanal-ID oder den Link zum Livestream ein. Läuft gerade kein Stream, wird jede Minute neu geprüft.</p>
         <label class="field"><span data-t="youtube.source">Kanal / Video-Link</span><input type="text" data-s="youtube.source" spellcheck="false" placeholder="@deinkanal" data-tp="ph.ytChannel" /></label>
         <div class="row buttons"><button id="btn-detect" data-t="youtube.detect">Livestream erkennen</button><span id="detect-status"></span></div>
         <div class="fade-row">
@@ -162,6 +162,15 @@
         <label class="toggle"><input type="checkbox" data-s="youtube.events" /><span data-t="youtube.events">Super Chats, Super Sticker und Mitgliedschaften anzeigen</span></label>
         <label class="toggle"><input type="checkbox" data-s="youtube.hideBadges" /><span data-t="common.hideBadges">Abzeichen ausblenden</span></label>
         <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="youtube.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
+      </div>
+      <div class="card">
+        <h2 data-t="youtube.login">Anmelden (zum Antworten)</h2>
+        <p class="hint" data-t="youtube.loginHint">Zum Antworten meldest du dich einmal in einem eigenen Fenster bei YouTube an. Die Anmeldung bleibt nur hier in Immersive Chat. Die App sieht dein Passwort nicht und schreibt über die normale Chat-Seite von YouTube, bis 200 Zeichen pro Nachricht.</p>
+        <div class="row buttons">
+          <button id="btn-yt-login" class="primary" data-t="youtube.loginBtn">Bei YouTube anmelden</button>
+          <button id="btn-yt-logout" hidden data-t="youtube.logout">Abmelden</button>
+          <span id="yt-auth-status"></span>
+        </div>
       </div>
     </section>
 
