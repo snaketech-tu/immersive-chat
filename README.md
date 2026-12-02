@@ -20,7 +20,7 @@ Read Twitch, YouTube, Kick, CHZZK, SOOP and Bilibili in one overlay, and reply w
 
 <sub>Real app, real speed: messages arrive, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> opens the reply box, <kbd>Ctrl</kbd>+<kbd>↑</kbd> picks a message, <kbd>Enter</kbd> sends it and you're back in the game. <a href="docs/showcase.mp4">Watch as MP4</a></sub>
 
-<br><br>
+<br>
 
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Windows-7c3aed?style=for-the-badge&logo=windows11&logoColor=white" height="40" alt="Download for Windows"></a>
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/macOS-7c3aed?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="Download for macOS"></a>
