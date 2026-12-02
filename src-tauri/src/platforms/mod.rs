@@ -7,6 +7,9 @@ pub mod kick;
 pub mod soop;
 pub mod youtube;
 
+#[cfg(test)]
+mod live_tests;
+
 use crate::hub::Ctx;
 use crate::i18n::t;
 use crate::model::Platform;

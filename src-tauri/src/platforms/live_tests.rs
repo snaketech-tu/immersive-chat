@@ -1,0 +1,120 @@
+//! Live end-to-end checks for the read-only sources: look up a channel that is live right
+//! now, connect with the real `Source` code, and count the chat messages that arrive.
+//! They need the network and a busy live channel, so they are ignored by default:
+//!
+//! ```text
+//! cargo test --lib live_ -- --ignored --nocapture --test-threads 1
+//! ```
+//!
+//! Each test finds a popular live channel itself. To test a given channel instead, set
+//! `LIVE_CHZZK` (channel id), `LIVE_SOOP` (streamer id) or `LIVE_BILIBILI` (room number).
+//! `LIVE_SECONDS` sets how long to listen (default 60, Bilibili 120).
+
+use super::{bilibili::Bilibili, chzzk::Chzzk, fetch_json, soop::Soop, End, Source};
+use crate::hub::{Ctx, Ev};
+use crate::model::Kind;
+use crate::settings::Settings;
+use serde_json::Value;
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
+
+fn listen_for(default_secs: u64) -> Duration {
+    Duration::from_secs(std::env::var("LIVE_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(default_secs))
+}
+
+/// The channel from the environment, or else the first of `found` that the lookup accepts
+/// (popular channels can be limited to their country, for example).
+async fn pick<S: Source>(var: &str, found: Option<Vec<String>>) -> String {
+    if let Ok(c) = std::env::var(var) {
+        if !c.trim().is_empty() {
+            return c.trim().to_string();
+        }
+    }
+    for c in found.unwrap_or_default().into_iter().take(10) {
+        match S::lookup(&c).await {
+            Ok(_) => return c,
+            Err(e) => println!("  skipping {c}: {e}"),
+        }
+    }
+    panic!("could not find a live channel by myself; set {var}")
+}
+
+/// Look up `channel`, connect, and listen. Fails unless the chat accepted the connection
+/// and at least one chat message arrived.
+async fn run<S: Source>(channel: &str, listen: Duration) {
+    println!("{}: channel {channel}", S::NAME);
+    let info = S::lookup(channel).await.unwrap_or_else(|e| panic!("{}: lookup failed: {e}", S::NAME));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let ctx = Ctx { tx, settings: Arc::new(RwLock::new(Settings::default())) };
+    let mut wake = crate::power::subscribe();
+    let mut connected = false;
+    let end = tokio::time::timeout(listen, S::session(&ctx, channel, &info, &mut connected, &mut wake)).await;
+    let (mut chat, mut events, mut system) = (0, 0, 0);
+    while let Ok(ev) = rx.try_recv() {
+        if let Ev::Msg(m) = ev {
+            match m.kind {
+                Kind::Chat => {
+                    chat += 1;
+                    if chat <= 5 {
+                        println!("  {}: {}", m.display_name, m.text);
+                    }
+                }
+                Kind::System => {
+                    system += 1;
+                    println!("  [system] {}", m.text);
+                }
+                _ => events += 1,
+            }
+        }
+    }
+    let ended = match &end {
+        Err(_) => "still connected".to_string(),
+        Ok(e) => format!("ended early: {e:?}"),
+    };
+    println!("{}: connected={connected}, {chat} chat messages, {events} other events, {system} notices, {ended}", S::NAME);
+    assert!(connected, "{}: the chat never accepted the connection", S::NAME);
+    assert!(chat > 0, "{}: connected, but no chat message arrived", S::NAME);
+    assert!(matches!(end, Err(_) | Ok(End::Moved)), "{}: the connection dropped", S::NAME);
+}
+
+async fn json(url: &str) -> Option<Value> {
+    fetch_json(url, "test").await.map_err(|e| println!("  discovery {url}: {e}")).ok()
+}
+
+/// The `path` field of each item in a list, as text (some ids are numbers).
+fn strings(v: &Value, path: &[&str]) -> Vec<String> {
+    let field = |x: &Value| {
+        let f = path.iter().fold(x, |x, k| &x[*k]);
+        f.as_str().map(String::from).or_else(|| f.as_i64().map(|n| n.to_string()))
+    };
+    v.as_array().into_iter().flatten().filter_map(field).collect()
+}
+
+#[tokio::test]
+#[ignore = "needs the network and a live CHZZK channel"]
+async fn live_chzzk() {
+    let found = json("https://api.chzzk.naver.com/service/v1/lives?size=10&sortType=POPULAR").await.map(|j| strings(&j["content"]["data"], &["channel", "channelId"]));
+    run::<Chzzk>(&pick::<Chzzk>("LIVE_CHZZK", found).await, listen_for(60)).await;
+}
+
+#[tokio::test]
+#[ignore = "needs the network and a live SOOP channel"]
+async fn live_soop() {
+    let found = json("https://live.sooplive.co.kr/api/main_broad_list_api.php?selectType=action&orderType=view_cnt&pageNo=1&lang=ko_KR").await.map(|j| strings(&j["broad"], &["user_id"]));
+    run::<Soop>(&pick::<Soop>("LIVE_SOOP", found).await, listen_for(60)).await;
+}
+
+#[tokio::test]
+#[ignore = "needs the network and a live Bilibili room"]
+async fn live_bilibili() {
+    // The most watched rooms overall are often chat rooms with little chat; game rooms
+    // (parent area 2) chat more. Danmaku is slower than on the other sites: listen longer.
+    let mut found = vec![];
+    for area in ["2", "0"] {
+        let url = format!("https://api.live.bilibili.com/room/v1/Area/getListByAreaID?areaId={area}&sort=online&pageSize=5&page=1");
+        if let Some(j) = json(&url).await {
+            found.extend(strings(&j["data"], &["roomid"]));
+        }
+    }
+    run::<Bilibili>(&pick::<Bilibili>("LIVE_BILIBILI", Some(found)).await, listen_for(120)).await;
+}

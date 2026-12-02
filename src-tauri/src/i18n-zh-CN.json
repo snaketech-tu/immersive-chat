@@ -131,6 +131,7 @@
  "source.http": "{platform} 返回了 {status}。",
  "source.notFound": "没有这个频道。",
  "source.notLive": "该频道目前没有直播。",
+ "source.krOnly": "该直播仅限韩国境内观看，聊天也无法获取。",
  "source.noChat": "{platform} 没有返回这个频道的聊天。",
  "chzzk.anonymous": "匿名",
  "chzzk.cheese": "{n} 奶酪",

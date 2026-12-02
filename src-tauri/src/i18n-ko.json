@@ -131,6 +131,7 @@
  "source.http": "{platform}이(가) {status}로 응답했습니다.",
  "source.notFound": "해당 채널이 없습니다.",
  "source.notLive": "지금 이 채널에서 방송 중이 아닙니다.",
+ "source.krOnly": "이 방송은 한국에서만 시청할 수 있어 채팅도 불러올 수 없습니다.",
  "source.noChat": "{platform}에서 이 채널의 채팅을 받지 못했습니다.",
  "chzzk.anonymous": "익명",
  "chzzk.cheese": "{n} 치즈",

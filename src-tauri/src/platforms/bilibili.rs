@@ -25,6 +25,9 @@ pub struct Info {
     pub room_id: u64,
     pub token: String,
     pub hosts: Vec<String>,
+    /// The visitor id (`buvid3`) the website gets before it connects. Without it in the
+    /// auth packet, the chat accepts the connection but sends no chat messages.
+    pub buvid: String,
 }
 
 const OP_HEARTBEAT: u32 = 2;
@@ -117,9 +120,33 @@ pub fn parse_danmu_info(j: &Value, room_id: u64) -> Result<Info, String> {
         })
         .collect();
     match token {
-        Some(token) if j["code"].as_i64() == Some(0) && !hosts.is_empty() => Ok(Info { room_id, token: token.into(), hosts }),
+        Some(token) if j["code"].as_i64() == Some(0) && !hosts.is_empty() => Ok(Info { room_id, token: token.into(), hosts, buvid: String::new() }),
         _ => Err(t("source.noChat", &[("platform", "Bilibili")])),
     }
+}
+
+/// A visitor id, as the website gets one for logged-out viewers. Empty if Bilibili gives none.
+async fn buvid() -> String {
+    match fetch_json("https://api.bilibili.com/x/frontend/finger/spi", "Bilibili").await {
+        Ok(j) => parse_buvid(&j),
+        Err(e) => {
+            log::warn!("Bilibili: no visitor id: {e}");
+            String::new()
+        }
+    }
+}
+
+pub fn parse_buvid(j: &Value) -> String {
+    j["data"]["b_3"].as_str().filter(|s| s.len() < 100 && !s.is_empty()).unwrap_or_default().to_string()
+}
+
+/// The auth packet; `buvid` only when there is one.
+pub fn auth_body(info: &Info) -> Value {
+    let mut auth = json!({ "uid": 0, "roomid": info.room_id, "protover": 2, "platform": "web", "type": 2, "key": info.token });
+    if !info.buvid.is_empty() {
+        auth["buvid"] = json!(info.buvid);
+    }
+    auth
 }
 
 impl Source for Bilibili {
@@ -134,7 +161,9 @@ impl Source for Bilibili {
         let key = mixin_key(&fetch_json("https://api.bilibili.com/x/web-interface/nav", "Bilibili").await?).ok_or_else(|| t("source.noChat", &[("platform", "Bilibili")]))?;
         let q = signed_query(&[("id", room_id.to_string()), ("type", "0".into())], &key, now_ms() / 1000);
         let j = fetch_json(&format!("https://api.live.bilibili.com/xlive/web-room/v1/index/getDanmuInfo?{q}"), "Bilibili").await?;
-        parse_danmu_info(&j, room_id)
+        let mut info = parse_danmu_info(&j, room_id)?;
+        info.buvid = buvid().await;
+        Ok(info)
     }
 
     async fn session(ctx: &Ctx, channel: &str, info: &Info, connected: &mut bool, wake: &mut Receiver<()>) -> End {
@@ -147,7 +176,7 @@ impl Source for Bilibili {
             }
         };
         let (mut write, mut read) = ws.split();
-        let auth = json!({ "uid": 0, "roomid": info.room_id, "protover": 2, "platform": "web", "type": 2, "key": info.token });
+        let auth = auth_body(info);
         if write.send(WsMessage::Binary(packet(OP_AUTH, auth.to_string().as_bytes()).into())).await.is_err() {
             return End::Lost;
         }
@@ -425,5 +454,17 @@ mod tests {
         assert!(matches!(handle(&json!({ "cmd": "ROOM_BLOCK_MSG", "data": { "uid": 42 } }), false), Some(Ev::Remove(r)) if r.login.as_deref() == Some("42")));
         assert!(handle(&json!({ "cmd": "ROOM_BLOCK_MSG", "data": { "uid": 0 } }), false).is_none());
         assert!(handle(&json!({ "cmd": "ENTRY_EFFECT" }), false).is_none());
+    }
+
+    #[test]
+    fn sends_the_visitor_id_when_there_is_one() {
+        let buvid = parse_buvid(&json!({ "code": 0, "data": { "b_3": "ABC-123infoc", "b_4": "x" } }));
+        assert_eq!(buvid, "ABC-123infoc");
+        assert_eq!(parse_buvid(&json!({ "code": -1 })), "");
+        let mut info = Info { room_id: 7, token: "k".into(), hosts: vec![], buvid };
+        assert_eq!(auth_body(&info)["buvid"], "ABC-123infoc");
+        info.buvid.clear();
+        assert!(auth_body(&info).get("buvid").is_none());
+        assert_eq!(auth_body(&info)["key"], "k");
     }
 }
