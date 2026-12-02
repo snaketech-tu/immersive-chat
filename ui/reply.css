@@ -24,22 +24,32 @@ body { padding: 4px; font-family: 'Segoe UI Variable Text', 'Segoe UI', system-u
 button { font: inherit; color: inherit; cursor: pointer; transition: background 0.15s, border-color 0.15s, filter 0.15s, transform 0.08s, opacity 0.15s, box-shadow 0.15s; }
 button:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
 svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-#held[hidden], #held-more[hidden], #reply-to[hidden], #notice[hidden], #suggest[hidden], #picker[hidden], #count[hidden], #head-pill[hidden] { display: none; }
+#held[hidden], #held-more[hidden], #reply-to[hidden], #notice[hidden], #suggest[hidden], #picker[hidden], #count[hidden], #head-platforms[hidden], #hint-platform[hidden], #reply-to .pf[hidden] { display: none; }
 
 /* ---------- header: logo, wordmark and the channel as a live pill */
 .head { display: flex; align-items: center; gap: 8px; padding: 0 1px 1px; }
 .head .logo { width: 20px; height: 20px; border-radius: 6px; }
 .wordmark { font-size: 12.5px; font-weight: 600; letter-spacing: 0.01em; color: var(--text-2); }
 .wordmark b { background: linear-gradient(90deg, #c4a1ff, #a970ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
-#head-pill {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 6px; max-width: 55%; padding: 2px 9px 2px 7px; border-radius: 999px;
+/* The platforms the box writes to: one live pill, or a choice when several are on. */
+#head-platforms { margin-left: auto; display: flex; gap: 5px; min-width: 0; max-width: 62%; }
+.pfpill {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 9px 2px 7px; border-radius: 999px;
   font-size: 11.5px; font-weight: 600; color: var(--text-2); background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: default;
 }
-#head-channel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#head-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
-#head-dot.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.15), 0 0 8px rgba(74, 222, 128, 0.7); }
-#head-dot.wait { background: var(--warn); animation: pulse 1.4s ease-in-out infinite; }
-#head-dot.bad { background: var(--bad); }
+.pfpill .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pfpill .pf { width: 13px; height: 13px; border-radius: 3.5px; flex-shrink: 0; }
+#head-platforms.several .pfpill { cursor: pointer; color: var(--muted); opacity: 0.75; }
+#head-platforms.several .pfpill:hover { opacity: 1; color: var(--text); background: rgba(255, 255, 255, 0.08); }
+#head-platforms.several .pfpill.active {
+  opacity: 1; color: #fff; border-color: rgba(169, 112, 255, 0.7);
+  background: linear-gradient(180deg, rgba(169, 112, 255, 0.28), rgba(169, 112, 255, 0.12)); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1) inset;
+}
+.pfpill .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
+.pfpill .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.15), 0 0 8px rgba(74, 222, 128, 0.7); }
+.pfpill .dot.wait { background: var(--warn); animation: pulse 1.4s ease-in-out infinite; }
+.pfpill .dot.bad { background: var(--bad); }
 @keyframes pulse { 50% { opacity: 0.35; } }
 
 /* ---------- messages AutoMod holds back, with allow / deny */
@@ -70,6 +80,7 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
   background: var(--accent-soft); border: 1px solid rgba(169, 112, 255, 0.25); color: var(--text); min-width: 0;
 }
 #reply-to .arrow { width: 14px; height: 14px; flex-shrink: 0; color: #c4a1ff; }
+#reply-to .pf { width: 14px; height: 14px; border-radius: 3.5px; flex-shrink: 0; }
 #reply-to .who { font-weight: 700; white-space: nowrap; }
 #reply-to .what { flex: 1; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #reply-to .what .emote { height: 1.4em; }

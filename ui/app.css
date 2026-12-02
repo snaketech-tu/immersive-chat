@@ -96,9 +96,9 @@ summary:hover { color: var(--text); }
 #device-box { margin-top: 12px; padding: 16px; border-radius: 12px; background: var(--accent-soft); border: 1px dashed rgba(169, 112, 255, 0.6); }
 #device-box p { margin: 0 0 8px; }
 .code { font-size: 30px; font-weight: 800; letter-spacing: 0.25em; color: #fff; margin-bottom: 12px; font-family: 'Cascadia Code', Consolas, monospace; user-select: all; }
-#auth-status { color: var(--muted); }
-#auth-status.ok { color: var(--ok); }
-#auth-status.err { color: var(--bad); }
+#auth-status, #yt-auth-status { color: var(--muted); }
+#auth-status.ok, #yt-auth-status.ok { color: var(--ok); }
+#auth-status.err, #yt-auth-status.err { color: var(--bad); }
 
 select {
   -webkit-appearance: none; appearance: none; padding-right: 34px;

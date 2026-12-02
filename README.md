@@ -45,7 +45,7 @@ Very lightweight: the Windows download is under **3 MB**, and the app uses the W
     </td>
     <td width="50%" valign="top">
       <b>Reply without Alt-Tab</b><br>
-      A hotkey opens a reply box over the game. Enter sends it and puts you straight back in. Replies go to Twitch.
+      A hotkey opens a reply box over the game. Enter sends it and puts you straight back in. Replies go to Twitch and YouTube.
     </td>
   </tr>
   <tr>
@@ -145,6 +145,7 @@ The overlay snaps to screen edges. Keep dragging to pull it off again, or hold `
 | `Tab` | Complete emotes, `:emoji` and `@names` |
 | `Ctrl+E` | Emote and emoji picker |
 | `Ctrl+↑` / `Ctrl+↓` | Pick a message to reply to |
+| `Ctrl+Tab` | Switch between Twitch and YouTube |
 | `↑` | Bring back what you sent before |
 
 </td>
@@ -163,7 +164,7 @@ All hotkeys can be changed in the settings.
 
 ## Good to know
 
-- **Replying** works for Twitch. YouTube, Kick, CHZZK, SOOP and Bilibili are read-only. Bilibili hides the sender names from viewers who are not logged in, so they show up hidden. To reply you need a free Twitch Client ID once; the setup shows you how, step by step.
+- **Replying** works for Twitch and YouTube. Kick, CHZZK, SOOP and Bilibili are read-only. Bilibili hides the sender names from viewers who are not logged in, so they show up hidden. To reply on Twitch you need a free Twitch Client ID once; the setup shows you how, step by step. To reply on YouTube, log in to YouTube once in the settings (YouTube page). YouTube allows 200 characters per message and has no reply threads, so a reply starts with @name.
 - While the reply box is open the game briefly loses focus. Some games pause or show the cursor then.
 - Games with anti-cheat that cover all other windows can hide the overlay. Pressing `Ctrl+Shift+O` twice usually brings it back.
 - Channel point redemptions only show for your own channel (a Twitch rule).

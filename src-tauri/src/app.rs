@@ -85,6 +85,8 @@ pub struct App {
     auth_lock: tokio::sync::Mutex<()>,
     /// Times in a row Twitch chat refused a login that Twitch's own check accepts.
     auth_failures: AtomicU32,
+    /// Replies to YouTube through the logged-in website.
+    ytweb: Arc<crate::ytweb::YtWeb>,
 }
 
 type Shared = Arc<App>;
@@ -124,6 +126,7 @@ impl App {
         let p = self.hub.status.lock().unwrap().clone();
         let active = p.named().iter().filter(|(_, s)| s.state != "off").count();
         let user = self.login.lock().unwrap().as_ref().map(|(_, u)| json!({ "login": u.login }));
+        let yt = self.ytweb.account();
         json!({
             "platforms": p,
             "user": user,
@@ -131,6 +134,8 @@ impl App {
             "twitchChannel": self.twitch.channel(),
             "anyActive": active > 0,
             "activeCount": active,
+            "youtube": { "loggedIn": yt.logged_in, "account": yt.handle, "canSend": self.ytweb.can_send() },
+            "maxLength": { "twitch": MAX_MESSAGE_LENGTH, "youtube": crate::ytweb::MAX_LENGTH },
         })
     }
 
@@ -499,7 +504,8 @@ impl App {
             ui.reply_height
         };
         self.place_reply(if height > 0.0 { height } else { 120.0 });
-        self.emit("reply:open", json!({ "targets": self.hub.reply_targets(), "held": self.hub.held_pending(), "state": self.state(), "maxLength": MAX_MESSAGE_LENGTH }));
+        self.emit("reply:open", json!({ "targets": self.hub.reply_targets(), "held": self.hub.held_pending(), "state": self.state() }));
+        self.ytweb.prewarm();
         let _ = w.show();
         let _ = w.set_focus();
         focus::bring_to_front(own);
@@ -888,8 +894,12 @@ impl App {
             "reply:get-emotes" => json!({ "emotes": self.twitch.emote_list(), "emoji": crate::emoji::DATA["emoji"], "groups": crate::emoji::DATA["groups"] }),
             "reply:send" if !from("reply") => return Err("not allowed".into()),
             "reply:send" => {
-                let parent = p["replyTo"].as_str().and_then(|id| self.hub.find(id)).filter(|m| m.platform == Platform::Twitch);
-                match self.twitch.send(&self.ctx, p["text"].as_str().unwrap_or_default(), parent) {
+                let text = p["text"].as_str().unwrap_or_default();
+                let youtube = p["platform"].as_str() == Some("youtube");
+                let want = if youtube { Platform::Youtube } else { Platform::Twitch };
+                let parent = p["replyTo"].as_str().and_then(|id| self.hub.find(id)).filter(|m| m.platform == want);
+                let sent = if youtube { self.ytweb.send(&self.ctx, text, parent).await } else { self.twitch.send(&self.ctx, text, parent) };
+                match sent {
                     Ok(()) => ok,
                     Err(e) => json!({ "ok": false, "error": e }),
                 }
@@ -927,8 +937,18 @@ impl App {
             }
             "reply:open-settings" => {
                 self.close_reply(false);
-                self.open_settings(Some("twitch"));
+                let tab = if p["tab"].as_str() == Some("youtube") { "youtube" } else { "twitch" };
+                self.open_settings(Some(tab));
                 Value::Null
+            }
+            "youtube:login" | "youtube:logout" if !from("settings") => return Err("not allowed".into()),
+            "youtube:login" => match self.ytweb.login() {
+                Ok(()) => ok,
+                Err(e) => json!({ "ok": false, "error": e }),
+            },
+            "youtube:logout" => {
+                self.ytweb.logout();
+                ok
             }
             // settings (the setup page may change settings and log in, nothing else)
             "settings:update" | "auth:start" if !from("settings") && !from("setup") => return Err("not allowed".into()),
@@ -1380,7 +1400,21 @@ fn spawn_event_loop(app: Shared, mut rx: mpsc::UnboundedReceiver<Ev>) {
                     let me = app.clone();
                     let _ = app.handle.run_on_main_thread(move || me.update_tray());
                 }
-                Ev::Msg(m) => {
+                Ev::Msg(mut m) => {
+                    // Our own YouTube messages come back through the reader: confirm the local copy.
+                    match app.ytweb.match_echo(&mut m) {
+                        crate::ytweb::Echo::Confirmed(d) => {
+                            app.hub.delivery(&d);
+                            app.emit("chat:delivery", d);
+                            continue;
+                        }
+                        crate::ytweb::Echo::Late(local) => {
+                            let r = Removal { platform: Some(Platform::Youtube), ids: Some(vec![local]), ..Default::default() };
+                            app.hub.remove(&r);
+                            app.emit("chat:remove", r);
+                        }
+                        crate::ytweb::Echo::None => {}
+                    }
                     // (Bound first, so the settings are not locked while the pages are told.)
                     let shown = app.hub.accept(m, &app.settings.read().unwrap());
                     if let Some(m) = shown {
@@ -1490,7 +1524,16 @@ pub fn run() {
                 save_tx,
                 auth_lock: tokio::sync::Mutex::new(()),
                 auth_failures: AtomicU32::new(0),
+                ytweb: crate::ytweb::YtWeb::new(handle.clone(), dir.clone(), handle.path().app_local_data_dir()?),
             });
+            {
+                let weak = Arc::downgrade(&app);
+                app.ytweb.on_change(Arc::new(move || {
+                    if let Some(me) = weak.upgrade() {
+                        me.emit("chat:state", me.state());
+                    }
+                }));
+            }
             handle.manage(app.clone());
             spawn_saver(Arc::downgrade(&app), save_rx);
             spawn_event_loop(app.clone(), rx);
