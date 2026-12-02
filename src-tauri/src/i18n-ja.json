@@ -49,6 +49,7 @@
  "reply.youtubeNoStream": "YouTube のライブ配信に接続されていません。",
  "reply.hint.platform": "プラットフォーム",
  "ytsend.loginTitle": "YouTube にログイン – Immersive Chat",
+ "ytsend.logoutPending": "ログアウトの処理中です。数秒後にもう一度お試しください。",
  "ytsend.notLoggedIn": "YouTube で返信するには、設定で YouTube にログインしてください。",
  "ytsend.noStream": "YouTube のライブ配信に接続されていません。",
  "ytsend.loginExpired": "YouTube のログインの有効期限が切れました。設定でもう一度ログインしてください。",

@@ -49,6 +49,7 @@
  "reply.youtubeNoStream": "未连接 YouTube 直播。",
  "reply.hint.platform": "平台",
  "ytsend.loginTitle": "登录 YouTube – Immersive Chat",
+ "ytsend.logoutPending": "正在完成退出登录，请几秒后再试。",
  "ytsend.notLoggedIn": "要在 YouTube 回复，请先在设置中登录 YouTube。",
  "ytsend.noStream": "未连接 YouTube 直播。",
  "ytsend.loginExpired": "YouTube 登录已过期，请在设置中重新登录。",

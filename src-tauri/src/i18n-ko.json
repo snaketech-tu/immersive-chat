@@ -49,6 +49,7 @@
  "reply.youtubeNoStream": "연결된 YouTube 라이브 방송이 없습니다.",
  "reply.hint.platform": "플랫폼",
  "ytsend.loginTitle": "YouTube 로그인 – Immersive Chat",
+ "ytsend.logoutPending": "로그아웃을 마무리하는 중입니다. 몇 초 후에 다시 시도하세요.",
  "ytsend.notLoggedIn": "YouTube에서 답장하려면 설정에서 YouTube에 로그인하세요.",
  "ytsend.noStream": "연결된 YouTube 라이브 방송이 없습니다.",
  "ytsend.loginExpired": "YouTube 로그인이 만료되었습니다. 설정에서 다시 로그인하세요.",

@@ -505,7 +505,6 @@ impl App {
         };
         self.place_reply(if height > 0.0 { height } else { 120.0 });
         self.emit("reply:open", json!({ "targets": self.hub.reply_targets(), "held": self.hub.held_pending(), "state": self.state() }));
-        self.ytweb.prewarm();
         let _ = w.show();
         let _ = w.set_focus();
         focus::bring_to_front(own);
@@ -928,6 +927,13 @@ impl App {
             "reply:resize" => {
                 if from("reply") {
                     self.place_reply(p.as_f64().unwrap_or(120.0).clamp(60.0, 700.0).round());
+                }
+                Value::Null
+            }
+            // The reply box is set to YouTube: load its chat page now, so sending is quick.
+            "reply:prewarm" => {
+                if from("reply") {
+                    self.ytweb.prewarm();
                 }
                 Value::Null
             }

@@ -11,7 +11,7 @@
 
 use crate::hub::{Ctx, Ev};
 use crate::i18n::t;
-use crate::model::{unique_id, Delivery, Kind, Message, Part, Platform, ReplyInfo};
+use crate::model::{unique_id, Delivery, Kind, Message, Part, Platform, Removal, ReplyInfo};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
@@ -54,7 +54,8 @@ pub struct Account {
 
 struct Pending {
     id: String,
-    text: String,
+    /// The message's letters and digits (see `echo_key`).
+    key: String,
     at: Instant,
     timed_out: bool,
 }
@@ -162,8 +163,17 @@ impl YtWeb {
             let _ = w.set_focus();
             return Ok(());
         }
+        // Right after logging out the old cookies may still be there: they must go first,
+        // or the window would log straight back in to the old account.
+        if self.account().wipe {
+            if self.profile.exists() && std::fs::remove_dir_all(&self.profile).is_err() {
+                return Err(t("ytsend.logoutPending", &[]));
+            }
+            self.set_account(Account::default());
+        }
         let me = self.clone();
-        self.window(LOGIN_WIN, LOGIN_URL)
+        let w = self
+            .window(LOGIN_WIN, LOGIN_URL)?
             .title(t("ytsend.loginTitle", &[]))
             .inner_size(520.0, 760.0)
             .center()
@@ -173,14 +183,14 @@ impl YtWeb {
                 }
                 let me = me.clone();
                 tauri::async_runtime::spawn(async move {
-                    match run_js(&me.handle, LOGIN_WIN, "return { loggedIn: !!(window.ytcfg && ytcfg.data_ && ytcfg.data_.LOGGED_IN) };").await {
+                    let check = "return { loggedIn: !!(window.ytcfg && ytcfg.data_ && ytcfg.data_.LOGGED_IN) };";
+                    match run_js(&me.handle, LOGIN_WIN, check, Duration::from_secs(10)).await {
                         Ok(v) if v["loggedIn"] == true => {
                             let handle = me.account().handle;
                             me.set_account(Account { logged_in: true, handle, wipe: false });
                             if let Some(w) = me.handle.get_webview_window(LOGIN_WIN) {
                                 let _ = w.destroy();
                             }
-                            let _ = me.handle.emit("youtube:login", json!({ "ok": true }));
                         }
                         Ok(_) => {}
                         Err(e) => log::warn!("youtube login check: {e}"),
@@ -189,6 +199,13 @@ impl YtWeb {
             })
             .build()
             .map_err(|e| e.to_string())?;
+        // Logged in or closed by the user: either way the settings stop waiting.
+        let weak = Arc::downgrade(self);
+        w.on_window_event(move |e| {
+            if let (tauri::WindowEvent::Destroyed, Some(me)) = (e, weak.upgrade()) {
+                let _ = me.handle.emit("youtube:login", json!({ "ok": me.account().logged_in }));
+            }
+        });
         Ok(())
     }
 
@@ -206,6 +223,10 @@ impl YtWeb {
             // WebView2 lets go of the folder a moment after its windows are gone.
             for _ in 0..10 {
                 tokio::time::sleep(Duration::from_millis(700)).await;
+                // Logging in again deletes it itself (and then the folder belongs to the new login).
+                if !me.account().wipe || me.handle.get_webview_window(LOGIN_WIN).is_some() {
+                    return;
+                }
                 if !me.profile.exists() || std::fs::remove_dir_all(&me.profile).is_ok() {
                     me.set_account(Account::default());
                     return;
@@ -215,9 +236,9 @@ impl YtWeb {
         });
     }
 
-    fn window<'a>(&'a self, label: &'a str, url: &str) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
-        let target: url::Url = url.parse().expect("valid url");
-        WebviewWindowBuilder::new(&self.handle, label, WebviewUrl::External(target))
+    fn window<'a>(&'a self, label: &'a str, url: &str) -> Result<WebviewWindowBuilder<'a, tauri::Wry, AppHandle>, String> {
+        let target: url::Url = url.parse().map_err(|e: url::ParseError| e.to_string())?;
+        Ok(WebviewWindowBuilder::new(&self.handle, label, WebviewUrl::External(target))
             .data_directory(self.profile.clone())
             .on_document_title_changed(|_w: WebviewWindow, title: String| {
                 if let Some(rest) = title.strip_prefix("ic-result:") {
@@ -227,7 +248,7 @@ impl YtWeb {
                         }
                     }
                 }
-            })
+            }))
     }
 
     // ------------------------------------------------------------------ the hidden chat page
@@ -235,6 +256,15 @@ impl YtWeb {
     /// Load the chat of the stream that is being read, if it is not loaded yet, and wait until
     /// it can be typed into. Returns what the page says about the chat.
     async fn ensure_chat(self: &Arc<Self>, video: &str) -> Result<Value, String> {
+        let r = self.load_chat(video).await;
+        if r.is_err() {
+            // Start from scratch next time (the page may have crashed or gone somewhere else).
+            self.close_chat();
+        }
+        r
+    }
+
+    async fn load_chat(self: &Arc<Self>, video: &str) -> Result<Value, String> {
         let url = format!("https://www.youtube.com/live_chat?is_popout=1&v={video}");
         let current = self.loaded.lock().unwrap().clone();
         match self.handle.get_webview_window(CHAT_WIN) {
@@ -245,7 +275,7 @@ impl YtWeb {
             }
             None => {
                 let w = self
-                    .window(CHAT_WIN, &url)
+                    .window(CHAT_WIN, &url)?
                     .title("Immersive Chat – YouTube")
                     .inner_size(400.0, 600.0)
                     .position(OFFSCREEN, OFFSCREEN)
@@ -262,7 +292,7 @@ impl YtWeb {
         let started = Instant::now();
         loop {
             // (Right after a new stream was opened, the old page may still answer: wait for the new one.)
-            let info = run_js(&self.handle, CHAT_WIN, &with_helpers("", CHAT_INFO)).await.ok().filter(|i| i["video"] == video);
+            let info = run_js(&self.handle, CHAT_WIN, &with_helpers("", CHAT_INFO), Duration::from_secs(3)).await.ok().filter(|i| i["video"] == video);
             if let Some(info) = info {
                 if info["loggedIn"] == false && info["ready"] == true {
                     self.set_account(Account { logged_in: false, handle: String::new(), wipe: false });
@@ -283,6 +313,13 @@ impl YtWeb {
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
+    }
+
+    fn close_chat(&self) {
+        if let Some(w) = self.handle.get_webview_window(CHAT_WIN) {
+            let _ = w.destroy();
+        }
+        *self.loaded.lock().unwrap() = None;
     }
 
     /// Load the chat page ahead of time (when the reply box opens), so sending is quick.
@@ -311,10 +348,7 @@ impl YtWeb {
                 let stale = me.loaded.lock().unwrap().clone() != video;
                 if (idle || stale) && me.loaded.lock().unwrap().is_some() {
                     if let Ok(_busy) = me.busy.try_lock() {
-                        if let Some(w) = me.handle.get_webview_window(CHAT_WIN) {
-                            let _ = w.destroy();
-                        }
-                        *me.loaded.lock().unwrap() = None;
+                        me.close_chat();
                     }
                 }
             }
@@ -337,8 +371,8 @@ impl YtWeb {
         Ok(())
     }
 
-    /// Send a message (a reply starts with @name, YouTube has no reply threads) and show it
-    /// right away as "sending" until it comes back through the chat reader.
+    /// Send a message (a reply starts with @name, YouTube has no reply threads). It shows
+    /// right away as "sending" and is confirmed when it comes back through the chat reader.
     pub async fn send(self: &Arc<Self>, ctx: &Ctx, text: &str, parent: Option<Message>) -> Result<(), String> {
         if !self.account().logged_in {
             return Err(t("ytsend.notLoggedIn", &[]));
@@ -346,20 +380,8 @@ impl YtWeb {
         let video = crate::platforms::youtube::current_video().ok_or_else(|| t("ytsend.noStream", &[]))?;
         let body = compose(text, parent.as_ref())?;
         self.check_rate()?;
-        let busy = self.busy.lock().await;
-        let info = self.ensure_chat(&video).await?;
-        if let Some(r) = info["restriction"].as_str() {
-            return Err(if r.is_empty() { t("ytsend.restricted", &[]) } else { r.to_string() });
-        }
-        let r = run_js(&self.handle, CHAT_WIN, &with_helpers(&body, SEND)).await?;
-        drop(busy);
-        *self.last_used.lock().unwrap() = Instant::now();
-        if r["error"].is_string() || r["boxAfter"].as_str().is_some_and(|b| !b.trim().is_empty()) {
-            log::warn!("youtube send: {r}");
-            let page = r["pageError"].as_str().unwrap_or_default();
-            return Err(if page.is_empty() { t("ytsend.notAccepted", &[]) } else { page.to_string() });
-        }
 
+        // Shown (and waited for) before it is sent: the echo can come back very quickly.
         let id = unique_id("self");
         let account = self.account();
         let mut m = Message::new(Platform::Youtube, Kind::Chat, id.clone());
@@ -371,8 +393,24 @@ impl YtWeb {
         m.is_self = true;
         m.delivery = Some("pending".into());
         m.reply = parent.map(|p| ReplyInfo { parent_id: p.id, parent_login: p.login, parent_display_name: p.display_name, parent_body: p.text });
+        self.pending.lock().unwrap().push(Pending { id: id.clone(), key: echo_key(&body), at: Instant::now(), timed_out: false });
         ctx.msg(m);
-        self.pending.lock().unwrap().push(Pending { id: id.clone(), text: normalize(&body), at: Instant::now(), timed_out: false });
+
+        if let Err(e) = self.deliver(&video, &body).await {
+            let waiting = {
+                let mut p = self.pending.lock().unwrap();
+                let before = p.len();
+                p.retain(|x| x.id != id);
+                p.len() != before
+            };
+            // Unless it came back through the chat after all: then it was sent.
+            if waiting {
+                ctx.emit(Ev::Remove(Removal { platform: Some(Platform::Youtube), ids: Some(vec![id]), ..Default::default() }));
+                return Err(e);
+            }
+            log::warn!("youtube send reported \"{e}\", but the message is in the chat");
+            return Ok(());
+        }
 
         let me = self.clone();
         let ctx = ctx.clone();
@@ -395,22 +433,37 @@ impl YtWeb {
         Ok(())
     }
 
+    /// Type the message into the hidden chat page and press send.
+    async fn deliver(self: &Arc<Self>, video: &str, body: &str) -> Result<(), String> {
+        let _busy = self.busy.lock().await;
+        let info = self.ensure_chat(video).await?;
+        if let Some(r) = info["restriction"].as_str() {
+            return Err(if r.is_empty() { t("ytsend.restricted", &[]) } else { r.to_string() });
+        }
+        let r = run_js(&self.handle, CHAT_WIN, &with_helpers(body, SEND), Duration::from_secs(15)).await?;
+        *self.last_used.lock().unwrap() = Instant::now();
+        if r["error"].is_string() || r["boxAfter"].as_str().is_some_and(|b| !b.trim().is_empty()) {
+            log::warn!("youtube send: {r}");
+            let page = r["pageError"].as_str().unwrap_or_default();
+            return Err(if page.is_empty() { t("ytsend.notAccepted", &[]) } else { page.to_string() });
+        }
+        Ok(())
+    }
+
     /// Mark our own messages and match them with the ones we sent.
     pub fn match_echo(&self, m: &mut Message) -> Echo {
-        if m.platform != Platform::Youtube || m.kind != Kind::Chat {
+        if m.platform != Platform::Youtube {
             return Echo::None;
         }
         let handle = self.account().handle.trim_start_matches('@').to_lowercase();
-        if handle.is_empty() || m.login != handle {
-            return Echo::None;
-        }
-        m.is_self = true;
-        m.can_reply = false;
         let mut pending = self.pending.lock().unwrap();
         pending.retain(|p| p.at.elapsed() < ECHO_FORGET);
-        let text = normalize(&m.text);
-        // Same text first; YouTube may write emoji differently, so else the oldest one.
-        let pos = pending.iter().position(|p| p.text == text).or(if pending.is_empty() { None } else { Some(0) });
+        let (ours, pos) = pick_echo(&pending, &handle, m);
+        if ours || pos.is_some() {
+            // Ours (also when written somewhere else, e.g. on the phone): not a reply target.
+            m.is_self = true;
+            m.can_reply = false;
+        }
         let Some(pos) = pos else { return Echo::None };
         let p = pending.remove(pos);
         if p.timed_out {
@@ -419,6 +472,30 @@ impl YtWeb {
             Echo::Confirmed(Delivery { id: p.id, new_id: Some(m.id.clone()), state: "sent".into(), reason: None })
         }
     }
+}
+
+/// Whether an incoming message was written by the logged-in account, and which of the
+/// messages waiting for their echo it is.
+fn pick_echo(pending: &[Pending], handle: &str, m: &Message) -> (bool, Option<usize>) {
+    // (Our local copy, still "sending", passes through here too.)
+    if m.platform != Platform::Youtube || m.kind != Kind::Chat || m.delivery.is_some() {
+        return (false, None);
+    }
+    let ours = !handle.is_empty() && m.login == handle;
+    if pending.is_empty() || (!ours && !handle.is_empty()) {
+        return (ours, None);
+    }
+    // The reader may give emoji back as :shortcuts:, so compare letters and digits only.
+    let key = echo_key(&parts_text(&m.parts));
+    let pos = match pending.iter().position(|p| p.key == key) {
+        // Without the account's name only the same, non-empty text counts. (The name is not
+        // taken over from such a match: someone else may have written the same.)
+        Some(i) if ours || !key.is_empty() => Some(i),
+        // Ours for sure, but changed on the way: the oldest one.
+        None if ours => Some(0),
+        _ => None,
+    };
+    (ours, pos)
 }
 
 /// The text that goes out: emoji shortcodes as emoji, a reply with the @name in front.
@@ -439,12 +516,40 @@ pub fn compose(text: &str, parent: Option<&Message>) -> Result<String, String> {
     Ok(body)
 }
 
-fn normalize(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
+/// What an own message is recognised by when it comes back: its letters and digits, lower
+/// case, without emoji and without `:shortcut:` words (the form YouTube may give emoji back in).
+fn echo_key(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find(':') {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        let word = after.find(':').filter(|&j| j > 0 && after[..j].chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-'));
+        match word {
+            Some(j) => rest = &after[j + 1..],
+            None => {
+                out.push(':');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// The text of a message as it was written (emoji as emoji, not as :shortcut:).
+fn parts_text(parts: &[Part]) -> String {
+    parts
+        .iter()
+        .map(|p| match p {
+            Part::Text { text } | Part::Mention { text, .. } => text.as_str(),
+            Part::Emote { .. } => "",
+        })
+        .collect()
 }
 
 /// Run `body` (the inside of an async function) in one of the YouTube windows and wait for its return value.
-async fn run_js(handle: &AppHandle, label: &str, body: &str) -> Result<Value, String> {
+async fn run_js(handle: &AppHandle, label: &str, body: &str, wait: Duration) -> Result<Value, String> {
     let w = handle.get_webview_window(label).ok_or("window closed")?;
     let id = format!("{:08x}", fastrand::u32(..));
     let (tx, rx) = oneshot::channel();
@@ -458,7 +563,7 @@ async fn run_js(handle: &AppHandle, label: &str, body: &str) -> Result<Value, St
         RESULTS.lock().unwrap().remove(&id);
         return Err(e.to_string());
     }
-    match tokio::time::timeout(Duration::from_secs(15), rx).await {
+    match tokio::time::timeout(wait, rx).await {
         Ok(Ok(text)) => serde_json::from_str(&text).map_err(|e| e.to_string()),
         _ => {
             RESULTS.lock().unwrap().remove(&id);
@@ -534,7 +639,37 @@ mod tests {
     }
 
     #[test]
-    fn normalizes_whitespace() {
-        assert_eq!(normalize(" a  b\n c "), "a b c");
+    fn matches_echoes() {
+        let wait = |id: &str, text: &str| Pending { id: id.into(), key: echo_key(text), at: Instant::now(), timed_out: false };
+        let msg = |login: &str, text: &str| {
+            let mut m = Message::new(Platform::Youtube, Kind::Chat, "yt1");
+            m.login = login.into();
+            m.parts = vec![Part::text(text)];
+            m
+        };
+        let pending = vec![wait("a", "first"), wait("b", "@Mia hi 😂")];
+        assert_eq!(pick_echo(&pending, "me", &msg("me", "@Mia hi :face-with-tears-of-joy:")), (true, Some(1)), "emoji as shortcut");
+        assert_eq!(pick_echo(&pending, "me", &msg("me", "changed")), (true, Some(0)), "ours: the oldest");
+        assert_eq!(pick_echo(&pending, "me", &msg("other", "first")), (false, None), "someone else");
+        assert_eq!(pick_echo(&[], "me", &msg("me", "from the phone")), (true, None));
+        // Name not known yet: only the same, non-empty text.
+        assert_eq!(pick_echo(&pending, "", &msg("x", "first")), (false, Some(0)));
+        assert_eq!(pick_echo(&pending, "", &msg("x", "other")), (false, None));
+        assert_eq!(pick_echo(&[wait("c", "😂")], "", &msg("x", "👍")), (false, None));
+        // Our own local copy is never its own echo.
+        let mut local = msg("me", "first");
+        local.delivery = Some("pending".into());
+        assert_eq!(pick_echo(&pending, "me", &local), (false, None));
+    }
+
+    #[test]
+    fn recognises_own_messages() {
+        // Sent "@Mia hi 😂 ❤️", the reader gives the emoji back as text or as :shortcuts:.
+        assert_eq!(echo_key("@Mia hi 😂 ❤️"), "miahi");
+        assert_eq!(echo_key("@mia  HI ❤"), "miahi");
+        assert_eq!(echo_key("😂"), "");
+        assert_eq!(echo_key("hi :face-with-tears-of-joy: 10:30 :) a:b"), "hi1030ab");
+        let parts = vec![Part::text("@Mia hi "), Part::Emote { name: ":yt:".into(), url: String::new(), url2x: String::new(), provider: "youtube".into(), zero_width: false }];
+        assert_eq!(parts_text(&parts), "@Mia hi ");
     }
 }

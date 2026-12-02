@@ -68,12 +68,18 @@
     if (!changed) return;
     completion = null;
     applyState(state);
+    warmUp();
     if (!picker.hidden) {
       pickTab();
       renderTabs();
       renderGrid();
     }
     renderSuggestions();
+  }
+
+  /** YouTube sends through its chat page: have it loaded by the time the message is written. */
+  function warmUp() {
+    if (platform === 'youtube' && canSend('youtube')) api.send('reply:prewarm');
   }
 
   function cyclePlatform(dir) {
@@ -619,6 +625,7 @@
     state = p.state;
     setReplyIndex(-1);
     applyState(p.state);
+    warmUp();
     if (!picker.hidden) togglePicker(false);
     input.disabled = false;
     input.focus();
