@@ -21,7 +21,7 @@
 按下快捷键即可在游戏中回复：输入、按 Enter，马上回到游戏。**无需 Alt-Tab。**<br>
 非常轻量：Windows 安装包不到 **3 MB**，应用使用系统自带的 WebView，而不是自带一整个浏览器。
 
-<img src="docs/screenshots/overlay.png" width="100%" alt="显示在游戏上方的聊天叠加层">
+<img src="docs/showcase.gif" width="100%" alt="六个平台的聊天消息出现在叠加层中，按快捷键打开回复框，输入并发送回复">
 
 </div>
 
@@ -129,11 +129,11 @@
 
 | 按键 | 作用 |
 | --- | --- |
-| `Ctrl+Shift+Enter` | 在游戏中回复 |
-| `Ctrl+Shift+O` | 显示或隐藏叠加层 |
-| `Ctrl+Shift+L` | 移动叠加层并调整大小 |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | 在游戏中回复 |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | 显示或隐藏叠加层 |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | 移动叠加层并调整大小 |
 
-叠加层会吸附到屏幕边缘。继续拖动即可脱离，或按住 `Shift` 跳过吸附。
+叠加层会吸附到屏幕边缘。继续拖动即可脱离，或按住 <kbd>Shift</kbd> 跳过吸附。
 
 </td>
     <td width="50%" valign="top">
@@ -142,13 +142,13 @@
 
 | 按键 | 作用 |
 | --- | --- |
-| `Enter` | 发送并立即回到游戏 |
-| `Esc` | 取消（草稿会保留） |
-| `Tab` | 补全表情、`:emoji` 和 `@名字` |
-| `Ctrl+E` | 表情和 Emoji 选择器 |
-| `Ctrl+↑` / `Ctrl+↓` | 选择要回复的消息 |
-| `Ctrl+Tab` | 在 Twitch 和 YouTube 之间切换 |
-| `↑` | 找回之前发送的内容 |
+| <kbd>Enter</kbd> | 发送并立即回到游戏 |
+| <kbd>Esc</kbd> | 取消（草稿会保留） |
+| <kbd>Tab</kbd> | 补全表情、`:emoji` 和 `@名字` |
+| <kbd>Ctrl</kbd>+<kbd>E</kbd> | 表情和 Emoji 选择器 |
+| <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd> | 选择要回复的消息 |
+| <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | 在 Twitch 和 YouTube 之间切换 |
+| <kbd>↑</kbd> | 找回之前发送的内容 |
 
 </td>
   </tr>
@@ -168,9 +168,9 @@
 
 - **回复** 支持 Twitch 和 YouTube。Kick、CHZZK、SOOP 和哔哩哔哩为只读。哔哩哔哩不会向未登录的观众显示发送者昵称，所以昵称会被隐藏。要在 Twitch 回复，你需要一次性创建一个免费的 Twitch 客户端 ID，设置向导会一步步告诉你怎么做。要在 YouTube 回复，请在设置（YouTube 页面）中登录一次 YouTube。YouTube 每条消息最多 200 个字符，且没有回复线程，所以回复会以 @名字 开头。
 - 回复框打开时，游戏会短暂失去焦点。有些游戏会因此暂停或显示鼠标指针。
-- 带有反作弊并覆盖所有其他窗口的游戏可能会遮住叠加层。连按两次 `Ctrl+Shift+O` 通常可以让它重新出现。
+- 带有反作弊并覆盖所有其他窗口的游戏可能会遮住叠加层。连按两次 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> 通常可以让它重新出现。
 - 频道积分兑换只会在你自己的频道中显示（Twitch 的规定）。
-- 被 AutoMod 拦截的消息会显示在主播和房管的悬浮窗中，可在回复框中允许或拒绝（`Alt+A` / `Alt+D`）。从旧版本更新后，请退出 Twitch 并重新登录一次，以授予新权限。
+- 被 AutoMod 拦截的消息会显示在主播和房管的悬浮窗中，可在回复框中允许或拒绝（<kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>D</kbd>）。从旧版本更新后，请退出 Twitch 并重新登录一次，以授予新权限。
 - **macOS 和 Linux：** 发送回复后，请点击游戏窗口回到游戏（在 Windows 上会自动恢复焦点）。边缘吸附仅在 Windows 上可用。
 - **Linux：** 在 Linux 上无法对屏幕捕获隐藏叠加层，因此它会出现在 OBS 中。
 - 发现了问题？使用 **设置 → 帮助 → 报告问题**，它会为你收集诊断信息。
