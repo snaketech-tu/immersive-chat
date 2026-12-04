@@ -28,6 +28,8 @@
     'general.timestamps': 'タイムスタンプを表示',
     'general.waiting': '接続直後に「メッセージを待っています」を少しの間表示',
     'general.platformIcons': '複数のプラットフォームに接続しているときにアイコンを表示',
+    'general.viewerCount': '視聴者数を表示',
+    'general.viewerCountHint': '1 分ごとに更新されます。Twitch（ログイン時）、YouTube、Kick、CHZZK、SOOP に対応しています。Bilibili は視聴者数を公開していません。',
     'general.mentions': '自分へのメンションを含むメッセージを強調表示',
     'general.behaviour': '動作',
     'general.restoreFocus': '送信後に自動でゲームに戻る',

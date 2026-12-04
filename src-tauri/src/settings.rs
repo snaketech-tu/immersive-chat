@@ -26,6 +26,8 @@ pub struct General {
     /// Open the settings window every time the app starts.
     pub open_settings_on_start: bool,
     pub show_platform_icons: bool,
+    /// Show how many people watch each live channel (off by default).
+    pub show_viewer_count: bool,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -306,6 +308,7 @@ pub fn sanitize(input: &Value) -> Settings {
             launch_at_startup: g.bool("launchAtStartup", false),
             open_settings_on_start: g.bool("openSettingsOnStart", true),
             show_platform_icons: g.bool("showPlatformIcons", true),
+            show_viewer_count: g.bool("showViewerCount", false),
         },
         twitch: Twitch {
             channel: normalize_channel(&tw.str("channel", "", 200), "twitch.tv"),

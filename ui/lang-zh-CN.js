@@ -28,6 +28,8 @@
     'general.timestamps': '显示时间戳',
     'general.waiting': '连接后短暂显示“正在等待消息”',
     'general.platformIcons': '连接多个平台时显示平台图标',
+    'general.viewerCount': '显示观看人数',
+    'general.viewerCountHint': '每分钟更新一次。支持 Twitch（需登录）、YouTube、Kick、CHZZK 和 SOOP。Bilibili 不公开观看人数。',
     'general.mentions': '高亮提到你的消息',
     'general.behaviour': '行为',
     'general.restoreFocus': '发送后自动返回游戏',

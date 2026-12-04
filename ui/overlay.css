@@ -70,3 +70,27 @@ body.edit #resize {
   display: block; position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; z-index: 5;
   background: linear-gradient(135deg, transparent 50%, var(--accent) 50%); border-radius: 0 0 8px 0;
 }
+
+/* ---------- viewer counter (Settings → General, off by default): a small pill in the corner
+   away from the newest message, in the flow under the status line when that shows. */
+#viewers {
+  position: absolute; top: 6px; right: 8px; z-index: 3; pointer-events: none;
+  display: flex; align-items: center; gap: 8px; padding: 2px 9px 2px 7px; border-radius: 999px;
+  font-size: 0.78em; line-height: 1.5; white-space: nowrap; font-variant-numeric: tabular-nums;
+  font-family: 'Segoe UI', var(--cjk-font, system-ui), system-ui, sans-serif;
+  background: rgba(14, 14, 16, 0.62); color: #e4e4e7; opacity: var(--opacity, 1);
+}
+#viewers[hidden] { display: none; }
+#viewers .count { display: inline-flex; align-items: center; }
+#viewers .pf { width: 1.05em; height: 1.05em; border-radius: 0.25em; margin-right: 0.35em; }
+/* An eye, drawn in the text colour. */
+#viewers .eye {
+  width: 1.1em; height: 1.1em; margin-right: -2px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 5C6.5 5 2.7 9.3 1.5 12c1.2 2.7 5 7 10.5 7s9.3-4.3 10.5-7C21.3 9.3 17.5 5 12 5zm0 11.2a4.2 4.2 0 1 1 0-8.4 4.2 4.2 0 0 1 0 8.4zm0-2.2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+body.top-to-bottom #viewers { top: auto; bottom: 6px; }
+body.has-status #viewers, body.top-to-bottom.has-status #viewers { position: static; align-self: flex-end; margin: 6px 6px 0; }
+body.edit #viewers { top: 44px; }
+body.top-to-bottom.edit #viewers { top: auto; bottom: 28px; }
+/* Reading back puts a bar at the top; the custom source has its own page. */
+body.history #viewers, body.peek #viewers, body.custom-mode #viewers { display: none; }

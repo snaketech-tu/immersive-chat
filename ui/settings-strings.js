@@ -29,6 +29,8 @@ window.SETTINGS_STRINGS = {
     'general.timestamps': 'Show timestamps',
     'general.waiting': 'Show “waiting for messages” briefly after connecting',
     'general.platformIcons': 'Show platform icon when several platforms are connected',
+    'general.viewerCount': 'Show viewer count',
+    'general.viewerCountHint': 'Updates every minute. Works for Twitch (when logged in), YouTube, Kick, CHZZK and SOOP. Bilibili does not publish a viewer count.',
     'general.mentions': 'Highlight messages that mention you',
     'general.behaviour': 'Behaviour',
     'general.restoreFocus': 'Return to the game automatically after sending',
