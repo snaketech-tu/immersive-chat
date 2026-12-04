@@ -4,7 +4,7 @@
 
 # Immersive Chat
 
-**Twitch, YouTube, Kick, 치지직, SOOP, Bilibili 채팅을 게임 화면 바로 위에.<br>나만 볼 수 있습니다.**
+**Twitch, YouTube, Kick, 치지직, SOOP, Bilibili 채팅과 Discord 채널을 게임 화면 바로 위에.<br>나만 볼 수 있습니다.**
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · **한국어**
 
@@ -45,13 +45,13 @@
     </td>
     <td width="50%" valign="top">
       <b>Alt-Tab 없이 답장</b><br>
-      단축키를 누르면 게임 위에 답장 상자가 열립니다. Enter로 보내면 바로 게임으로 돌아갑니다. 답장은 Twitch와 YouTube로 보낼 수 있습니다.
+      단축키를 누르면 게임 위에 답장 상자가 열립니다. Enter로 보내면 바로 게임으로 돌아갑니다. 답장은 Twitch, YouTube, Discord로 보낼 수 있습니다.
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <b>여섯 플랫폼을 한 번에</b><br>
-      Twitch, YouTube, Kick에 치지직, SOOP, Bilibili까지 하나의 채팅으로 보여 주며 7TV, BetterTTV, FrankerFaceZ 이모티콘, 배지, 구독, 레이드, 채널 포인트를 지원합니다.
+      <b>일곱 플랫폼을 한 번에</b><br>
+      Twitch, YouTube, Kick에 치지직, SOOP, Bilibili, 원하는 Discord 채널까지 하나의 채팅으로 보여 주며 7TV, BetterTTV, FrankerFaceZ 이모티콘, 배지, 구독, 레이드, 채널 포인트를 지원합니다.
     </td>
     <td valign="top">
       <b>클릭 통과</b><br>
@@ -149,7 +149,7 @@
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | 이모티콘 및 이모지 선택 |
 | <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd> | 답장할 메시지 선택 |
 | <kbd>Page Up</kbd> / <kbd>Page Down</kbd> 또는 마우스 휠 | 채팅 기록 스크롤 (<kbd>Ctrl</kbd>+<kbd>End</kbd>로 실시간 채팅으로 돌아가기) |
-| <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Twitch와 YouTube 사이 전환 |
+| <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Twitch, YouTube, Discord 사이 전환 |
 | <kbd>↑</kbd> | 이전에 보낸 내용 불러오기 |
 
 </td>
@@ -168,7 +168,8 @@
 
 ## 알아 두면 좋은 점
 
-- **답장**은 Twitch와 YouTube에서 됩니다. Kick, 치지직, SOOP, Bilibili는 읽기 전용입니다. Bilibili는 로그인하지 않은 시청자에게 보낸 사람 이름을 가려서 보여 줍니다. Twitch에서 답장하려면 무료 Twitch 클라이언트 ID가 한 번 필요하며, 초기 설정에서 단계별로 안내합니다. YouTube에서 답장하려면 설정(YouTube 페이지)에서 YouTube에 한 번 로그인하세요. YouTube는 메시지당 200자까지이고 답장 스레드가 없어서, 답장은 @이름으로 시작합니다.
+- **답장**은 Twitch, YouTube, Discord에서 됩니다. Kick, 치지직, SOOP, Bilibili는 읽기 전용입니다. Bilibili는 로그인하지 않은 시청자에게 보낸 사람 이름을 가려서 보여 줍니다. Twitch에서 답장하려면 무료 Twitch 클라이언트 ID가 한 번 필요하며, 초기 설정에서 단계별로 안내합니다. YouTube에서 답장하려면 설정(YouTube 페이지)에서 YouTube에 한 번 로그인하세요. YouTube는 메시지당 200자까지이고 답장 스레드가 없어서, 답장은 @이름으로 시작합니다.
+- **Discord:** Discord는 내 계정으로 메시지를 읽는 것을 금지하므로, Immersive Chat은 직접 만든 봇으로 읽습니다. Discord 개발자 포털에서 한 번 만들고 "Message Content Intent"를 켠 다음, 토큰을 **설정 → 플랫폼 → Discord**에 붙여 넣고 서버에 초대하세요 (설정에서 단계별로 안내합니다). 답장은 봇의 이름으로 올라갑니다 (최대 2000자). 합계 10,000명이 넘는 사용자가 볼 수 있는 봇은 Discord로부터 메시지 접근 신청을 요청받을 수 있습니다.
 - 답장 상자가 열려 있는 동안 게임이 잠시 포커스를 잃습니다. 일부 게임은 이때 일시 정지하거나 커서를 표시합니다.
 - 다른 모든 창을 덮는 안티치트가 있는 게임에서는 오버레이가 가려질 수 있습니다. 보통 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>를 두 번 누르면 다시 나타납니다.
 - 채널 포인트 교환은 내 채널에서만 표시됩니다 (Twitch 규칙).

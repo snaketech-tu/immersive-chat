@@ -5,7 +5,7 @@
 # Immersive Chat
 
 **Your stream chat, right on top of your game. Only you can see it.**<br>
-Read Twitch, YouTube, Kick, CHZZK, SOOP and Bilibili in one overlay, and reply without ever leaving the game.
+Read Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili and a Discord channel in one overlay, and reply without ever leaving the game.
 
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
@@ -40,11 +40,11 @@ Read Twitch, YouTube, Kick, CHZZK, SOOP and Bilibili in one overlay, and reply w
     </td>
     <td width="33%" valign="top">
       <h3>Reply without Alt-Tab</h3>
-      One hotkey opens a reply box over the game. Type, press <kbd>Enter</kbd>, and the game has the focus again. Replies go to Twitch and YouTube.
+      One hotkey opens a reply box over the game. Type, press <kbd>Enter</kbd>, and the game has the focus again. Replies go to Twitch, YouTube and Discord.
     </td>
     <td width="33%" valign="top">
-      <h3>Six platforms, one chat</h3>
-      Every chat in one list, with 7TV, BetterTTV and FrankerFaceZ emotes, badges, subs, raids and channel points.
+      <h3>Seven platforms, one chat</h3>
+      Every chat in one list, plus a Discord channel of your choice, with 7TV, BetterTTV and FrankerFaceZ emotes, badges, subs, raids and channel points.
     </td>
   </tr>
 </table>
@@ -52,7 +52,7 @@ Read Twitch, YouTube, Kick, CHZZK, SOOP and Bilibili in one overlay, and reply w
 <div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/platforms-dark.svg">
-  <img src="docs/platforms-light.svg" alt="Twitch, YouTube, Kick, CHZZK, SOOP and Bilibili">
+  <img src="docs/platforms-light.svg" alt="Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili and Discord">
 </picture>
 </div>
 
@@ -161,7 +161,7 @@ The overlay snaps to screen edges. Keep dragging to pull it off again, or hold <
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Emote and emoji picker |
 | <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd> | Pick a message to reply to |
 | <kbd>Page Up</kbd> / <kbd>Page Down</kbd> or mouse wheel | Scroll back through the chat (<kbd>Ctrl</kbd>+<kbd>End</kbd> returns to live chat) |
-| <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Switch between Twitch and YouTube |
+| <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Switch between Twitch, YouTube and Discord |
 | <kbd>↑</kbd> | Bring back what you sent before |
 
 </td>
@@ -183,12 +183,21 @@ All hotkeys can be changed in the settings.
 ## Good to know
 
 <details>
-<summary><b>Replying on Twitch and YouTube</b></summary>
+<summary><b>Replying on Twitch, YouTube and Discord</b></summary>
 <br>
 
-Replying works for Twitch and YouTube. Kick, CHZZK, SOOP and Bilibili are read-only. To reply on Twitch you need a free Twitch Client ID once; the setup shows you how, step by step. To reply on YouTube, log in to YouTube once in the settings (YouTube page). YouTube allows 200 characters per message and has no reply threads, so a reply starts with @name.
+Replying works for Twitch, YouTube and Discord. Kick, CHZZK, SOOP and Bilibili are read-only. To reply on Twitch you need a free Twitch Client ID once; the setup shows you how, step by step. To reply on YouTube, log in to YouTube once in the settings (YouTube page). YouTube allows 200 characters per message and has no reply threads, so a reply starts with @name.
 
 While the reply box is open the game briefly loses focus. Some games pause or show the cursor then.
+</details>
+
+<details>
+<summary><b>Showing a Discord channel</b></summary>
+<br>
+
+Discord does not allow apps that read along with your own account, so Immersive Chat reads through a bot of your own. You create it once in the Discord Developer Portal, switch on "Message Content Intent", paste its token under **Settings → Platforms → Discord** and invite it to your server; the settings walk you through it. Then pick the channel from the list.
+
+Replies from the reply box are posted by the bot under its own name (up to 2000 characters), so the bot needs the "Send Messages" permission in that channel. Spoilers stay hidden in the overlay. Discord asks bots that can see more than 10,000 people in total to apply for message access, so for very large servers you may get a request from Discord after a while.
 </details>
 
 <details>

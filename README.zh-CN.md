@@ -4,7 +4,7 @@
 
 # Immersive Chat
 
-**把你的 Twitch、YouTube、Kick、CHZZK、SOOP 和哔哩哔哩聊天直接放在游戏画面上方。<br>只有你自己能看到。**
+**把你的 Twitch、YouTube、Kick、CHZZK、SOOP、哔哩哔哩聊天和一个 Discord 频道直接放在游戏画面上方。<br>只有你自己能看到。**
 
 [English](README.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md)
 
@@ -45,13 +45,13 @@
     </td>
     <td width="50%" valign="top">
       <b>无需 Alt-Tab 即可回复</b><br>
-      快捷键会在游戏上方打开回复框。按 Enter 发送后直接回到游戏。回复可以发送到 Twitch 和 YouTube。
+      快捷键会在游戏上方打开回复框。按 Enter 发送后直接回到游戏。回复可以发送到 Twitch、YouTube 和 Discord。
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <b>同时支持六个平台</b><br>
-      Twitch、YouTube、Kick 以及 CHZZK、SOOP 和哔哩哔哩合并在一个聊天中，支持 7TV、BetterTTV 和 FrankerFaceZ 表情、徽章、订阅、突袭和频道积分。
+      <b>同时支持七个平台</b><br>
+      Twitch、YouTube、Kick 以及 CHZZK、SOOP、哔哩哔哩和你选的 Discord 频道合并在一个聊天中，支持 7TV、BetterTTV 和 FrankerFaceZ 表情、徽章、订阅、突袭和频道积分。
     </td>
     <td valign="top">
       <b>点击穿透</b><br>
@@ -149,7 +149,7 @@
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | 表情和 Emoji 选择器 |
 | <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd> | 选择要回复的消息 |
 | <kbd>Page Up</kbd> / <kbd>Page Down</kbd> 或鼠标滚轮 | 向上翻看聊天记录（按 <kbd>Ctrl</kbd>+<kbd>End</kbd> 返回实时聊天） |
-| <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | 在 Twitch 和 YouTube 之间切换 |
+| <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | 在 Twitch、YouTube 和 Discord 之间切换 |
 | <kbd>↑</kbd> | 找回之前发送的内容 |
 
 </td>
@@ -168,7 +168,8 @@
 
 ## 须知
 
-- **回复** 支持 Twitch 和 YouTube。Kick、CHZZK、SOOP 和哔哩哔哩为只读。哔哩哔哩不会向未登录的观众显示发送者昵称，所以昵称会被隐藏。要在 Twitch 回复，你需要一次性创建一个免费的 Twitch 客户端 ID，设置向导会一步步告诉你怎么做。要在 YouTube 回复，请在设置（YouTube 页面）中登录一次 YouTube。YouTube 每条消息最多 200 个字符，且没有回复线程，所以回复会以 @名字 开头。
+- **回复** 支持 Twitch、YouTube 和 Discord。Kick、CHZZK、SOOP 和哔哩哔哩为只读。哔哩哔哩不会向未登录的观众显示发送者昵称，所以昵称会被隐藏。要在 Twitch 回复，你需要一次性创建一个免费的 Twitch 客户端 ID，设置向导会一步步告诉你怎么做。要在 YouTube 回复，请在设置（YouTube 页面）中登录一次 YouTube。YouTube 每条消息最多 200 个字符，且没有回复线程，所以回复会以 @名字 开头。
+- **Discord：** Discord 禁止用自己的账号读取消息，所以 Immersive Chat 通过你自己创建的机器人读取。在 Discord 开发者门户中创建一次，开启“Message Content Intent”，把令牌粘贴到 **设置 → 平台 → Discord**，再邀请它加入你的服务器（设置里有每一步的说明）。回复会以机器人的名字发出（最多 2000 个字符）。能看到总计超过 10,000 名用户的机器人，可能会被 Discord 要求申请消息访问权限。
 - 回复框打开时，游戏会短暂失去焦点。有些游戏会因此暂停或显示鼠标指针。
 - 带有反作弊并覆盖所有其他窗口的游戏可能会遮住叠加层。连按两次 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> 通常可以让它重新出现。
 - 频道积分兑换只会在你自己的频道中显示（Twitch 的规定）。

@@ -15,7 +15,7 @@
       <button data-tab="general"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span data-t="nav.general">Allgemein</span></button>
       <button data-tab="hotkeys"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></svg><span data-t="nav.hotkeys">Hotkeys</span></button>
       <button data-tab="themes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><span data-t="nav.themes">Themes</span></button>
-      <button data-tab="twitch" data-for="twitch youtube kick chzzk soop bilibili custom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4 1-4h-1A2.5 2.5 0 0 1 4 13.5z"/><path d="M8.5 8.5l2 1.5-2 1.5M13 11.5h2.5"/></svg><span data-t="nav.platforms">Plattformen</span></button>
+      <button data-tab="twitch" data-for="twitch youtube kick chzzk soop bilibili discord custom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4 1-4h-1A2.5 2.5 0 0 1 4 13.5z"/><path d="M8.5 8.5l2 1.5-2 1.5M13 11.5h2.5"/></svg><span data-t="nav.platforms">Plattformen</span></button>
       <button data-tab="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.3-2.4 3.6M12 17h.01"/></svg><span data-t="nav.help">Hilfe &amp; Fehler melden</span></button>
     </nav>
   </header>
@@ -30,6 +30,7 @@
         <button data-tab="chzzk"><span class="dot pf-icon-chzzk"></span><span class="sname">CHZZK</span><i class="sdot" data-pf="chzzk"></i></button>
         <button data-tab="soop"><span class="dot pf-icon-soop"></span><span class="sname">SOOP</span><i class="sdot" data-pf="soop"></i></button>
         <button data-tab="bilibili"><span class="dot pf-icon-bilibili"></span><span class="sname">Bilibili</span><i class="sdot" data-pf="bilibili"></i></button>
+        <button data-tab="discord"><span class="dot pf-icon-discord"></span><span class="sname">Discord</span><i class="sdot" data-pf="discord"></i></button>
         <button data-tab="custom"><span class="dot dot-custom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg></span><span class="sname" data-t="nav.custom">Eigene Quelle</span></button>
       </div>
     </div>
@@ -239,6 +240,42 @@
         <label class="toggle"><input type="checkbox" data-s="bilibili.events" /><span data-t="bilibili.events">Super Chats und neue Guards (舰长) anzeigen</span></label>
         <label class="toggle"><input type="checkbox" data-s="bilibili.hideBadges" /><span data-t="common.hideBadges">Abzeichen ausblenden</span></label>
         <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="bilibili.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
+      </div>
+    </section>
+
+    <!-- ======================================================= DISCORD -->
+    <section id="tab-discord" class="source" hidden>
+      <h1>Discord</h1>
+      <div class="card">
+        <h2 data-t="discord.bot">Bot</h2>
+        <p class="hint" data-t="discord.botHint">Discord verbietet Programme, die mit deinem eigenen Konto mitlesen. Darum liest Immersive Chat über einen eigenen Bot, den du einmal anlegst (etwa drei Minuten):</p>
+        <ol class="steps discord-setup">
+          <li data-t="discord.step1">Im <a href="#" data-link="https://discord.com/developers/applications">Discord Developer Portal</a> auf „New Application“ klicken und einen Namen vergeben, z. B. „Immersive Chat“.</li>
+          <li data-t="discord.step2">Links „Bot“ öffnen und unter „Privileged Gateway Intents“ <b>Message Content Intent</b> einschalten, dann speichern.</li>
+          <li data-t="discord.step3">Auf derselben Seite „Reset Token“ klicken, den Token kopieren und hier einfügen.</li>
+        </ol>
+        <label class="field discord-setup"><span data-t="discord.token">Bot-Token</span><input type="password" id="discord-token" spellcheck="false" autocomplete="off" placeholder="MTI…" /></label>
+        <div class="row buttons">
+          <button id="btn-discord-connect" class="primary" data-t="discord.connect">Bot verbinden</button>
+          <button id="btn-discord-invite" class="primary" hidden data-t="discord.invite">Bot auf einen Server einladen</button>
+          <button id="btn-discord-remove" hidden data-t="discord.remove">Bot entfernen</button>
+          <span id="discord-status"></span>
+        </div>
+        <p class="hint" id="discord-intent" hidden></p>
+      </div>
+      <div class="card">
+        <h2 data-t="discord.channelTitle">Kanal</h2>
+        <p class="hint" data-t="discord.channelHint">Hier stehen die Server, auf die du den Bot eingeladen hast. Der Bot muss den Kanal sehen dürfen.</p>
+        <label class="field"><span data-t="discord.channel">Kanal</span><select id="discord-channel"></select></label>
+        <div class="row buttons"><button id="btn-discord-refresh" data-t="discord.refresh">Liste neu laden</button><span id="discord-list-status"></span></div>
+        <div class="fade-row">
+          <label class="toggle"><input type="checkbox" data-s="discord.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
+          <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="3600" data-s="discord.fadeTimeout" /></label>
+        </div>
+        <label class="toggle"><input type="checkbox" data-s="discord.events" /><span data-t="discord.events">Beitritte und Server-Boosts anzeigen</span></label>
+        <label class="toggle"><input type="checkbox" data-s="discord.hideBadges" /><span data-t="discord.hideBadges">Bot-Abzeichen ausblenden</span></label>
+        <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="discord.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
+        <p class="hint" data-t="discord.replyHint">Antworten aus dem Antwortfenster schickt der Bot unter seinem Namen in den Kanal, bis 2000 Zeichen. Dafür braucht er dort das Recht „Nachrichten senden“.</p>
       </div>
     </section>
 

@@ -2,7 +2,7 @@
 
 /* Shared rendering helpers for the overlay and reply windows (plain browser script). */
 (function () {
-  const BADGE_LABEL = { broadcaster: 'B', moderator: 'M', vip: 'V', subscriber: 'S', founder: 'F', staff: 'T', partner: 'P' };
+  const BADGE_LABEL = { broadcaster: 'B', moderator: 'M', vip: 'V', subscriber: 'S', founder: 'F', staff: 'T', partner: 'P', bot: 'APP' };
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -73,7 +73,7 @@
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   }
 
-  const PLATFORM_NAME = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', chzzk: 'CHZZK', soop: 'SOOP', bilibili: 'Bilibili' };
+  const PLATFORM_NAME = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', chzzk: 'CHZZK', soop: 'SOOP', bilibili: 'Bilibili', discord: 'Discord' };
 
   /**
    * Build the DOM node for one chat message.

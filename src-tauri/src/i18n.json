@@ -172,7 +172,21 @@
   "held.more": "+{n} weitere",
   "held.gone": "Diese Nachricht wurde schon bearbeitet oder ist abgelaufen.",
   "held.notModerator": "Nur Streamer und Moderatoren können zurückgehaltene Nachrichten zulassen oder ablehnen.",
-  "held.failed": "Twitch hat die Entscheidung nicht angenommen ({detail})."
+  "held.failed": "Twitch hat die Entscheidung nicht angenommen ({detail}).",
+  "discord.badToken": "Discord hat den Bot-Token nicht angenommen. Kopiere einen neuen im Developer Portal (Bot, Reset Token).",
+  "discord.intentOff": "Der Bot darf noch keine Nachrichten lesen. Schalte im Developer Portal unter Bot „Message Content Intent“ ein.",
+  "discord.notInServer": "{bot} ist nicht (mehr) auf diesem Server. Lade ihn in den Discord-Einstellungen erneut ein.",
+  "discord.noChannel": "{bot} sieht diesen Kanal nicht. Gib ihm dort das Recht „Kanal ansehen“.",
+  "discord.cannotWrite": "{bot} darf in diesem Kanal nicht schreiben. Gib ihm dort das Recht „Nachrichten senden“.",
+  "discord.slowDown": "Discord bittet um eine Pause. Versuche es in ein paar Sekunden noch mal.",
+  "discord.noBot": "Noch kein Discord-Bot eingerichtet.",
+  "discord.noChannelSet": "Noch kein Discord-Kanal ausgewählt.",
+  "discord.joined": "{user} ist dem Server beigetreten",
+  "discord.boosted": "{user} hat den Server geboostet",
+  "reply.placeholderDiscord": "Nachricht an #{channel} als {bot} …",
+  "reply.placeholderDiscordAnon": "Nachricht auf Discord …",
+  "reply.discordSetup": "Zum Schreiben auf Discord richte in den Einstellungen einen Bot ein.",
+  "reply.discordOffline": "Discord ist noch nicht verbunden."
  },
  "en": {
   "tray.connected": "Connected",
@@ -347,6 +361,20 @@
   "held.more": "+{n} more",
   "held.gone": "This message was already handled or has expired.",
   "held.notModerator": "Only the broadcaster and moderators can allow or deny held messages.",
-  "held.failed": "Twitch did not accept the decision ({detail})."
+  "held.failed": "Twitch did not accept the decision ({detail}).",
+  "discord.badToken": "Discord did not accept the bot token. Copy a new one from the developer portal (Bot, Reset Token).",
+  "discord.intentOff": "The bot may not read messages yet. In the developer portal, under Bot, switch on \"Message Content Intent\".",
+  "discord.notInServer": "{bot} is not in this server (any more). Invite it again from the Discord settings.",
+  "discord.noChannel": "{bot} cannot see this channel. Give it the \"View Channel\" permission there.",
+  "discord.cannotWrite": "{bot} may not write in this channel. Give it the \"Send Messages\" permission there.",
+  "discord.slowDown": "Discord asks to slow down. Try again in a few seconds.",
+  "discord.noBot": "No Discord bot set up yet.",
+  "discord.noChannelSet": "No Discord channel picked yet.",
+  "discord.joined": "{user} joined the server",
+  "discord.boosted": "{user} boosted the server",
+  "reply.placeholderDiscord": "Message #{channel} as {bot} …",
+  "reply.placeholderDiscordAnon": "Message on Discord …",
+  "reply.discordSetup": "To write to Discord, set up a bot in the settings.",
+  "reply.discordOffline": "Discord is not connected yet."
  }
 }

@@ -76,11 +76,11 @@ button:disabled { opacity: 0.45; cursor: default; filter: none; transform: none;
 .toggle input:disabled { opacity: 0.4; cursor: default; }
 
 /* ---------- text fields */
-input[type=text], input[type=url], input[type=number], select, textarea {
+input[type=text], input[type=password], input[type=url], input[type=number], select, textarea {
   font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line-2); border-radius: var(--radius-sm);
   padding: 8px 11px; transition: border-color 0.15s, box-shadow 0.15s;
 }
-input[type=text]:hover, input[type=url]:hover, input[type=number]:hover, select:hover, textarea:hover { border-color: rgba(255, 255, 255, 0.2); }
+input[type=text]:hover, input[type=password]:hover, input[type=url]:hover, input[type=number]:hover, select:hover, textarea:hover { border-color: rgba(255, 255, 255, 0.2); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
 input::placeholder, textarea::placeholder { color: #5f5f6b; }
 select { cursor: pointer; }
@@ -91,14 +91,14 @@ summary { cursor: pointer; color: var(--muted); }
 summary:hover { color: var(--text); }
 
 .dot { width: 16px; height: 16px; border-radius: 5px; display: inline-block; flex-shrink: 0; position: relative; }
-.dot.pf-icon-twitch, .dot.pf-icon-youtube, .dot.pf-icon-kick, .dot.pf-icon-chzzk, .dot.pf-icon-soop, .dot.pf-icon-bilibili { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
+.dot.pf-icon-twitch, .dot.pf-icon-youtube, .dot.pf-icon-kick, .dot.pf-icon-chzzk, .dot.pf-icon-soop, .dot.pf-icon-bilibili, .dot.pf-icon-discord { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
 
 #device-box { margin-top: 12px; padding: 16px; border-radius: 12px; background: var(--accent-soft); border: 1px dashed rgba(169, 112, 255, 0.6); }
 #device-box p { margin: 0 0 8px; }
 .code { font-size: 30px; font-weight: 800; letter-spacing: 0.25em; color: #fff; margin-bottom: 12px; font-family: 'Cascadia Code', Consolas, monospace; user-select: all; }
-#auth-status, #yt-auth-status { color: var(--muted); }
-#auth-status.ok, #yt-auth-status.ok { color: var(--ok); }
-#auth-status.err, #yt-auth-status.err { color: var(--bad); }
+#auth-status, #yt-auth-status, #discord-status { color: var(--muted); }
+#auth-status.ok, #yt-auth-status.ok, #discord-status.ok { color: var(--ok); }
+#auth-status.err, #yt-auth-status.err, #discord-status.err { color: var(--bad); }
 
 select {
   -webkit-appearance: none; appearance: none; padding-right: 34px;

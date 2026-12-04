@@ -65,6 +65,7 @@ pub enum Platform {
     Chzzk,
     Soop,
     Bilibili,
+    Discord,
 }
 
 impl Platform {
@@ -76,6 +77,7 @@ impl Platform {
             Platform::Chzzk => "chzzk",
             Platform::Soop => "soop",
             Platform::Bilibili => "bilibili",
+            Platform::Discord => "discord",
         }
     }
 }

@@ -29,9 +29,9 @@ The screenshots in [`docs/screenshots`](screenshots) were taken this way.
 - The overlay is a frameless, transparent window that ignores clicks and never takes focus. Capture protection is Windows' `WDA_EXCLUDEFROMCAPTURE`, which is why OBS & co. can't see it.
 - **Focus back to the game**: when the hotkey is pressed, the app remembers the foreground window (the game) and brings it back with `SetForegroundWindow` after sending.
 - **Twitch**: IRC over WebSocket, login via the OAuth *Device Code Flow* (no client secret, no local server), token encrypted with Windows DPAPI, channel points and AutoMod's held messages (`automod.message.hold` / `automod.message.update` v2, scope `moderator:manage:automod`, broadcaster or moderator) via an EventSub WebSocket; allow / deny goes through Helix `POST /moderation/automod/message`. Sending stays under Twitch's limit (20 messages per 30 s, 100 as mod/VIP/broadcaster) and blocks an identical message within 30 s; messages Twitch still refuses are struck through in the overlay with the reason.
-- **YouTube**: the live chat endpoint of the YouTube website (polling). **Kick**: Kick's public Pusher WebSocket; if Cloudflare blocks the channel lookup, a hidden browser window loads it like a normal browser. **CHZZK**, **SOOP** and **Bilibili**: the chat websockets their own websites use (CHZZK `kr-ssN.chat.naver.com`, SOOP's player chat socket, Bilibili's danmaku socket with a WBI-signed lookup); they share one reconnect loop (`platforms::Runner`). All of these are read without an official API, so a site change may need an update.
+- **YouTube**: the live chat endpoint of the YouTube website (polling). **Kick**: Kick's public Pusher WebSocket; if Cloudflare blocks the channel lookup, a hidden browser window loads it like a normal browser. **CHZZK**, **SOOP** and **Bilibili**: the chat websockets their own websites use (CHZZK `kr-ssN.chat.naver.com`, SOOP's player chat socket, Bilibili's danmaku socket with a WBI-signed lookup); they share one reconnect loop (`platforms::Runner`). All of these are read without an official API, so a site change may need an update. **Discord**: the official Gateway and REST API through a bot the user creates (Discord forbids automating user accounts); the token is stored encrypted like the Twitch login (`discord-bot.bin`), never in the settings file. Debug builds can be pointed at a stand-in server with `IMMERSIVE_CHAT_DISCORD_API` and `IMMERSIVE_CHAT_DISCORD_GATEWAY`.
 - Twitch chat commands like `/ban` don't work for third-party apps; `/me` does.
-- **Security**: only the app's own pages can talk to the Rust side, and each one only for what it needs. Links open in the browser only if they are https links to Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili or GitHub. The Twitch token never appears in logs or diagnostics.
+- **Security**: only the app's own pages can talk to the Rust side, and each one only for what it needs. Links open in the browser only if they are https links to Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili, Discord or GitHub. The Twitch login and the Discord bot token never appear in logs or diagnostics.
 - Settings: `%APPDATA%/de.snaketech.immersivechat/settings.json` (deleting it resets everything).
 
 ## Project layout
@@ -39,7 +39,7 @@ The screenshots in [`docs/screenshots`](screenshots) were taken this way.
 ```
 src-tauri/src/app.rs        windows, tray, hotkeys, login, link to the UI
 src-tauri/src/twitch/       chat, login, Helix, badges, 7TV/BTTV/FFZ, channel points, AutoMod, send safety
-src-tauri/src/platforms/    YouTube, Kick, CHZZK, SOOP and Bilibili
+src-tauri/src/platforms/    YouTube, Kick, CHZZK, SOOP, Bilibili and Discord
 src-tauri/src/power.rs      detects waking from sleep
 src-tauri/src/snap.rs       edge snapping while moving the overlay
 src-tauri/src/demo.rs       demo messages (IMMERSIVE_CHAT_DEMO=1)

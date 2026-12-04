@@ -4,7 +4,7 @@
 
 # Immersive Chat
 
-**Twitch、YouTube、Kick、CHZZK、SOOP、Bilibili のチャットを、ゲーム画面の上にそのまま表示。<br>見えるのはあなただけです。**
+**Twitch、YouTube、Kick、CHZZK、SOOP、Bilibili のチャットと Discord チャンネルを、ゲーム画面の上にそのまま表示。<br>見えるのはあなただけです。**
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語** · [한국어](README.ko.md)
 
@@ -45,13 +45,13 @@
     </td>
     <td width="50%" valign="top">
       <b>Alt-Tab なしで返信</b><br>
-      ホットキーでゲームの上に返信ボックスが開きます。Enter で送信すると、そのままゲームに戻ります。返信は Twitch と YouTube に送れます。
+      ホットキーでゲームの上に返信ボックスが開きます。Enter で送信すると、そのままゲームに戻ります。返信は Twitch、YouTube、Discord に送れます。
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <b>6 つのプラットフォームを同時に</b><br>
-      Twitch、YouTube、Kick に加えて CHZZK、SOOP、Bilibili も 1 つのチャットにまとめて表示。7TV、BetterTTV、FrankerFaceZ のエモート、バッジ、サブスク、レイド、チャンネルポイントにも対応しています。
+      <b>7 つのプラットフォームを同時に</b><br>
+      Twitch、YouTube、Kick に加えて CHZZK、SOOP、Bilibili、好きな Discord チャンネルも 1 つのチャットにまとめて表示。7TV、BetterTTV、FrankerFaceZ のエモート、バッジ、サブスク、レイド、チャンネルポイントにも対応しています。
     </td>
     <td valign="top">
       <b>クリックを通す</b><br>
@@ -149,7 +149,7 @@
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | エモートと絵文字の選択 |
 | <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd> | 返信するメッセージを選ぶ |
 | <kbd>Page Up</kbd> / <kbd>Page Down</kbd> またはマウスホイール | チャット履歴をさかのぼる（<kbd>Ctrl</kbd>+<kbd>End</kbd> でライブに戻る） |
-| <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Twitch と YouTube を切り替える |
+| <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Twitch、YouTube、Discord を切り替える |
 | <kbd>↑</kbd> | 以前に送った内容を呼び出す |
 
 </td>
@@ -168,7 +168,8 @@
 
 ## 知っておきたいこと
 
-- **返信** は Twitch と YouTube で使えます。Kick、CHZZK、SOOP、Bilibili は閲覧のみです。Bilibili はログインしていない視聴者には送信者の名前を伏せて表示します。Twitch で返信するには無料の Twitch クライアント ID が一度だけ必要です。セットアップで手順を一つずつ説明します。YouTube で返信するには、設定（YouTube のページ）で一度 YouTube にログインします。YouTube は 1 メッセージ 200 文字までで、返信スレッドがないため、返信は @名前 で始まります。
+- **返信** は Twitch、YouTube、Discord で使えます。Kick、CHZZK、SOOP、Bilibili は閲覧のみです。Bilibili はログインしていない視聴者には送信者の名前を伏せて表示します。Twitch で返信するには無料の Twitch クライアント ID が一度だけ必要です。セットアップで手順を一つずつ説明します。YouTube で返信するには、設定（YouTube のページ）で一度 YouTube にログインします。YouTube は 1 メッセージ 200 文字までで、返信スレッドがないため、返信は @名前 で始まります。
+- **Discord：** Discord では自分のアカウントでの読み取りが禁止されているため、Immersive Chat は自分で作るボットを通して読み取ります。Discord Developer Portal で一度作成して「Message Content Intent」をオンにし、トークンを **設定 → プラットフォーム → Discord** に貼り付けてサーバーに招待します（設定で手順を案内します）。返信はボットの名前で投稿されます（最大 2000 文字）。合計 10,000 人を超えるユーザーが見られるボットは、Discord にメッセージアクセスの申請を求められることがあります。
 - 返信ボックスを開いている間、ゲームは一時的にフォーカスを失います。ゲームによっては一時停止したり、カーソルが表示されたりします。
 - 他のすべてのウィンドウを覆うアンチチート付きのゲームでは、オーバーレイが隠れることがあります。たいていは <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> を 2 回押すと戻ります。
 - チャンネルポイントの引き換えは自分のチャンネルでのみ表示されます（Twitch のルール）。

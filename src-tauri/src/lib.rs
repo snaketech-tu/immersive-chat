@@ -1,4 +1,4 @@
-//! Immersive Chat: Twitch, YouTube, Kick, CHZZK, SOOP and Bilibili chat as an overlay over the game that screen
+//! Immersive Chat: Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili and Discord chat as an overlay over the game that screen
 //! capture can't see, plus a quick reply box that hands the focus back to the game.
 
 pub mod app;

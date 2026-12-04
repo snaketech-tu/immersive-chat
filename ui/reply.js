@@ -47,8 +47,8 @@
 
   // ------------------------------------------------------------------ platforms
   // The platforms the box can write to, in the order of the buttons in the head.
-  const SENDABLE = ['twitch', 'youtube'];
-  const PLATFORM_NAME = { twitch: 'Twitch', youtube: 'YouTube' };
+  const SENDABLE = ['twitch', 'youtube', 'discord'];
+  const PLATFORM_NAME = { twitch: 'Twitch', youtube: 'YouTube', discord: 'Discord' };
 
   /** The platforms to offer: the ones that are switched on, else Twitch (whose notices explain what is missing). */
   function sendable() {
@@ -57,7 +57,7 @@
     return on.length ? on : ['twitch'];
   }
 
-  const limitFor = (pf) => state.maxLength?.[pf] || (pf === 'youtube' ? 200 : 500);
+  const limitFor = (pf) => state.maxLength?.[pf] || ({ youtube: 200, discord: 2000 })[pf] || 500;
   const usable = (m) => sendable().includes(m.platform);
 
   function setPlatform(pf) {
@@ -103,7 +103,7 @@
       const st = p[id]?.state;
       b.appendChild(UI.el('span', `dot ${st === 'connected' ? 'ok' : st === 'error' ? 'bad' : 'wait'}`));
       if (list.length > 1) b.appendChild(UI.el('span', `pf pf-icon-${id}`));
-      const label = id === 'twitch' && state.twitchChannel ? `#${state.twitchChannel}` : PLATFORM_NAME[id];
+      const label = id === 'twitch' && state.twitchChannel ? `#${state.twitchChannel}` : id === 'discord' && state.discord?.channel ? `#${state.discord.channel}` : PLATFORM_NAME[id];
       b.appendChild(UI.el('span', 'label', label));
       b.title = list.length > 1 ? `${PLATFORM_NAME[id]} (${t('key.ctrl')}+Tab)` : PLATFORM_NAME[id];
       b.addEventListener('mousedown', (e) => e.preventDefault());
@@ -343,7 +343,7 @@
     if (action) noticeTab = action;
   }
 
-  const canSend = (pf) => (pf === 'youtube' ? !!state.youtube?.canSend : !!state.canSend);
+  const canSend = (pf) => (pf === 'youtube' ? !!state.youtube?.canSend : pf === 'discord' ? !!state.discord?.canSend : !!state.canSend);
 
   function applyState(st) {
     state = st;
@@ -360,6 +360,12 @@
       input.placeholder = account ? t('reply.placeholderYoutube', { account }) : t('reply.placeholderYoutubeAnon');
       if (!yt.loggedIn) showNotice(t('reply.youtubeLogin'), { action: 'youtube' });
       else if (!yt.canSend) showNotice(t('reply.youtubeNoStream'), { error: false });
+      else showNotice('');
+    } else if (platform === 'discord') {
+      const dc = st.discord || {};
+      input.placeholder = dc.channel ? t('reply.placeholderDiscord', { channel: dc.channel, bot: dc.bot || '' }) : t('reply.placeholderDiscordAnon');
+      if (!dc.bot) showNotice(t('reply.discordSetup'), { action: 'discord' });
+      else if (!dc.canSend) showNotice(t('reply.discordOffline'), { error: false, action: st.platforms?.discord?.state === 'error' ? 'discord' : null });
       else showNotice('');
     } else {
       const channel = st.twitchChannel;

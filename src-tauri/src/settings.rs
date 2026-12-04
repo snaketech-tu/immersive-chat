@@ -78,6 +78,39 @@ pub struct Kick {
     pub events: bool,
 }
 
+/// Discord: the channel picked in the settings (by id), with the names to show for it. The
+/// bot's token is not kept here but encrypted in its own file (see `platforms::discord`).
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Discord {
+    #[serde(flatten)]
+    pub base: Kick,
+    pub guild: String,
+    pub guild_name: String,
+    pub channel_name: String,
+}
+
+impl Discord {
+    /// "Server › #channel", for the status line and notices.
+    pub fn label(&self) -> String {
+        match (self.guild_name.is_empty(), self.channel_name.is_empty()) {
+            (_, true) => self.base.channel.clone(),
+            (true, false) => format!("#{}", self.channel_name),
+            (false, false) => format!("{} › #{}", self.guild_name, self.channel_name),
+        }
+    }
+}
+
+/// A Discord id (snowflake): digits only.
+fn snowflake(v: &str) -> String {
+    let v = v.trim();
+    if !v.is_empty() && v.len() <= 25 && v.chars().all(|c| c.is_ascii_digit()) {
+        v.into()
+    } else {
+        String::new()
+    }
+}
+
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct CustomSource {
     pub enabled: bool,
@@ -129,6 +162,7 @@ pub struct Settings {
     pub chzzk: Kick,
     pub soop: Kick,
     pub bilibili: Kick,
+    pub discord: Discord,
     pub custom_source: CustomSource,
     pub theme: String,
     pub themes: Vec<Value>,
@@ -340,6 +374,13 @@ pub fn sanitize(input: &Value) -> Settings {
         chzzk: read_only_source(&s.get("chzzk"), normalize_chzzk(&s.get("chzzk").str("channel", "", 300))),
         soop: read_only_source(&s.get("soop"), normalize_soop(&s.get("soop").str("channel", "", 300))),
         bilibili: read_only_source(&s.get("bilibili"), normalize_bilibili(&s.get("bilibili").str("channel", "", 300))),
+        discord: {
+            let d = s.get("discord");
+            let channel = snowflake(&d.str("channel", "", 30));
+            let guild = if channel.is_empty() { String::new() } else { snowflake(&d.str("guild", "", 30)) };
+            let named = |k: &str| if channel.is_empty() { String::new() } else { d.str(k, "", 100) };
+            Discord { guild_name: named("guildName"), channel_name: named("channelName"), base: read_only_source(&d, channel), guild }
+        },
         custom_source: CustomSource { enabled: cs.bool("enabled", false), url: sanitize_url(&cs.str("url", "", 2000)) },
         theme: Some(s.str("theme", "default", 80)).filter(|t| !t.is_empty()).unwrap_or_else(|| "default".into()),
         themes: input
@@ -384,6 +425,7 @@ impl Settings {
             P::Chzzk => Some(&self.chzzk),
             P::Soop => Some(&self.soop),
             P::Bilibili => Some(&self.bilibili),
+            P::Discord => Some(&self.discord.base),
             P::Twitch | P::Youtube => None,
         }
     }
