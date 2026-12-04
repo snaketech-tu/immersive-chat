@@ -19,6 +19,7 @@
  "overlay.edit": "ドラッグで移動 · 右下の角でサイズ変更",
  "overlay.done": "完了",
  "overlay.history": "チャット履歴 · Ctrl+End でライブチャットに戻る",
+ "overlay.historyKeys": "チャット履歴 · Page Up/Down でスクロール · Esc で閉じる",
  "overlay.newer": "新着メッセージ {count} 件",
  "overlay.newerOne": "新着メッセージ 1 件",
  "state.connecting": "接続中…",

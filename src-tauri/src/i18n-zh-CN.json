@@ -19,6 +19,7 @@
  "overlay.edit": "拖动以移动 · 拖动右下角调整大小",
  "overlay.done": "完成",
  "overlay.history": "聊天记录 · 按 Ctrl+End 返回实时聊天",
+ "overlay.historyKeys": "聊天记录 · Page Up/Down 滚动 · Esc 关闭",
  "overlay.newer": "{count} 条新消息",
  "overlay.newerOne": "1 条新消息",
  "state.connecting": "正在连接…",

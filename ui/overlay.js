@@ -31,7 +31,6 @@
     document.getElementById('edit-title').textContent = t('overlay.edit');
     document.getElementById('edit-done').textContent = t('overlay.done');
     document.body.classList.toggle('no-ts', !s.general.showTimestamps);
-    historyBar.textContent = t('overlay.history');
     updateNewer();
     if (flipped) {
       setBack(false);
@@ -155,6 +154,7 @@
   // While reading back, the message at the top of the view stays put whatever else changes
   // size: new messages, removed ones, emotes and avatars that finish loading.
   let anchor = null;
+  let peek = false; // the chat history hotkey is on
   const BACK_LIMIT = 500; // even while reading back, the list stops growing here
 
   const distance = () => Math.abs(scroller.scrollTop);
@@ -195,6 +195,8 @@
   function updateNewer() {
     newer.textContent = unseen === 1 ? t('overlay.newerOne') : t('overlay.newer', { count: unseen });
     newer.hidden = !back || !unseen;
+    // The bar names the keys of whatever is scrolling: the history hotkey or the reply box.
+    historyBar.textContent = t(peek ? 'overlay.historyKeys' : 'overlay.history');
   }
 
   function setBack(on) {
@@ -209,9 +211,24 @@
       olderDone = false;
       trim();
       // Faded messages showed again while reading; give them their time again from now.
-      if (!document.body.classList.contains('reply-mode')) {
-        for (const n of messageNodes()) if (!n.classList.contains('faded')) scheduleFade(n, Date.now());
-      }
+      if (!document.body.classList.contains('reply-mode') && !peek) restartFades();
+    }
+    updateNewer();
+    updateWaiting();
+  }
+
+  function restartFades() {
+    for (const n of messageNodes()) if (!n.classList.contains('faded')) scheduleFade(n, Date.now());
+  }
+
+  /** The chat history hotkey: every message shows again, its keys scroll. When the reply box
+   *  takes over (keepView) the view stays where it is. */
+  function setPeek({ active, keepView }) {
+    peek = Boolean(active);
+    document.body.classList.toggle('peek', peek);
+    if (!peek && !keepView) {
+      toNewest();
+      if (!document.body.classList.contains('reply-mode')) restartFades();
     }
     updateNewer();
     updateWaiting();
@@ -387,6 +404,7 @@
   });
   on('overlay:edit-mode', setEdit);
   on('overlay:scroll', (p) => scrollHistory(p || {}));
+  on('overlay:history', setPeek);
   on('overlay:reply-mode', ({ active }) => {
     document.body.classList.toggle('reply-mode', active);
     if (!active) {

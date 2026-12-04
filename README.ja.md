@@ -132,6 +132,7 @@
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | ゲームから返信 |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | オーバーレイの表示 / 非表示 |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | オーバーレイの移動とサイズ変更 |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | ゲーム上でチャット履歴を表示（<kbd>Page Up</kbd> / <kbd>Page Down</kbd> でスクロール、<kbd>Esc</kbd> で閉じる） |
 
 オーバーレイは画面の端に吸着します。そのままドラッグを続けると離れ、<kbd>Shift</kbd> を押しながらだと吸着しません。
 
