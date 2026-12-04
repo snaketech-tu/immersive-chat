@@ -111,8 +111,9 @@ pub(crate) async fn chzzk(channel: &str) -> Result<Option<u64>, String> {
     }
 }
 
-/// Kick's browser fallback opens a hidden page; while gaming, do that at most this often.
-const KICK_FALLBACK_EVERY: Duration = Duration::from_secs(300);
+/// Kick's bot protection refuses the app's own HTTP client on many PCs, so the count usually
+/// comes through the browser fallback, a hidden page. While gaming, open it at most this often.
+const KICK_FALLBACK_EVERY: Duration = Duration::from_secs(120);
 static KICK_FALLBACK_LAST: Mutex<Option<Instant>> = Mutex::new(None);
 
 pub(crate) async fn kick(channel: &str, fallback: Option<&BrowserJson>) -> Result<Option<u64>, String> {
