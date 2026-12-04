@@ -6,6 +6,7 @@
   const input = $('input');
   const count = $('count');
   const suggestBox = $('suggest');
+  const foot = $('foot');
   const picker = $('picker');
   const pickerBtn = $('picker-btn');
   const sendBtn = $('send-btn');
@@ -188,28 +189,51 @@
   }
 
   // ------------------------------------------------------------------ suggestions (chips)
+  let chipsKey = ''; // the chips on screen, so unchanged ones are not rebuilt (no image flicker while typing)
   function renderSuggestions() {
     const { word } = currentWord();
-    suggestions = completion ? completion.items : candidatesFor(word).slice(0, 8);
-    suggestBox.replaceChildren();
-    suggestBox.hidden = suggestions.length === 0;
-    suggestions.slice(0, 8).forEach((c, i) => {
-      const b = UI.el('button', 'chip');
-      b.type = 'button';
-      b.tabIndex = -1;
-      if (completion && completion.index === i) b.classList.add('sel');
-      if (c.url) b.appendChild(UI.img(c.url, c.url2x, c.label));
-      else if (c.char) b.appendChild(UI.el('span', 'emo', c.char));
-      b.appendChild(UI.el('span', '', c.label));
-      b.addEventListener('mousedown', (e) => e.preventDefault());
-      b.addEventListener('click', () => {
-        const w = completion ? { start: completion.start, end: completion.end } : currentWord();
-        completion = null;
-        replaceRange(w.start, w.end, c.insert);
-        renderSuggestions();
+    // The picker has its own search: no chips under it, the hints stay.
+    suggestions = !picker.hidden ? [] : completion ? completion.items : candidatesFor(word);
+    // Keep the old chips while they fade out, so the slot does not flash empty.
+    foot.classList.toggle('suggesting', suggestions.length > 0);
+    if (!suggestions.length) return;
+    const key = suggestions.map((c) => `${c.label} ${c.url || c.char || ''}`).join('\n');
+    if (key !== chipsKey) {
+      chipsKey = key;
+      suggestBox.replaceChildren();
+      suggestions.forEach((c) => {
+        const b = UI.el('button', 'chip');
+        b.type = 'button';
+        b.tabIndex = -1;
+        if (c.url) {
+          const im = UI.img(c.url, c.url2x, c.label);
+          im.addEventListener('load', scrollChips); // its width is known only now
+          b.appendChild(im);
+        } else if (c.char) b.appendChild(UI.el('span', 'emo', c.char));
+        b.appendChild(UI.el('span', '', c.label));
+        b.addEventListener('mousedown', (e) => e.preventDefault());
+        b.addEventListener('click', () => {
+          const w = completion ? { start: completion.start, end: completion.end } : currentWord();
+          completion = null;
+          replaceRange(w.start, w.end, c.insert);
+          renderSuggestions();
+        });
+        suggestBox.appendChild(b);
       });
-      suggestBox.appendChild(b);
-    });
+    }
+    [...suggestBox.children].forEach((b, i) => b.classList.toggle('sel', !!completion && completion.index === i));
+    scrollChips();
+  }
+
+  /** The chips are one row: bring the chosen one into view and fade the edges that hide more. */
+  function scrollChips() {
+    const sel = suggestBox.querySelector('.chip.sel');
+    if (!sel) suggestBox.scrollLeft = 0;
+    else if (sel.offsetLeft < suggestBox.scrollLeft + 36) suggestBox.scrollLeft = Math.max(0, sel.offsetLeft - 36);
+    else if (sel.offsetLeft + sel.offsetWidth > suggestBox.scrollLeft + suggestBox.clientWidth) suggestBox.scrollLeft = sel.offsetLeft + sel.offsetWidth - suggestBox.clientWidth + 36;
+    const { scrollLeft, scrollWidth, clientWidth } = suggestBox;
+    suggestBox.classList.toggle('more-left', scrollLeft > 1);
+    suggestBox.classList.toggle('more-right', scrollLeft + clientWidth < scrollWidth - 1);
   }
 
   function tabComplete(backwards) {
@@ -475,6 +499,7 @@
     } else {
       input.focus();
     }
+    renderSuggestions();
   }
   pickerBtn.addEventListener('mousedown', (e) => e.preventDefault());
   pickerBtn.addEventListener('click', () => togglePicker());

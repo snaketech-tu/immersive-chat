@@ -24,7 +24,7 @@ body { padding: 4px; font-family: 'Segoe UI Variable Text', 'Segoe UI', system-u
 button { font: inherit; color: inherit; cursor: pointer; transition: background 0.15s, border-color 0.15s, filter 0.15s, transform 0.08s, opacity 0.15s, box-shadow 0.15s; }
 button:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
 svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-#held[hidden], #held-more[hidden], #reply-to[hidden], #notice[hidden], #suggest[hidden], #picker[hidden], #count[hidden], #head-platforms[hidden], #hint-platform[hidden], #reply-to .pf[hidden] { display: none; }
+#held[hidden], #held-more[hidden], #reply-to[hidden], #notice[hidden], #picker[hidden], #count[hidden], #head-platforms[hidden], #hint-platform[hidden], #reply-to .pf[hidden] { display: none; }
 
 /* ---------- header: logo, wordmark and the channel as a live pill */
 .head { display: flex; align-items: center; gap: 8px; padding: 0 1px 1px; }
@@ -138,10 +138,23 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 #send-btn.ready:hover svg { transform: translateX(2px); }
 #send-btn:active { transform: translateY(1px); }
 
-/* ---------- completion chips */
-#suggest { display: flex; flex-wrap: wrap; gap: 5px; }
+/* ---------- completion chips and key hints: one slot, stacked
+   Both sit in the same grid cell, so the slot is always as tall as the taller of the two.
+   While there are suggestions the chips fade in over the hints; nothing above or below moves. */
+#foot { display: grid; }
+#foot > * { grid-area: 1 / 1; min-width: 0; transition: opacity 0.12s ease, visibility 0.12s; }
+#suggest {
+  position: relative; min-height: 30px; display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 5px; overflow: hidden;
+  opacity: 0; visibility: hidden; pointer-events: none;
+}
+#foot.suggesting #suggest { opacity: 1; visibility: visible; pointer-events: auto; }
+#foot.suggesting #hint { opacity: 0; visibility: hidden; }
+/* One row only: what does not fit fades out at the edge, and Tab scrolls the chosen chip into view. */
+#suggest.more-right { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+#suggest.more-left { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
+#suggest.more-left.more-right { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
 .chip {
-  display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); border-radius: 8px;
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); border-radius: 8px;
   background: rgba(255, 255, 255, 0.04); padding: 3px 9px 3px 5px; font-size: 12.5px; max-width: 160px; color: var(--text-2);
 }
 .chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -179,6 +192,6 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 #grid::-webkit-scrollbar { width: 8px; }
 
 /* ---------- key hints */
-#hint { display: flex; flex-wrap: wrap; gap: 5px 14px; font-size: 11.5px; color: #75757f; padding: 8px 2px 0; border-top: 1px solid var(--line); }
+#hint { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 5px 14px; font-size: 11.5px; color: #75757f; padding: 8px 2px 0; border-top: 1px solid var(--line); }
 #hint > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 #hint kbd { font-size: 10.5px; padding: 0 5px; border-radius: 5px; line-height: 1.6; color: #b4b4bf; background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.1); }
