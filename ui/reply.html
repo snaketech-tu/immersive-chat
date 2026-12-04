@@ -38,7 +38,6 @@
       </div>
       <button id="send-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
     </div>
-    <div id="suggest" hidden></div>
     <div id="picker" hidden>
       <div class="picker-head">
         <input id="picker-search" type="text" autocomplete="off" spellcheck="false" />
@@ -46,6 +45,9 @@
       <div id="tabs" role="tablist"></div>
       <div id="grid" role="listbox"></div>
     </div>
+    <!-- The key hints and the completion chips share one slot of a fixed height, so typing never moves anything. -->
+    <div id="foot">
+    <div id="suggest"></div>
     <div id="hint">
       <span><kbd>Enter</kbd><span class="h" data-k="send"></span></span>
       <span><kbd>Esc</kbd><span class="h" data-k="back"></span></span>
@@ -53,6 +55,7 @@
       <span><kbd class="ctrl">Ctrl</kbd>+<kbd>E</kbd><span class="h" data-k="emotes"></span></span>
       <span><kbd class="ctrl">Ctrl</kbd>+<kbd>↑</kbd><span class="h" data-k="replyTo"></span></span>
       <span id="hint-platform" hidden><kbd class="ctrl">Ctrl</kbd>+<kbd>Tab</kbd><span class="h" data-k="platform"></span></span>
+    </div>
     </div>
   </div>
   <script src="bridge.js"></script>

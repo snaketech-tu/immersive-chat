@@ -6,6 +6,7 @@
   const input = $('input');
   const count = $('count');
   const suggestBox = $('suggest');
+  const foot = $('foot');
   const picker = $('picker');
   const pickerBtn = $('picker-btn');
   const sendBtn = $('send-btn');
@@ -191,9 +192,11 @@
   function renderSuggestions() {
     const { word } = currentWord();
     suggestions = completion ? completion.items : candidatesFor(word).slice(0, 8);
+    // Keep the old chips while they fade out, so the slot does not flash empty.
+    foot.classList.toggle('suggesting', suggestions.length > 0);
+    if (!suggestions.length) return;
     suggestBox.replaceChildren();
-    suggestBox.hidden = suggestions.length === 0;
-    suggestions.slice(0, 8).forEach((c, i) => {
+    suggestions.forEach((c, i) => {
       const b = UI.el('button', 'chip');
       b.type = 'button';
       b.tabIndex = -1;
@@ -210,6 +213,18 @@
       });
       suggestBox.appendChild(b);
     });
+    scrollChips();
+  }
+
+  /** The chips are one row: bring the chosen one into view and fade the edges that hide more. */
+  function scrollChips() {
+    const sel = suggestBox.querySelector('.chip.sel');
+    if (!sel) suggestBox.scrollLeft = 0;
+    else if (sel.offsetLeft < suggestBox.scrollLeft + 36) suggestBox.scrollLeft = Math.max(0, sel.offsetLeft - 36);
+    else if (sel.offsetLeft + sel.offsetWidth > suggestBox.scrollLeft + suggestBox.clientWidth) suggestBox.scrollLeft = sel.offsetLeft + sel.offsetWidth - suggestBox.clientWidth + 36;
+    const { scrollLeft, scrollWidth, clientWidth } = suggestBox;
+    suggestBox.classList.toggle('more-left', scrollLeft > 1);
+    suggestBox.classList.toggle('more-right', scrollLeft + clientWidth < scrollWidth - 1);
   }
 
   function tabComplete(backwards) {
