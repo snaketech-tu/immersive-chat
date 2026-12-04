@@ -189,30 +189,39 @@
   }
 
   // ------------------------------------------------------------------ suggestions (chips)
+  let chipsKey = ''; // the chips on screen, so unchanged ones are not rebuilt (no image flicker while typing)
   function renderSuggestions() {
     const { word } = currentWord();
-    suggestions = completion ? completion.items : candidatesFor(word).slice(0, 8);
+    // The picker has its own search: no chips under it, the hints stay.
+    suggestions = !picker.hidden ? [] : completion ? completion.items : candidatesFor(word);
     // Keep the old chips while they fade out, so the slot does not flash empty.
     foot.classList.toggle('suggesting', suggestions.length > 0);
     if (!suggestions.length) return;
-    suggestBox.replaceChildren();
-    suggestions.forEach((c, i) => {
-      const b = UI.el('button', 'chip');
-      b.type = 'button';
-      b.tabIndex = -1;
-      if (completion && completion.index === i) b.classList.add('sel');
-      if (c.url) b.appendChild(UI.img(c.url, c.url2x, c.label));
-      else if (c.char) b.appendChild(UI.el('span', 'emo', c.char));
-      b.appendChild(UI.el('span', '', c.label));
-      b.addEventListener('mousedown', (e) => e.preventDefault());
-      b.addEventListener('click', () => {
-        const w = completion ? { start: completion.start, end: completion.end } : currentWord();
-        completion = null;
-        replaceRange(w.start, w.end, c.insert);
-        renderSuggestions();
+    const key = suggestions.map((c) => `${c.label} ${c.url || c.char || ''}`).join('\n');
+    if (key !== chipsKey) {
+      chipsKey = key;
+      suggestBox.replaceChildren();
+      suggestions.forEach((c) => {
+        const b = UI.el('button', 'chip');
+        b.type = 'button';
+        b.tabIndex = -1;
+        if (c.url) {
+          const im = UI.img(c.url, c.url2x, c.label);
+          im.addEventListener('load', scrollChips); // its width is known only now
+          b.appendChild(im);
+        } else if (c.char) b.appendChild(UI.el('span', 'emo', c.char));
+        b.appendChild(UI.el('span', '', c.label));
+        b.addEventListener('mousedown', (e) => e.preventDefault());
+        b.addEventListener('click', () => {
+          const w = completion ? { start: completion.start, end: completion.end } : currentWord();
+          completion = null;
+          replaceRange(w.start, w.end, c.insert);
+          renderSuggestions();
+        });
+        suggestBox.appendChild(b);
       });
-      suggestBox.appendChild(b);
-    });
+    }
+    [...suggestBox.children].forEach((b, i) => b.classList.toggle('sel', !!completion && completion.index === i));
     scrollChips();
   }
 
@@ -490,6 +499,7 @@
     } else {
       input.focus();
     }
+    renderSuggestions();
   }
   pickerBtn.addEventListener('mousedown', (e) => e.preventDefault());
   pickerBtn.addEventListener('click', () => togglePicker());
