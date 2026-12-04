@@ -628,13 +628,25 @@
     e.preventDefault();
     api.send('reply:scroll', p);
   }, true);
+  // Wheel steps are added up and sent once per frame, so fast wheels don't flood the app.
+  let wheelDy = 0;
+  let wheelQueued = false;
   window.addEventListener('wheel', (e) => {
     if (!picker.hidden && picker.contains(e.target)) return;
     if (e.target.closest && e.target.closest('#suggest')) return;
     e.preventDefault();
     // Lines or pages (some mice and settings) become pixels.
     const dy = e.deltaMode === 1 ? e.deltaY * 20 : e.deltaMode === 2 ? e.deltaY * 300 : e.deltaY;
-    if (dy) api.send('reply:scroll', { dy });
+    if (!dy) return;
+    wheelDy += dy;
+    if (wheelQueued) return;
+    wheelQueued = true;
+    requestAnimationFrame(() => {
+      const sum = wheelDy;
+      wheelDy = 0;
+      wheelQueued = false;
+      if (sum) api.send('reply:scroll', { dy: sum });
+    });
   }, { passive: false });
 
   // ------------------------------------------------------------------ wiring
