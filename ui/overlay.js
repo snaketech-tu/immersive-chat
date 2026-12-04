@@ -138,8 +138,10 @@
    *  While reading back through the history the view stays where it is. */
   function settle() {
     const target = list.querySelector('.reply-target');
-    if (target) target.scrollIntoView({ block: 'nearest' });
-    else if (!back) scroller.scrollTop = 0;
+    if (target) {
+      target.scrollIntoView({ block: 'nearest' });
+      captureAnchor(); // (while reading back, stay with the picked message from here on)
+    } else if (!back) scroller.scrollTop = 0;
   }
 
   // ---- reading back through the history
@@ -199,6 +201,8 @@
     if (on === back) return;
     back = on;
     document.body.classList.toggle('history', on);
+    // An entrance animation still running would shift where a message seems to be.
+    if (on) for (const n of list.querySelectorAll('.msg.enter')) n.classList.remove('enter');
     if (!on) {
       anchor = null;
       unseen = 0;
