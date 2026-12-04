@@ -1519,7 +1519,8 @@ fn spawn_viewer_counter(app: std::sync::Weak<App>) {
         loop {
             let Some(me) = app.upgrade() else { return };
             if me.settings().general.show_viewer_count {
-                let counts = crate::viewers::fetch(me.viewer_targets()).await;
+                let before = me.hub.viewers.lock().unwrap().clone();
+                let counts = crate::viewers::fetch(me.viewer_targets(), &before).await;
                 // The counter may have been turned off while asking.
                 if me.settings().general.show_viewer_count {
                     me.set_viewers(counts);

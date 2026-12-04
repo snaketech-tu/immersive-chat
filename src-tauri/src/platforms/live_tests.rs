@@ -118,3 +118,54 @@ async fn live_bilibili() {
     }
     run::<Bilibili>(&pick::<Bilibili>("LIVE_BILIBILI", Some(found)).await, listen_for(120)).await;
 }
+
+/// The viewer counter against popular live channels: every source that offers a count must
+/// give one (Kick may refuse plain requests from some networks; it is only reported).
+/// Bilibili's numbers are printed for comparison, the app does not use them.
+#[tokio::test]
+#[ignore = "needs the network and live channels"]
+async fn live_viewers() {
+    use crate::viewers;
+    let mut missing = vec![];
+    let first = |v: Option<Vec<String>>| v.unwrap_or_default().into_iter().take(3).collect::<Vec<_>>();
+
+    for c in first(json("https://api.chzzk.naver.com/service/v1/lives?size=10&sortType=POPULAR").await.map(|j| strings(&j["content"]["data"], &["channel", "channelId"]))) {
+        let r = viewers::chzzk(&c).await;
+        println!("CHZZK {c}: {r:?}");
+        if !matches!(r, Ok(Some(_))) {
+            missing.push(format!("CHZZK {c}"));
+        }
+    }
+    for c in first(json("https://live.sooplive.co.kr/api/main_broad_list_api.php?selectType=action&orderType=view_cnt&pageNo=1&lang=ko_KR").await.map(|j| strings(&j["broad"], &["user_id"]))) {
+        let r = viewers::get(&format!("https://chapi.sooplive.co.kr/api/{c}/station")).await.map(|j| viewers::soop_count(&j));
+        println!("SOOP {c}: {r:?}");
+        if !matches!(r, Ok(Some(_))) {
+            missing.push(format!("SOOP {c}"));
+        }
+    }
+    let yt = std::env::var("LIVE_YOUTUBE").unwrap_or_else(|_| "@LofiGirl".into());
+    match super::youtube::detect(&yt).await {
+        Ok(video) => {
+            let r = viewers::youtube(&video, "").await;
+            println!("YouTube {yt} ({video}): {r:?}");
+            if !matches!(r, Ok(Some(_))) {
+                missing.push(format!("YouTube {yt}"));
+            }
+        }
+        Err(e) => missing.push(format!("YouTube {yt}: {e}")),
+    }
+    let kick = match std::env::var("LIVE_KICK") {
+        Ok(c) => vec![c],
+        Err(_) => first(json("https://kick.com/stream/featured-livestreams/en").await.map(|j| strings(&j["data"], &["channel", "slug"]))),
+    };
+    for c in kick {
+        println!("Kick {c}: {:?}", viewers::kick(&c, None).await);
+    }
+    for room in first(json("https://api.live.bilibili.com/room/v1/Area/getListByAreaID?areaId=0&sort=online&pageSize=5&page=1").await.map(|j| strings(&j["data"], &["roomid"]))) {
+        let info = json(&format!("https://api.live.bilibili.com/room/v1/Room/get_info?room_id={room}")).await.unwrap_or_default();
+        let uid = info["data"]["uid"].as_i64().unwrap_or(0);
+        let rank = json(&format!("https://api.live.bilibili.com/xlive/general-interface/v1/rank/getOnlineGoldRank?ruid={uid}&roomId={room}&page=1&pageSize=1")).await.unwrap_or_default();
+        println!("Bilibili {room}: get_info.online={} (popularity), onlineNum={} (high-energy users)", info["data"]["online"], rank["data"]["onlineNum"]);
+    }
+    assert!(missing.is_empty(), "no count for: {missing:?}");
+}
