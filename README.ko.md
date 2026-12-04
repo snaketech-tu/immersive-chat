@@ -147,6 +147,7 @@
 | <kbd>Tab</kbd> | 이모티콘, `:emoji`, `@이름` 자동 완성 |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | 이모티콘 및 이모지 선택 |
 | <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd> | 답장할 메시지 선택 |
+| <kbd>Page Up</kbd> / <kbd>Page Down</kbd> 또는 마우스 휠 | 채팅 기록 스크롤 (<kbd>Ctrl</kbd>+<kbd>End</kbd>로 실시간 채팅으로 돌아가기) |
 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Twitch와 YouTube 사이 전환 |
 | <kbd>↑</kbd> | 이전에 보낸 내용 불러오기 |
 

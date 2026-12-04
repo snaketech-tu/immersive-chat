@@ -22,8 +22,26 @@ body.top-to-bottom .msg.enter { animation-name: enter-top; }
 .msg.faded { opacity: 0; visibility: hidden; transition: opacity 0.8s ease, visibility 0s 0.8s; }
 .msg.reply-target { outline: 2px solid var(--accent); background-image: linear-gradient(rgba(169, 112, 255, 0.4), rgba(169, 112, 255, 0.4)); }
 
-/* While the reply box is open every recent message is visible again. */
-body.reply-mode .msg.faded { opacity: 1; visibility: visible; transition: opacity 0.2s ease, visibility 0s; }
+/* While the reply box is open, or while reading back, every recent message is visible again. */
+body.reply-mode .msg.faded, body.history .msg.faded { opacity: 1; visibility: visible; transition: opacity 0.2s ease, visibility 0s; }
+
+/* Times are always in the message; without the setting they only show while reading back. */
+body.no-ts:not(.history) .msg .ts { display: none; }
+
+/* Reading back: a bar at the old end says this is not the live chat, a note at the new end
+   counts what came in meanwhile. */
+#history-bar, #newer {
+  position: absolute; left: 50%; transform: translateX(-50%); z-index: 4; pointer-events: none;
+  padding: 3px 12px; border-radius: 999px; font-size: 0.8em; white-space: nowrap;
+  font-family: 'Segoe UI', var(--cjk-font, system-ui), system-ui, sans-serif;
+  background: rgba(14, 14, 16, 0.85); color: #f4f4f5;
+}
+#history-bar { display: none; top: 6px; border: 1px solid rgba(255, 255, 255, 0.14); }
+body.history #history-bar { display: block; }
+#newer { bottom: 6px; background: var(--accent); color: #fff; font-weight: 600; }
+body.top-to-bottom #history-bar { top: auto; bottom: 6px; }
+body.top-to-bottom #newer { bottom: auto; top: 6px; }
+body.custom-mode #history-bar, body.custom-mode #newer { display: none !important; }
 
 #status, #waiting {
   margin: 6px; padding: 6px 10px; border-radius: 6px; font-size: 0.85em; color: #d4d4d8;

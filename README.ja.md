@@ -147,6 +147,7 @@
 | <kbd>Tab</kbd> | エモート、`:emoji`、`@名前` を補完 |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | エモートと絵文字の選択 |
 | <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd> | 返信するメッセージを選ぶ |
+| <kbd>Page Up</kbd> / <kbd>Page Down</kbd> またはマウスホイール | チャット履歴をさかのぼる（<kbd>Ctrl</kbd>+<kbd>End</kbd> でライブに戻る） |
 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Twitch と YouTube を切り替える |
 | <kbd>↑</kbd> | 以前に送った内容を呼び出す |
 

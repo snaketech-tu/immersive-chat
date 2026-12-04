@@ -613,6 +613,30 @@
     if (e.key === 'Escape' && document.activeElement !== input && document.activeElement !== pickerSearch) close(true);
   });
 
+  // ------------------------------------------------------------------ reading back
+  // The overlay never takes the mouse or the keyboard, so the box scrolls it: Page Up/Down
+  // a page at a time, Ctrl+Home/End to the oldest or newest message, the wheel over the box.
+  // (Not while the emote picker is open: it scrolls itself.)
+  window.addEventListener('keydown', (e) => {
+    if (!picker.hidden || e.altKey || e.shiftKey) return;
+    let p = null;
+    if (e.key === 'PageUp' && !e.ctrlKey) p = { page: -1 };
+    else if (e.key === 'PageDown' && !e.ctrlKey) p = { page: 1 };
+    else if (e.key === 'Home' && e.ctrlKey) p = { to: 'oldest' };
+    else if (e.key === 'End' && e.ctrlKey) p = { to: 'newest' };
+    if (!p) return;
+    e.preventDefault();
+    api.send('reply:scroll', p);
+  }, true);
+  window.addEventListener('wheel', (e) => {
+    if (!picker.hidden && picker.contains(e.target)) return;
+    if (e.target.closest && e.target.closest('#suggest')) return;
+    e.preventDefault();
+    // Lines or pages (some mice and settings) become pixels.
+    const dy = e.deltaMode === 1 ? e.deltaY * 20 : e.deltaMode === 2 ? e.deltaY * 300 : e.deltaY;
+    if (dy) api.send('reply:scroll', { dy });
+  }, { passive: false });
+
   // ------------------------------------------------------------------ wiring
   api.on('reply:open', (p) => {
     // Replay the short entrance animation every time the box opens.
