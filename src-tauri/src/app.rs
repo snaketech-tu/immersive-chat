@@ -56,7 +56,22 @@ struct Ui {
     /// The window that was in front when edit mode started; it gets the focus back after.
     edit_return_hwnd: Hwnd,
     reply_height: f64,
+    /// The chat history hotkey is on: Page Up/Down etc. are taken from the game meanwhile.
+    history: bool,
+    /// Counts history key presses, so only the latest one's idle timer closes it.
+    history_gen: u64,
 }
+
+/// While the chat history is open these keys scroll it; they go back to the game after.
+const HISTORY_KEYS: [(&str, &str); 5] = [
+    ("PageUp", "history:older"),
+    ("PageDown", "history:newer"),
+    ("Control+Home", "history:oldest"),
+    ("Control+End", "history:newest"),
+    ("Escape", "history:close"),
+];
+/// The chat history closes by itself after this long without one of its keys.
+const HISTORY_IDLE: Duration = Duration::from_secs(10);
 
 pub struct App {
     handle: AppHandle,
@@ -89,6 +104,8 @@ pub struct App {
     auth_failures: AtomicU32,
     /// Replies to YouTube through the logged-in website.
     ytweb: Arc<crate::ytweb::YtWeb>,
+    /// One change of the chat history keys at a time.
+    history_keys: tokio::sync::Mutex<()>,
 }
 
 type Shared = Arc<App>;
@@ -461,6 +478,7 @@ impl App {
         if visible {
             self.show_overlay(&w);
         } else {
+            self.end_history(false);
             if self.ui.lock().unwrap().edit_mode {
                 self.set_edit_mode(false);
             }
@@ -473,6 +491,9 @@ impl App {
     /// Edit mode = the opposite of Ghost Chat's "vanish": visible frame, draggable, clickable.
     fn set_edit_mode(&self, on: bool) {
         let Some(w) = self.win("overlay") else { return };
+        if on {
+            self.end_history(false);
+        }
         let own = focus::hwnd_of(&w);
         let back_to = {
             let mut ui = self.ui.lock().unwrap();
@@ -537,6 +558,8 @@ impl App {
         if self.ui.lock().unwrap().reply_open {
             return self.close_reply(true);
         }
+        // The box takes over from the history hotkey and keeps the view where it is.
+        self.end_history(true);
         let own = focus::hwnd_of(&w);
         let fg = focus::foreground();
         let height = {
@@ -647,12 +670,13 @@ impl App {
     // ------------------------------------------------------------------ hotkeys & tray
 
     fn register_hotkeys(&self) -> Vec<Value> {
+        self.end_history(false);
         let gs = self.handle.global_shortcut();
         let _ = gs.unregister_all();
         let hk = self.settings().hotkeys;
         let mut failed = vec![];
         let mut list = vec![];
-        for (name, accel) in [("reply", &hk.reply), ("toggleOverlay", &hk.toggle_overlay), ("editMode", &hk.edit_mode)] {
+        for (name, accel) in [("reply", &hk.reply), ("toggleOverlay", &hk.toggle_overlay), ("editMode", &hk.edit_mode), ("history", &hk.history)] {
             if accel.is_empty() {
                 continue;
             }
@@ -684,8 +708,116 @@ impl App {
                 let on = !self.ui.lock().unwrap().edit_mode;
                 self.set_edit_mode(on)
             }
+            Some("history") => {
+                if self.ui.lock().unwrap().history {
+                    self.end_history(false);
+                } else {
+                    self.start_history();
+                }
+            }
+            Some(key) if key.starts_with("history:") => {
+                let p = match key {
+                    "history:older" => json!({ "page": -1 }),
+                    "history:newer" => json!({ "page": 1 }),
+                    "history:oldest" => json!({ "to": "oldest" }),
+                    "history:newest" => json!({ "to": "newest" }),
+                    _ => return self.end_history(false),
+                };
+                self.emit("overlay:scroll", p);
+                self.arm_history_timer();
+            }
             _ => {}
         }
+    }
+
+    // ------------------------------------------------------------------ chat history hotkey
+
+    /// Show the chat again over the game, faded messages too, without taking the focus:
+    /// the scroll keys are global hotkeys for as long as it is open.
+    fn start_history(self: &Arc<Self>) {
+        {
+            let ui = self.ui.lock().unwrap();
+            if ui.history || ui.reply_open || ui.edit_mode {
+                return;
+            }
+        }
+        if !self.overlay_visible() || self.settings().custom_source.enabled {
+            return;
+        }
+        self.ui.lock().unwrap().history = true;
+        self.sync_history_keys();
+        self.emit("overlay:history", json!({ "active": true }));
+        self.arm_history_timer();
+    }
+
+    /// Give the scroll keys back to the game. `keep_view`: the reply box takes over from here.
+    fn end_history(&self, keep_view: bool) {
+        {
+            let mut ui = self.ui.lock().unwrap();
+            if !ui.history {
+                return;
+            }
+            ui.history = false;
+            ui.history_gen += 1;
+        }
+        self.sync_history_keys();
+        self.emit("overlay:history", json!({ "active": false, "keepView": keep_view }));
+    }
+
+    /// Register the scroll keys while the history is open, and only then. This runs apart
+    /// from the caller: it is often a hotkey, and hotkeys can't be (un)registered from within
+    /// one (the hotkey thread would wait for itself).
+    fn sync_history_keys(&self) {
+        let Some(me) = self.handle.try_state::<Shared>().map(|s| s.inner().clone()) else { return };
+        tauri::async_runtime::spawn(async move {
+            let _one_at_a_time = me.history_keys.lock().await;
+            let want = me.ui.lock().unwrap().history;
+            let has = me.shortcuts.lock().unwrap().iter().any(|(_, n)| n.starts_with("history:"));
+            let gs = me.handle.global_shortcut();
+            if want && !has {
+                let mut added = vec![];
+                for (accel, name) in HISTORY_KEYS {
+                    // (A key another program holds is left out; the others still work.)
+                    if let Some(sc) = to_shortcut(accel) {
+                        if gs.register(sc).is_ok() {
+                            added.push((sc, name));
+                        }
+                    }
+                }
+                me.shortcuts.lock().unwrap().extend(added);
+            } else if !want && has {
+                let gone: Vec<Shortcut> = {
+                    let mut list = me.shortcuts.lock().unwrap();
+                    let gone = list.iter().filter(|(_, n)| n.starts_with("history:")).map(|(sc, _)| *sc).collect();
+                    list.retain(|(_, n)| !n.starts_with("history:"));
+                    gone
+                };
+                for sc in gone {
+                    let _ = gs.unregister(sc);
+                }
+            }
+        });
+    }
+
+    /// Close the history once its keys rest for a while.
+    fn arm_history_timer(self: &Arc<Self>) {
+        let gen = {
+            let mut ui = self.ui.lock().unwrap();
+            ui.history_gen += 1;
+            ui.history_gen
+        };
+        let me = Arc::downgrade(self);
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(HISTORY_IDLE).await;
+            let Some(me) = me.upgrade() else { return };
+            let idle = {
+                let ui = me.ui.lock().unwrap();
+                ui.history && ui.history_gen == gen
+            };
+            if idle {
+                me.end_history(false);
+            }
+        });
     }
 
     fn status_line(&self) -> String {
@@ -1573,10 +1705,18 @@ pub fn run() {
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, sc, ev| {
-                    if ev.state() == ShortcutState::Pressed {
-                        if let Some(a) = app.try_state::<Shared>() {
-                            a.on_shortcut(sc);
-                        }
+                    if ev.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    let Some(a) = app.try_state::<Shared>().map(|s| s.inner().clone()) else { return };
+                    // On Windows hotkeys already arrive on the main thread. Elsewhere they come on
+                    // the hotkey thread, which must not wait for the main thread: that one may be
+                    // waiting for it, to (un)register the chat history keys.
+                    if cfg!(windows) {
+                        a.on_shortcut(sc);
+                    } else {
+                        let sc = *sc;
+                        let _ = app.run_on_main_thread(move || a.on_shortcut(&sc));
                     }
                 })
                 .build(),
@@ -1618,6 +1758,7 @@ pub fn run() {
                 device: Mutex::new(None),
                 tray: Mutex::new(None),
                 shortcuts: Mutex::new(vec![]),
+                history_keys: tokio::sync::Mutex::new(()),
                 save_tx,
                 auth_lock: tokio::sync::Mutex::new(()),
                 auth_failures: AtomicU32::new(0),
@@ -1802,6 +1943,9 @@ mod tests {
         assert!(super::to_shortcut("Control+Plus").is_some());
         assert!(super::to_shortcut("F9").is_some());
         assert!(super::to_shortcut("Control+Nope").is_none());
+        for (accel, _) in super::HISTORY_KEYS {
+            assert!(super::to_shortcut(accel).is_some(), "{accel}");
+        }
     }
 
     use super::{default_bounds_in, issue_link, on_any_monitor, reply_bounds, safe_link, Area, MAX_LINK};

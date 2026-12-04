@@ -132,6 +132,7 @@
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | 在游戏中回复 |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | 显示或隐藏叠加层 |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | 移动叠加层并调整大小 |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | 在游戏上显示聊天记录（<kbd>Page Up</kbd> / <kbd>Page Down</kbd> 滚动，<kbd>Esc</kbd> 关闭） |
 
 叠加层会吸附到屏幕边缘。继续拖动即可脱离，或按住 <kbd>Shift</kbd> 跳过吸附。
 

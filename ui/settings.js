@@ -127,7 +127,7 @@
   function pretty(accel) {
     if (!accel) return '';
     const de = lang === 'de';
-    return accel.split('+').map((k) => (k === 'Control' ? (de ? 'Strg' : 'Ctrl') : k === 'Shift' ? (de ? 'Umschalt' : 'Shift') : k)).join(' + ');
+    return accel.split('+').map((k) => UI.keyName(k, de)).join(' + ');
   }
   function accelFrom(e) {
     const mods = [];

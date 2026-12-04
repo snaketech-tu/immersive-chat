@@ -106,6 +106,7 @@ pub struct Hotkeys {
     pub reply: String,
     pub toggle_overlay: String,
     pub edit_mode: String,
+    pub history: String,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -351,6 +352,7 @@ pub fn sanitize(input: &Value) -> Settings {
             reply: hk.str("reply", "Control+Shift+Enter", 60),
             toggle_overlay: hk.str("toggleOverlay", "Control+Shift+O", 60),
             edit_mode: hk.str("editMode", "Control+Shift+L", 60),
+            history: hk.str("history", "Control+Shift+H", 60),
         },
         providers: Providers { seventv: p.bool("seventv", true), bttv: p.bool("bttv", true), ffz: p.bool("ffz", true) },
     }
@@ -448,6 +450,7 @@ mod tests {
         assert_eq!(s.general.language, "en");
         assert_eq!(s.twitch.fade_timeout, 30);
         assert_eq!(s.hotkeys.reply, "Control+Shift+Enter");
+        assert_eq!(s.hotkeys.history, "Control+Shift+H");
         assert!(!s.setup_done);
     }
 

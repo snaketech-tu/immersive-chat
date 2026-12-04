@@ -51,8 +51,7 @@
   function keysHtml(accel) {
     if (!accel) return `<span class="none">${tr('hotkeys.none')}</span>`;
     const de = lang === 'de';
-    const name = (k) => (k === 'Control' ? (de ? 'Strg' : 'Ctrl') : k === 'Shift' ? (de ? 'Umschalt' : 'Shift') : k);
-    return accel.split('+').map((k) => `<kbd>${esc(name(k))}</kbd>`).join('+');
+    return accel.split('+').map((k) => `<kbd>${esc(UI.keyName(k, de))}</kbd>`).join('+');
   }
 
   function renderHotkeys() {

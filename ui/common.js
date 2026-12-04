@@ -195,10 +195,20 @@
     for (const [k, on] of Object.entries(css.classes)) holder.classList.toggle(k, Boolean(on));
   }
 
+  /** A key of an accelerator as it is written on the keyboard ("PageUp" → "Bild↑" in German). */
+  const KEY_NAMES = {
+    Control: ['Strg', 'Ctrl'], Shift: ['Umschalt', 'Shift'], PageUp: ['Bild↑', 'Page Up'], PageDown: ['Bild↓', 'Page Down'],
+    Home: ['Pos1', 'Home'], End: ['Ende', 'End'], Escape: ['Esc', 'Esc'], Space: ['Leertaste', 'Space'],
+  };
+  function keyName(k, de) {
+    const n = KEY_NAMES[k];
+    return n ? n[de ? 0 : 1] : k;
+  }
+
   function translator(strings, lang) {
     const table = strings[lang] || strings.en;
     return (key, vars = {}) => (table[key] ?? strings.en[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));
   }
 
-  window.UI = { el, img, renderParts, renderBadges, renderMessage, setDelivery, setRejectedText, setHeld, setHeldTranslator, time, applyTheme, translator };
+  window.UI = { keyName, el, img, renderParts, renderBadges, renderMessage, setDelivery, setRejectedText, setHeld, setHeldTranslator, time, applyTheme, translator };
 })();

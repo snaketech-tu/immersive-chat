@@ -19,6 +19,7 @@
  "overlay.edit": "드래그해서 이동 · 오른쪽 아래 모서리로 크기 조절",
  "overlay.done": "완료",
  "overlay.history": "채팅 기록 · Ctrl+End로 실시간 채팅으로 돌아가기",
+ "overlay.historyKeys": "채팅 기록 · Page Up/Down으로 스크롤 · Esc로 닫기",
  "overlay.newer": "새 메시지 {count}개",
  "overlay.newerOne": "새 메시지 1개",
  "state.connecting": "연결 중…",

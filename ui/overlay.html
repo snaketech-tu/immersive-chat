@@ -15,11 +15,13 @@
     </div>
     <div id="viewers" hidden></div>
     <div id="status" hidden></div>
-    <div id="messages" aria-live="polite"><div id="list"></div></div>
+    <div id="chat">
+      <div id="messages" aria-live="polite"><div id="list"></div></div>
+      <div id="history-bar"></div>
+      <div id="newer" hidden></div>
+    </div>
     <iframe id="custom" hidden referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin"></iframe>
     <div id="waiting" hidden></div>
-    <div id="history-bar"></div>
-    <div id="newer" hidden></div>
     <div id="resize"></div>
   </div>
   <script src="bridge.js"></script>

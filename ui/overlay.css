@@ -4,6 +4,8 @@ html, body, #frame { height: 100vh; }
 /* The list sticks to the newest message: to the bottom edge here (column-reverse keeps it
    there as it grows, and lets the page scroll up to an older message), to the top edge with
    "newest on top". Nothing scrolls by hand; overlay.js scrolls to the reply target. */
+/* The chat area; the history bar and the new-messages note sit on its edges, below the status line. */
+#chat { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 #messages {
   flex: 1; min-height: 0; display: flex; flex-direction: column-reverse;
   overflow: hidden; overflow-anchor: none; padding: 6px; opacity: var(--opacity, 1);
@@ -22,8 +24,8 @@ body.top-to-bottom .msg.enter { animation-name: enter-top; }
 .msg.faded { opacity: 0; visibility: hidden; transition: opacity 0.8s ease, visibility 0s 0.8s; }
 .msg.reply-target { outline: 2px solid var(--accent); background-image: linear-gradient(rgba(169, 112, 255, 0.4), rgba(169, 112, 255, 0.4)); }
 
-/* While the reply box is open, or while reading back, every recent message is visible again. */
-body.reply-mode .msg.faded, body.history .msg.faded { opacity: 1; visibility: visible; transition: opacity 0.2s ease, visibility 0s; }
+/* While the reply box or the chat history is open, or while reading back, every recent message is visible again. */
+body.reply-mode .msg.faded, body.history .msg.faded, body.peek .msg.faded { opacity: 1; visibility: visible; transition: opacity 0.2s ease, visibility 0s; }
 
 /* Times are always in the message; without the setting they only show while reading back. */
 body.no-ts:not(.history) .msg .ts { display: none; }
@@ -37,11 +39,10 @@ body.no-ts:not(.history) .msg .ts { display: none; }
   background: rgba(14, 14, 16, 0.85); color: #f4f4f5;
 }
 #history-bar { display: none; top: 6px; border: 1px solid rgba(255, 255, 255, 0.14); }
-body.history #history-bar { display: block; }
+body.history #history-bar, body.peek #history-bar { display: block; }
 #newer { bottom: 6px; background: var(--accent); color: #fff; font-weight: 600; }
 body.top-to-bottom #history-bar { top: auto; bottom: 6px; }
 body.top-to-bottom #newer { bottom: auto; top: 6px; }
-body.custom-mode #history-bar, body.custom-mode #newer { display: none !important; }
 
 #status, #waiting {
   margin: 6px; padding: 6px 10px; border-radius: 6px; font-size: 0.85em; color: #d4d4d8;
@@ -51,7 +52,7 @@ body.custom-mode #history-bar, body.custom-mode #newer { display: none !importan
 body.top-to-bottom #waiting { top: 0; bottom: auto; }
 
 #custom { flex: 1; width: 100%; border: 0; background: transparent; color-scheme: normal; }
-body.custom-mode #messages, body.custom-mode #waiting { display: none !important; }
+body.custom-mode #chat, body.custom-mode #waiting { display: none !important; }
 
 /* ---------- edit mode */
 #edit-bar, #resize { display: none; }

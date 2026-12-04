@@ -132,6 +132,7 @@
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | 게임에서 답장 |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | 오버레이 표시 또는 숨기기 |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | 오버레이 이동 및 크기 조절 |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | 게임 위에 채팅 기록 표시 (<kbd>Page Up</kbd> / <kbd>Page Down</kbd>로 스크롤, <kbd>Esc</kbd>로 닫기) |
 
 오버레이는 화면 가장자리에 달라붙습니다. 계속 드래그하면 다시 떨어지고, <kbd>Shift</kbd>를 누르고 있으면 달라붙지 않습니다.
 

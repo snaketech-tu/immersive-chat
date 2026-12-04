@@ -144,6 +144,7 @@ You can run the setup again any time from the tray icon. Left-click the tray ico
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | Reply from the game |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | Show or hide the overlay |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | Move and resize the overlay |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Show the chat history over the game: <kbd>Page Up</kbd> / <kbd>Page Down</kbd> scroll, <kbd>Esc</kbd> closes |
 
 The overlay snaps to screen edges. Keep dragging to pull it off again, or hold <kbd>Shift</kbd> to skip snapping.
 
