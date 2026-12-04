@@ -28,6 +28,8 @@
     'general.timestamps': '시간 표시',
     'general.waiting': '연결 직후 잠시 “메시지를 기다리는 중” 표시',
     'general.platformIcons': '여러 플랫폼에 연결되면 플랫폼 아이콘 표시',
+    'general.viewerCount': '시청자 수 표시',
+    'general.viewerCountHint': '1분마다 업데이트됩니다. Twitch(로그인 시), YouTube, Kick, CHZZK, SOOP에서 작동합니다. Bilibili는 시청자 수를 공개하지 않습니다.',
     'general.mentions': '나를 언급한 메시지 강조',
     'general.behaviour': '동작',
     'general.restoreFocus': '보낸 후 자동으로 게임으로 돌아가기',

@@ -73,6 +73,8 @@ pub struct App {
     soop: Runner<Soop>,
     bilibili: Runner<Bilibili>,
     ui: Mutex<Ui>,
+    /// Ask for the viewer counts now (the counter was turned on, a source connected).
+    viewers_now: tokio::sync::Notify,
     update: Mutex<Option<Update>>,
     /// The signed update behind `update`, when it can be installed in place.
     pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
@@ -136,6 +138,7 @@ impl App {
             "activeCount": active,
             "youtube": { "loggedIn": yt.logged_in, "account": yt.handle, "canSend": self.ytweb.can_send() },
             "maxLength": { "twitch": MAX_MESSAGE_LENGTH, "youtube": crate::ytweb::MAX_LENGTH },
+            "viewers": *self.hub.viewers.lock().unwrap(),
         })
     }
 
@@ -213,6 +216,45 @@ impl App {
             if before.read_only(p).map(|k| &k.channel) != after.read_only(p).map(|k| &k.channel) {
                 self.restart(p);
             }
+        }
+        if before.general.show_viewer_count != after.general.show_viewer_count {
+            self.viewers_now.notify_one();
+        }
+    }
+
+    // ------------------------------------------------------------------ viewer counts
+
+    /// What the viewer counter can ask right now: connected sources that offer a count.
+    fn viewer_targets(&self) -> crate::viewers::Targets {
+        let s = self.settings();
+        let st = self.hub.status.lock().unwrap().clone();
+        let on = |x: &crate::model::SourceStatus| x.state == "connected";
+        let twitch = if on(&st.twitch) {
+            let d = self.twitch.data.lock().unwrap();
+            d.helix.clone().filter(|_| !d.channel.is_empty()).map(|h| (h, d.channel.clone()))
+        } else {
+            None
+        };
+        let youtube = youtube::current_video().filter(|_| on(&st.youtube)).map(|v| (v, youtube::client_version()));
+        let kick = on(&st.kick).then(|| (s.kick.channel.clone(), self.kick.browser_json.lock().unwrap().clone()));
+        crate::viewers::Targets {
+            twitch,
+            youtube,
+            kick,
+            chzzk: on(&st.chzzk).then(|| s.chzzk.channel.clone()),
+            soop: on(&st.soop).then(|| s.soop.channel.clone()),
+        }
+    }
+
+    fn set_viewers(&self, c: crate::viewers::Counts) {
+        let changed = {
+            let mut v = self.hub.viewers.lock().unwrap();
+            let changed = *v != c;
+            *v = c;
+            changed
+        };
+        if changed {
+            self.emit("chat:state", self.state());
         }
     }
 
@@ -1413,6 +1455,9 @@ fn spawn_event_loop(app: Shared, mut rx: mpsc::UnboundedReceiver<Ev>) {
         while let Some(ev) = rx.recv().await {
             match ev {
                 Ev::Status(p, s) => {
+                    if s.state == "connected" {
+                        app.viewers_now.notify_one();
+                    }
                     if p == Platform::Twitch && s.state == "connected" && app.twitch.can_send() {
                         app.auth_failures.store(0, Ordering::Relaxed);
                     }
@@ -1463,6 +1508,36 @@ fn spawn_event_loop(app: Shared, mut rx: mpsc::UnboundedReceiver<Ev>) {
                     tokio::spawn(async move { me.on_twitch_auth_failed().await });
                 }
             }
+        }
+    });
+}
+
+/// Asks for the viewer counts once a minute while the counter is on, and right away when it
+/// is turned on or a source connects.
+fn spawn_viewer_counter(app: std::sync::Weak<App>) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let Some(me) = app.upgrade() else { return };
+            if me.settings().general.show_viewer_count {
+                let before = me.hub.viewers.lock().unwrap().clone();
+                let counts = crate::viewers::fetch(me.viewer_targets(), &before).await;
+                // The counter may have been turned off while asking.
+                if me.settings().general.show_viewer_count {
+                    me.set_viewers(counts);
+                }
+            } else {
+                me.set_viewers(Default::default());
+            }
+            let wait = async {
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(crate::viewers::INTERVAL_SECS)) => {}
+                    _ = me.viewers_now.notified() => {
+                        // A source that just connected: give its status a moment to settle.
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                    }
+                }
+            };
+            wait.await;
         }
     });
 }
@@ -1537,6 +1612,7 @@ pub fn run() {
                 soop: Runner::default(),
                 bilibili: Runner::default(),
                 ui: Mutex::new(Ui::default()),
+                viewers_now: tokio::sync::Notify::new(),
                 update: Mutex::new(None),
                 pending_update: Mutex::new(None),
                 device: Mutex::new(None),
@@ -1558,6 +1634,7 @@ pub fn run() {
             handle.manage(app.clone());
             spawn_saver(Arc::downgrade(&app), save_rx);
             spawn_event_loop(app.clone(), rx);
+            spawn_viewer_counter(Arc::downgrade(&app));
             build_windows(&app)?;
             build_tray(&app)?;
             let failed = app.register_hotkeys();

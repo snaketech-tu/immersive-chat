@@ -27,6 +27,14 @@ fn set_current_video(v: Option<String>) {
     *CURRENT_VIDEO.lock().unwrap() = v;
 }
 
+/// The web client version youtube.com handed the chat reader, for other requests about the
+/// same video (the viewer count).
+static CLIENT_VERSION: Mutex<String> = Mutex::new(String::new());
+
+pub fn client_version() -> String {
+    CLIENT_VERSION.lock().unwrap().clone()
+}
+
 // ---------- parsing (pure) ----------
 
 #[derive(Debug, PartialEq)]
@@ -393,6 +401,7 @@ async fn session(ctx: &Ctx, source: &str, authors: &mut HashMap<String, String>,
         Err(e) => return End::Retry(e),
     };
     set_current_video(Some(vid));
+    version.clone_into(&mut CLIENT_VERSION.lock().unwrap());
     ctx.status(Platform::Youtube, "connected", "", source);
     shown.clear();
     ctx.system(Platform::Youtube, t("youtube.connected", &[("source", source)]));

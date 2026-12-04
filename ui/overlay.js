@@ -8,6 +8,7 @@
   const historyBar = document.getElementById('history-bar');
   const newer = document.getElementById('newer');
   const custom = document.getElementById('custom');
+  const viewers = document.getElementById('viewers');
   let settings = null;
   let theme = null;
   let state = null;
@@ -71,7 +72,28 @@
     }
     status.textContent = text;
     status.hidden = !text || settings.customSource.enabled;
+    document.body.classList.toggle('has-status', !status.hidden);
     updateWaiting();
+    updateViewers();
+  }
+
+  // The viewer counter (off by default): people watching each connected live channel, with
+  // the platform's icon when more than one has a count.
+  function updateViewers() {
+    const counts = settings.general.showViewerCount
+      ? Object.entries(state?.viewers || {}).filter(([k]) => state.platforms[k]?.state === 'connected')
+      : [];
+    viewers.hidden = !counts.length;
+    if (!counts.length) return viewers.replaceChildren();
+    const lang = settings.general.language;
+    const fmt = (n) => new Intl.NumberFormat(lang, n >= 10000 ? { notation: 'compact', maximumFractionDigits: 1 } : {}).format(n);
+    viewers.replaceChildren(UI.el('span', 'eye'), ...counts.map(([k, n]) => {
+      const part = UI.el('span', 'count');
+      if (counts.length > 1) part.append(UI.el('span', `pf pf-icon-${k}`));
+      part.append(fmt(n));
+      return part;
+    }));
+    viewers.setAttribute('aria-label', counts.map(([k, n]) => `${k} ${n}`).join(', '));
   }
 
   // The "waiting for messages" note only confirms a fresh connection: it shows for a short

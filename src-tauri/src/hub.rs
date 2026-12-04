@@ -76,6 +76,8 @@ impl Platforms {
 pub struct Hub {
     pub recent: Mutex<VecDeque<Message>>,
     pub status: Mutex<Platforms>,
+    /// The last viewer counts (empty while the counter is off).
+    pub viewers: Mutex<crate::viewers::Counts>,
 }
 
 impl Default for Hub {
@@ -90,6 +92,7 @@ impl Default for Hub {
                 soop: SourceStatus::off(),
                 bilibili: SourceStatus::off(),
             }),
+            viewers: Mutex::default(),
         }
     }
 }

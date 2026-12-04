@@ -86,6 +86,11 @@ impl Helix {
         map
     }
 
+    /// People watching `login`'s stream right now; None while offline.
+    pub async fn viewer_count(&self, login: &str) -> Result<Option<u64>, String> {
+        Ok(crate::viewers::twitch_count(&self.get("/streams", &[("user_login", login)]).await?))
+    }
+
     /// Profile pictures for up to 100 logins.
     pub async fn avatars(&self, logins: &[String]) -> Result<HashMap<String, String>, String> {
         let q: Vec<(&str, &str)> = logins.iter().take(100).map(|l| ("login", l.as_str())).collect();
