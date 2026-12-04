@@ -5,6 +5,8 @@
   const list = document.getElementById('list');
   const status = document.getElementById('status');
   const waiting = document.getElementById('waiting');
+  const historyBar = document.getElementById('history-bar');
+  const newer = document.getElementById('newer');
   const custom = document.getElementById('custom');
   let settings = null;
   let theme = null;
@@ -28,7 +30,11 @@
     document.documentElement.style.setProperty('--opacity', String(s.general.opacity));
     document.getElementById('edit-title').textContent = t('overlay.edit');
     document.getElementById('edit-done').textContent = t('overlay.done');
+    document.body.classList.toggle('no-ts', !s.general.showTimestamps);
+    historyBar.textContent = t('overlay.history');
+    updateNewer();
     if (flipped) {
+      setBack(false);
       // Reverse the existing order so the newest message moves to the new end.
       for (const n of messageNodes().reverse()) list.appendChild(n);
     }
@@ -119,26 +125,183 @@
   }
 
   function trim() {
-    const max = settings ? settings.general.maxMessages : 60;
-    while (list.children.length > max) drop(topToBottom() ? list.lastElementChild : list.firstElementChild);
+    // While reading back, the oldest messages are kept: the one being read must not vanish.
+    const max = back ? BACK_LIMIT : settings ? settings.general.maxMessages : 60;
+    const extra = [];
+    for (let i = list.children.length - max; i > 0; i--) {
+      extra.push(topToBottom() ? list.children[list.children.length - extra.length - 1] : list.children[extra.length]);
+    }
+    if (extra.length) dropKeeping(extra);
   }
 
-  /** Show the newest message, or the one being replied to while it is picked in the reply box. */
+  /** Show the newest message, or the one being replied to while it is picked in the reply box.
+   *  While reading back through the history the view stays where it is. */
   function settle() {
     const target = list.querySelector('.reply-target');
-    if (target) target.scrollIntoView({ block: 'nearest' });
-    else scroller.scrollTop = 0;
+    if (target) {
+      target.scrollIntoView({ block: 'nearest' });
+      captureAnchor(); // (while reading back, stay with the picked message from here on)
+    } else if (!back) scroller.scrollTop = 0;
   }
 
-  function add(m, animate = true) {
+  // ---- reading back through the history
+  // The list starts at the newest message (bottom edge, or top edge with "newest on top"), so
+  // the distance from that edge says how far back the view is, whichever way the list runs.
+  let back = false; // the view is away from the newest message
+  let unseen = 0; // messages that came in meanwhile
+  let olderDone = false; // everything the app still remembers is already in the list
+  let loadingOlder = null;
+
+  // While reading back, the message at the top of the view stays put whatever else changes
+  // size: new messages, removed ones, emotes and avatars that finish loading.
+  let anchor = null;
+  const BACK_LIMIT = 500; // even while reading back, the list stops growing here
+
+  const distance = () => Math.abs(scroller.scrollTop);
+  const maxDistance = () => Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  const scrollTo = (d) => { scroller.scrollTop = topToBottom() ? d : -d; };
+
+  /** Remember the first message in view (the DOM runs top to bottom on screen either way). */
+  function captureAnchor(skip = null) {
+    anchor = null;
+    if (!back) return;
+    const top = scroller.getBoundingClientRect().top;
+    for (const n of list.children) {
+      if (skip && skip.has(n)) continue;
+      const r = n.getBoundingClientRect();
+      if (r.bottom > top + 1) {
+        anchor = { node: n, offset: r.top - top };
+        return;
+      }
+    }
+  }
+
+  /** Scroll so that message is where it was. */
+  function keepAnchor() {
+    if (!back || !anchor) return;
+    if (!anchor.node.isConnected) return captureAnchor();
+    const delta = anchor.node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - anchor.offset;
+    if (Math.abs(delta) >= 0.5) scroller.scrollTop += delta;
+  }
+  new ResizeObserver(() => keepAnchor()).observe(list);
+
+  /** Take messages out of the list without moving the one being read. */
+  function dropKeeping(nodes) {
+    if (back && anchor && nodes.includes(anchor.node)) captureAnchor(new Set(nodes));
+    for (const n of nodes) drop(n);
+    keepAnchor();
+  }
+
+  function updateNewer() {
+    newer.textContent = unseen === 1 ? t('overlay.newerOne') : t('overlay.newer', { count: unseen });
+    newer.hidden = !back || !unseen;
+  }
+
+  function setBack(on) {
+    if (on === back) return;
+    back = on;
+    document.body.classList.toggle('history', on);
+    // An entrance animation still running would shift where a message seems to be.
+    if (on) for (const n of list.querySelectorAll('.msg.enter')) n.classList.remove('enter');
+    if (!on) {
+      anchor = null;
+      unseen = 0;
+      olderDone = false;
+      trim();
+      // Faded messages showed again while reading; give them their time again from now.
+      if (!document.body.classList.contains('reply-mode')) {
+        for (const n of messageNodes()) if (!n.classList.contains('faded')) scheduleFade(n, Date.now());
+      }
+    }
+    updateNewer();
+    updateWaiting();
+  }
+
+  function toNewest() {
+    setBack(false);
+    settle();
+  }
+
+  /** Put messages the overlay has already dropped (the app keeps the last 300) back in at the old end. */
+  function loadOlder() {
+    if (olderDone || loadingOlder) return loadingOlder;
+    loadingOlder = (async () => {
+      const all = await api.invoke('chat:history').catch(() => null);
+      loadingOlder = null;
+      // Back at the newest message meanwhile: nothing to add.
+      if (!all || !back) return;
+      const ids = new Set(messageNodes().map((n) => `${n.dataset.platform}|${n.dataset.id}`));
+      // Everything before the oldest message the list still has.
+      const nodes = messageNodes(); // oldest first
+      if (topToBottom()) nodes.reverse();
+      // (Notices have no id; the oldest message with one marks the spot.)
+      const oldest = nodes.find((n) => n.dataset.id);
+      let end = all.length;
+      if (oldest) {
+        const i = all.findIndex((m) => m.id === oldest.dataset.id && m.platform === oldest.dataset.platform);
+        end = i === -1 ? 0 : i;
+      }
+      for (const m of all.slice(0, end).reverse()) {
+        if (m.id && ids.has(`${m.platform}|${m.id}`)) continue;
+        const node = render(m);
+        if (topToBottom()) list.appendChild(node);
+        else list.prepend(node);
+        scheduleFade(node, m.timestamp || Date.now());
+      }
+      keepAnchor();
+      olderDone = true;
+    })();
+    return loadingOlder;
+  }
+
+  /** dy: pixels to scroll down on screen (wheel); or a page up or down; or to either end. */
+  async function scrollHistory({ dy = 0, page = 0, to } = {}) {
+    if (settings?.customSource.enabled) return;
+    if (to === 'newest') return toNewest();
+    if (to === 'oldest') {
+      if (maxDistance() <= 1 && olderDone) return;
+      setBack(true);
+      captureAnchor();
+      await loadOlder();
+      if (!back) return;
+      scrollTo(maxDistance());
+      if (distance() <= 1) return toNewest(); // everything fits, there is nothing to read back
+      captureAnchor();
+      return;
+    }
+    if (page) dy = page * Math.max(40, scroller.clientHeight - 48);
+    // On screen "down" is newer with the newest at the bottom and older with it on top.
+    const d = Math.min(maxDistance(), Math.max(0, distance() + (topToBottom() ? dy : -dy)));
+    if (d <= 1) return toNewest();
+    setBack(true);
+    scrollTo(d);
+    captureAnchor();
+    // Close to the old end: fetch what the overlay has already dropped.
+    if (!olderDone && maxDistance() - d < scroller.clientHeight) await loadOlder();
+  }
+
+  function render(m) {
     const node = UI.renderMessage(m, {
-      timestamps: settings.general.showTimestamps,
+      timestamps: true,
       platformIcon: settings.general.showPlatformIcons && (state?.activeCount || 0) > 1,
     });
     node.dataset.fade = String(m.fadeAfter ?? 0);
-    if (animate) node.classList.add('enter');
+    return node;
+  }
+
+  function add(m, animate = true) {
+    // Writing yourself means being back in the conversation.
+    if (back && (m.isSelf || m.self)) setBack(false);
+    const node = render(m);
+    if (animate && !back) node.classList.add('enter');
     if (topToBottom()) list.prepend(node);
     else list.appendChild(node);
+    if (back) {
+      // Keep what is being read in place, and count what came in meanwhile.
+      keepAnchor();
+      if (m.kind !== 'system') unseen++;
+      updateNewer();
+    }
     scheduleFade(node, Date.now());
     trim();
     settle();
@@ -151,7 +314,7 @@
     if (r.all) nodes = list.querySelectorAll(`.msg${scope}:not(.kind-system)`);
     else if (r.login) nodes = list.querySelectorAll(`.msg${scope}[data-login="${CSS.escape(r.login)}"]`);
     else nodes = (r.ids || []).map((id) => list.querySelector(`[data-id="${CSS.escape(String(id))}"]`)).filter(Boolean);
-    for (const n of nodes) drop(n);
+    dropKeeping([...nodes]);
     settle();
     updateWaiting();
   }
@@ -205,7 +368,7 @@
     if (!n) return;
     // Allowed: Twitch now sends it to chat like any other message, which shows it normally.
     if (st === 'approved') {
-      drop(n);
+      dropKeeping([n]);
       settle();
       updateWaiting();
       return;
@@ -223,10 +386,12 @@
     }
   });
   on('overlay:edit-mode', setEdit);
+  on('overlay:scroll', (p) => scrollHistory(p || {}));
   on('overlay:reply-mode', ({ active }) => {
     document.body.classList.toggle('reply-mode', active);
     if (!active) {
       for (const n of list.querySelectorAll('.reply-target')) n.classList.remove('reply-target');
+      setBack(false);
       // Restart the fade clock so messages don't vanish the instant the box closes.
       for (const n of messageNodes()) if (!n.classList.contains('faded')) scheduleFade(n, Date.now());
       settle();

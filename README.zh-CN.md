@@ -147,6 +147,7 @@
 | <kbd>Tab</kbd> | 补全表情、`:emoji` 和 `@名字` |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | 表情和 Emoji 选择器 |
 | <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd> | 选择要回复的消息 |
+| <kbd>Page Up</kbd> / <kbd>Page Down</kbd> 或鼠标滚轮 | 向上翻看聊天记录（按 <kbd>Ctrl</kbd>+<kbd>End</kbd> 返回实时聊天） |
 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | 在 Twitch 和 YouTube 之间切换 |
 | <kbd>↑</kbd> | 找回之前发送的内容 |
 

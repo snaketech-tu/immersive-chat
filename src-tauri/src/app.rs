@@ -941,6 +941,21 @@ impl App {
                 self.emit("overlay:reply-target", p.as_str());
                 Value::Null
             }
+            // Reading back through the chat from the reply box: keys and the mouse wheel there
+            // scroll the overlay, which never takes the focus or the mouse itself.
+            "reply:scroll" => {
+                if from("reply") {
+                    self.emit("overlay:scroll", p);
+                }
+                Value::Null
+            }
+            // Everything the app still remembers, for the overlay to show older messages again.
+            "chat:history" => {
+                if !from("overlay") {
+                    return Err("not allowed".into());
+                }
+                json!(self.hub.recent(usize::MAX))
+            }
             "reply:open-settings" => {
                 self.close_reply(false);
                 let tab = if p["tab"].as_str() == Some("youtube") { "youtube" } else { "twitch" };

@@ -159,6 +159,7 @@ The overlay snaps to screen edges. Keep dragging to pull it off again, or hold <
 | <kbd>Tab</kbd> | Complete emotes, `:emoji` and `@names` |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Emote and emoji picker |
 | <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd> | Pick a message to reply to |
+| <kbd>Page Up</kbd> / <kbd>Page Down</kbd> or mouse wheel | Scroll back through the chat (<kbd>Ctrl</kbd>+<kbd>End</kbd> returns to live chat) |
 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Switch between Twitch and YouTube |
 | <kbd>↑</kbd> | Bring back what you sent before |
 
