@@ -20,6 +20,8 @@ use tokio::task::JoinHandle;
 const WIN: &str = "discord-streamkit";
 /// How long the page may take to show the chat before it counts as a problem.
 const READY_TIMEOUT: Duration = Duration::from_secs(25);
+/// How long the chat may be gone from a page that showed it before the page is opened again.
+const LOST_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub fn overlay_url(guild: &str, channel: &str) -> String {
     // Debug builds can point this at a stand-in page.
@@ -54,13 +56,19 @@ impl DiscordKit {
             let p = Platform::Discord;
             let mut wake = crate::power::subscribe();
             let mut shown = String::new();
+            let mut failures = 0u32;
             loop {
                 if shown.is_empty() {
                     ctx.status(p, "connecting", "", label.clone());
                 }
-                let end = me.session(&ctx, &guild, &channel, &label, can_reply).await;
+                let mut connected = false;
+                let end = me.session(&ctx, &guild, &channel, &label, can_reply, &mut connected).await;
                 if let Some(w) = me.handle.get_webview_window(WIN) {
                     let _ = w.destroy();
+                }
+                if connected {
+                    failures = 0;
+                    shown.clear();
                 }
                 let delay = match end {
                     Ok(()) => {
@@ -73,12 +81,14 @@ impl DiscordKit {
                             ctx.system(p, t("source.error", &[("platform", "Discord"), ("error", &e)]));
                             shown = e;
                         }
-                        Duration::from_secs(30)
+                        // Each try loads a page: wait longer while the Discord app stays closed.
+                        failures += 1;
+                        Duration::from_secs((30 * u64::from(failures)).min(300))
                     }
                 };
                 tokio::select! {
                     _ = tokio::time::sleep(delay) => {}
-                    Ok(()) = wake.recv() => {}
+                    Ok(()) = wake.recv() => failures = 0,
                 }
             }
         });
@@ -103,19 +113,19 @@ impl DiscordKit {
     }
 
     /// Read the chat until the page stops answering. Err is a sentence for the user.
-    async fn session(&self, ctx: &Ctx, guild: &str, channel: &str, label: &str, can_reply: bool) -> Result<(), String> {
+    async fn session(&self, ctx: &Ctx, guild: &str, channel: &str, label: &str, can_reply: bool, connected: &mut bool) -> Result<(), String> {
         self.open(&overlay_url(guild, channel))?;
         let started = Instant::now();
-        let mut connected = false;
+        let mut last_ready = Instant::now();
         let mut silent = 0;
         loop {
-            tokio::time::sleep(Duration::from_millis(if connected { 900 } else { 1500 })).await;
+            tokio::time::sleep(Duration::from_millis(if *connected { 900 } else { 1500 })).await;
             let r = match crate::ytweb::run_js(&self.handle, WIN, COLLECT, Duration::from_secs(5)).await {
                 Ok(r) => r,
                 Err(e) => {
                     log::debug!("Discord Streamkit: {e}");
                     silent += 1;
-                    if !connected && started.elapsed() > READY_TIMEOUT {
+                    if !*connected && started.elapsed() > READY_TIMEOUT {
                         // The page never answered (no connection, or it does not load).
                         return Err(t("discord.streamkitNotReady", &[]));
                     }
@@ -127,8 +137,9 @@ impl DiscordKit {
             };
             silent = 0;
             if r["ready"] == true {
-                if !connected {
-                    connected = true;
+                last_ready = Instant::now();
+                if !*connected {
+                    *connected = true;
                     ctx.status(Platform::Discord, "connected", "", label);
                     ctx.system(Platform::Discord, t("source.connected", &[("platform", "Discord"), ("channel", label)]));
                 }
@@ -137,11 +148,11 @@ impl DiscordKit {
                         ctx.msg(m);
                     }
                 }
-            } else if !connected && started.elapsed() > READY_TIMEOUT {
+            } else if !*connected && started.elapsed() > READY_TIMEOUT {
                 log::warn!("Discord Streamkit not ready: {}", r["page"].as_str().unwrap_or_default());
                 return Err(t("discord.streamkitNotReady", &[]));
-            } else if connected && started.elapsed() > READY_TIMEOUT {
-                // The list went away (Discord app closed): start over.
+            } else if *connected && last_ready.elapsed() > LOST_TIMEOUT {
+                // The list stayed away (Discord app closed?): start over.
                 return Ok(());
             }
         }
@@ -150,7 +161,7 @@ impl DiscordKit {
 
 /// One message as the page script collected it → what the overlay shows.
 pub fn render(row: &Value, can_reply: bool) -> Option<Message> {
-    let name = row["name"].as_str().unwrap_or_default().trim().to_string();
+    let name: String = row["name"].as_str().unwrap_or_default().trim().chars().take(64).collect();
     let mut parts = vec![];
     for p in row["parts"].as_array().into_iter().flatten() {
         match (p["t"].as_str(), p["v"].as_str()) {
@@ -248,7 +259,7 @@ if (st.list !== list) {
 const partsOf = (node, out) => {
   for (const c of node.childNodes) {
     if (c.nodeType === 3) out.push({ t: 'text', v: c.textContent });
-    else if (c.nodeType === 1 && c.tagName === 'IMG') out.push({ t: 'emoji', v: c.alt || '', url: c.currentSrc || c.src || '' });
+    else if (c.nodeType === 1 && c.tagName === 'IMG') out.push({ t: 'emoji', v: (c.alt || '').slice(0, 100), url: (c.currentSrc || c.src || '').slice(0, 200) });
     else if (c.nodeType === 1 && c.tagName === 'BR') out.push({ t: 'text', v: ' ' });
     else if (c.nodeType === 1) partsOf(c, out);
   }
@@ -256,18 +267,33 @@ const partsOf = (node, out) => {
 };
 const rows = [];
 let size = 0;
-while (st.queue.length && size < 3000) {
-  const r = st.queue.shift();
+// The answer comes back through the page title, and some web views cut titles at 1024
+// characters: rows are kept small (long messages end in "…"), and what does not fit any more
+// waits for the next call.
+const ROW_MAX = 800;
+const shrink = (row) => {
+  while (JSON.stringify(row).length > ROW_MAX && row.parts.length) {
+    const last = row.parts[row.parts.length - 1];
+    if (last.t === 'text' && last.v.length > 40) last.v = last.v.slice(0, Math.floor(last.v.length / 2)) + '…';
+    else row.parts.pop();
+  }
+  return row;
+};
+while (st.queue.length) {
+  const r = st.queue[0];
   const name = pick(r, 'username');
   const text = pick(r, 'messageText');
   const avatar = r.querySelector('img[class*="avatar" i], img[class*="Avatar"]');
-  const row = {
-    name: name ? name.textContent : '',
-    color: name ? name.style.color : '',
-    avatar: avatar ? avatar.src : '',
-    parts: text ? partsOf(text, []) : [],
-  };
-  size += JSON.stringify(row).length;
+  const row = shrink({
+    name: (name ? name.textContent : '').slice(0, 64),
+    color: name ? name.style.color.slice(0, 40) : '',
+    avatar: avatar ? avatar.src.slice(0, 200) : '',
+    parts: text ? partsOf(text, []).slice(0, 200) : [],
+  });
+  const len = JSON.stringify(row).length;
+  if (rows.length && size + len > ROW_MAX) break;
+  st.queue.shift();
+  size += len;
   rows.push(row);
 }
 return { ready: true, rows };

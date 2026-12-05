@@ -568,7 +568,7 @@ pub(crate) async fn run_js(handle: &AppHandle, label: &str, body: &str, wait: Du
         return Err(e.to_string());
     }
     match tokio::time::timeout(wait, rx).await {
-        Ok(Ok(text)) => serde_json::from_str(&text).map_err(|e| e.to_string()),
+        Ok(Ok(text)) => serde_json::from_str(&text).map_err(|e| { log::warn!("run_js answer {}: {e}", text.len()); e.to_string() }),
         _ => {
             RESULTS.lock().unwrap().remove(&id);
             Err(t("ytsend.pageTimeout", &[]))

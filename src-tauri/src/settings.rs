@@ -389,10 +389,11 @@ pub fn sanitize(input: &Value) -> Settings {
             let raw = d.str("channel", "", 300);
             let (guild, channel) = match parse_discord_link(&raw) {
                 Some(ids) => ids,
-                None => {
-                    let channel = snowflake(&raw);
-                    (if channel.is_empty() { String::new() } else { snowflake(&d.str("guild", "", 30)) }, channel)
-                }
+                // A channel id from the bot's channel list comes with its server; alone it is of no use.
+                None => match (snowflake(&d.str("guild", "", 30)), snowflake(&raw)) {
+                    (g, c) if !g.is_empty() && !c.is_empty() => (g, c),
+                    _ => (String::new(), String::new()),
+                },
             };
             let named = |k: &str| if channel.is_empty() { String::new() } else { d.str(k, "", 100) };
             Discord { guild_name: named("guildName"), channel_name: named("channelName"), base: read_only_source(&d, channel), guild }
@@ -560,6 +561,10 @@ mod tests {
         assert_eq!(parse_discord_link("https://evil.example/discord.com/channels/123456/789012x"), None);
         let s = sanitize(&json!({ "discord": { "channel": "https://discord.com/channels/123456/789012" } }));
         assert_eq!((s.discord.guild.as_str(), s.discord.base.channel.as_str()), ("123456", "789012"));
+        let s = sanitize(&json!({ "discord": { "channel": "789012", "guild": "123456", "channelName": "general" } }));
+        assert_eq!((s.discord.guild.as_str(), s.discord.base.channel.as_str(), s.discord.channel_name.as_str()), ("123456", "789012", "general"));
+        let s = sanitize(&json!({ "discord": { "channel": "789012", "guild": "" } }));
+        assert!(s.discord.base.channel.is_empty() && s.discord.guild.is_empty());
         let s = sanitize(&json!({ "discord": { "channel": "nonsense", "guild": "1" } }));
         assert!(s.discord.base.channel.is_empty() && s.discord.guild.is_empty());
         assert_eq!(normalize_channel("https://www.twitch.tv/popout/Foo/chat?popout=", "twitch.tv"), "foo");

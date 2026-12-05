@@ -168,7 +168,7 @@
     }
     // CHZZK wants an ID, Bilibili a room number: what the app cannot read comes back empty.
     const badMore = MORE.find((pf) => more[pf] && !settings[pf].channel);
-    if (discord && !settings.discord.channel) {
+    if (discord && !(settings.discord.channel && settings.discord.guild)) {
       err.innerHTML = tr('channel.invalidOther', { value: discord, platform: 'Discord' });
       err.hidden = false;
       return false;

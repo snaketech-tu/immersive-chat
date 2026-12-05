@@ -247,6 +247,7 @@
 
   // ------------------------------------------------------------------ Discord bot and channel
   let discordLoaded = false;
+  let linkSaving = false;
   let discordChannels = [];
   function renderDiscord() {
     const d = state.discord || {};
@@ -275,15 +276,21 @@
     for (const el of $$('.discord-bot-only')) el.hidden = !has;
     const link = $('#discord-link');
     const d2 = settings.discord;
-    if (document.activeElement !== link) link.value = d2.channel && d2.guild ? `https://discord.com/channels/${d2.guild}/${d2.channel}` : '';
+    // Keep a link the app could not read in the field, next to its error, so it can be fixed.
+    if (document.activeElement !== link && !linkSaving && $('#discord-link-status').hidden) link.value = d2.channel && d2.guild ? `https://discord.com/channels/${d2.guild}/${d2.channel}` : '';
     renderDiscordChannels();
   }
   $('#discord-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
   $('#discord-link').addEventListener('change', async (e) => {
     const raw = e.target.value.trim();
-    await save({ discord: { channel: raw, guild: '', guildName: '', channelName: '' } });
+    // With a bot, the channel list already knows the names of the linked channel.
+    const ids = raw.match(/\/(\d+)\/(\d+)(?:[/?#]|$)/);
+    const known = ids && discordChannels.find((c) => c.guild === ids[1] && c.id === ids[2]);
+    linkSaving = true;
+    await save({ discord: { channel: raw, guild: '', guildName: known ? known.guildName : '', channelName: known ? known.name : '' } }).finally(() => { linkSaving = false; });
     const st = $('#discord-link-status');
-    st.hidden = !(raw && !settings.discord.channel);
+    // Only a full channel link (server and channel) works without a bot.
+    st.hidden = !(raw && !(settings.discord.channel && settings.discord.guild));
     st.className = 'hint indent error';
     st.textContent = js('js.discordBadLink');
     if (st.hidden) renderDiscord();
