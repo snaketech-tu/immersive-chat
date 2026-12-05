@@ -37,7 +37,7 @@ const ECHO_FORGET: Duration = Duration::from_secs(180);
 /// Close the hidden chat page when nothing was sent for this long.
 const IDLE_CLOSE: Duration = Duration::from_secs(15 * 60);
 /// Outside every monitor, but still a shown window: hidden pages get throttled.
-const OFFSCREEN: f64 = -20000.0;
+pub(crate) const OFFSCREEN: f64 = -20000.0;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -240,15 +240,7 @@ impl YtWeb {
         let target: url::Url = url.parse().map_err(|e: url::ParseError| e.to_string())?;
         Ok(WebviewWindowBuilder::new(&self.handle, label, WebviewUrl::External(target))
             .data_directory(self.profile.clone())
-            .on_document_title_changed(|_w: WebviewWindow, title: String| {
-                if let Some(rest) = title.strip_prefix("ic-result:") {
-                    if let Some((id, payload)) = rest.split_once(':') {
-                        if let Some(tx) = RESULTS.lock().unwrap().remove(id) {
-                            let _ = tx.send(payload.to_string());
-                        }
-                    }
-                }
-            }))
+            .on_document_title_changed(|_w: WebviewWindow, title: String| on_result_title(&title)))
     }
 
     // ------------------------------------------------------------------ the hidden chat page
@@ -548,8 +540,20 @@ fn parts_text(parts: &[Part]) -> String {
         .collect()
 }
 
-/// Run `body` (the inside of an async function) in one of the YouTube windows and wait for its return value.
-async fn run_js(handle: &AppHandle, label: &str, body: &str, wait: Duration) -> Result<Value, String> {
+/// A hidden page answers `run_js` through its title: "ic-result:<id>:<json>".
+pub(crate) fn on_result_title(title: &str) {
+    if let Some(rest) = title.strip_prefix("ic-result:") {
+        if let Some((id, payload)) = rest.split_once(':') {
+            if let Some(tx) = RESULTS.lock().unwrap().remove(id) {
+                let _ = tx.send(payload.to_string());
+            }
+        }
+    }
+}
+
+/// Run `body` (the inside of an async function) in one of the hidden windows (YouTube, Discord
+/// Streamkit) and wait for its return value. The page must pass its title changes to `on_result_title`.
+pub(crate) async fn run_js(handle: &AppHandle, label: &str, body: &str, wait: Duration) -> Result<Value, String> {
     let w = handle.get_webview_window(label).ok_or("window closed")?;
     let id = format!("{:08x}", fastrand::u32(..));
     let (tx, rx) = oneshot::channel();
@@ -564,7 +568,7 @@ async fn run_js(handle: &AppHandle, label: &str, body: &str, wait: Duration) -> 
         return Err(e.to_string());
     }
     match tokio::time::timeout(wait, rx).await {
-        Ok(Ok(text)) => serde_json::from_str(&text).map_err(|e| e.to_string()),
+        Ok(Ok(text)) => serde_json::from_str(&text).map_err(|e| { log::warn!("run_js answer {}: {e}", text.len()); e.to_string() }),
         _ => {
             RESULTS.lock().unwrap().remove(&id);
             Err(t("ytsend.pageTimeout", &[]))

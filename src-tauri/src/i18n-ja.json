@@ -171,5 +171,21 @@
  "held.more": "他 {n} 件",
  "held.gone": "このメッセージはすでに処理済みか、期限切れです。",
  "held.notModerator": "保留中のメッセージを許可・拒否できるのは配信者とモデレーターだけです。",
- "held.failed": "Twitch が判断を受け付けませんでした（{detail}）。"
+ "held.failed": "Twitch が判断を受け付けませんでした（{detail}）。",
+ "discord.badToken": "Discord がボットトークンを受け付けませんでした。開発者ポータルで新しいトークンをコピーしてください（Bot → Reset Token）。",
+ "discord.intentOff": "ボットはまだメッセージを読めません。開発者ポータルの Bot で「Message Content Intent」をオンにしてください。",
+ "discord.notInServer": "{bot} はこのサーバーにいません。Discord の設定からもう一度招待してください。",
+ "discord.noChannel": "{bot} にはこのチャンネルが見えません。そのチャンネルで「チャンネルを見る」権限を与えてください。",
+ "discord.cannotWrite": "{bot} はこのチャンネルに書き込めません。そのチャンネルで「メッセージを送信」権限を与えてください。",
+ "discord.slowDown": "Discord から速度を落とすよう求められました。数秒後にもう一度お試しください。",
+ "discord.noBot": "Discord ボットがまだ設定されていません。",
+ "discord.noChannelSet": "Discord チャンネルがまだ選ばれていません。",
+ "discord.joined": "{user} がサーバーに参加しました",
+ "discord.boosted": "{user} がサーバーをブーストしました",
+ "reply.placeholderDiscord": "{bot} として #{channel} にメッセージ…",
+ "reply.placeholderDiscordAnon": "Discord にメッセージ…",
+ "reply.discordSetup": "Discord に書き込むには、設定でボットを設定してください。",
+ "reply.discordOffline": "Discord はまだ接続されていません。",
+ "discord.streamkitNotReady": "Discord の Streamkit がチャンネルを表示しません。この PC で Discord アプリが開いていますか？Discord に聞かれたとき Streamkit を許可しましたか？そのサーバーのメンバーである必要もあります。",
+ "discord.thisChannel": "Discord チャンネル"
 }

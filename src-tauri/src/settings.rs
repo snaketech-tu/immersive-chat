@@ -78,6 +78,49 @@ pub struct Kick {
     pub events: bool,
 }
 
+/// Discord: the channel picked in the settings (by id), with the names to show for it. The
+/// bot's token is not kept here but encrypted in its own file (see `platforms::discord`).
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Discord {
+    #[serde(flatten)]
+    pub base: Kick,
+    pub guild: String,
+    pub guild_name: String,
+    pub channel_name: String,
+}
+
+impl Discord {
+    /// "Server › #channel", for the status line and notices.
+    pub fn label(&self) -> String {
+        match (self.guild_name.is_empty(), self.channel_name.is_empty()) {
+            (_, true) => crate::i18n::t("discord.thisChannel", &[]),
+            (true, false) => format!("#{}", self.channel_name),
+            (false, false) => format!("{} › #{}", self.guild_name, self.channel_name),
+        }
+    }
+}
+
+/// A Discord channel link → (server id, channel id). Takes the link Discord copies for a
+/// channel ("discord.com/channels/<server>/<channel>", also from the PTB and Canary apps) and
+/// Streamkit's chat overlay link ("streamkit.discord.com/overlay/chat/<server>/<channel>").
+pub fn parse_discord_link(v: &str) -> Option<(String, String)> {
+    static RE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?:^|[/.])(?:discord(?:app)?\.com/channels|streamkit\.discord\.com/overlay/chat)/(\d{5,25})/(\d{5,25})(?:[/?#]|$)").unwrap());
+    let c = RE.captures(v.trim())?;
+    Some((c[1].to_string(), c[2].to_string()))
+}
+
+/// A Discord id (snowflake): digits only.
+fn snowflake(v: &str) -> String {
+    let v = v.trim();
+    if !v.is_empty() && v.len() <= 25 && v.chars().all(|c| c.is_ascii_digit()) {
+        v.into()
+    } else {
+        String::new()
+    }
+}
+
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct CustomSource {
     pub enabled: bool,
@@ -129,6 +172,7 @@ pub struct Settings {
     pub chzzk: Kick,
     pub soop: Kick,
     pub bilibili: Kick,
+    pub discord: Discord,
     pub custom_source: CustomSource,
     pub theme: String,
     pub themes: Vec<Value>,
@@ -340,6 +384,20 @@ pub fn sanitize(input: &Value) -> Settings {
         chzzk: read_only_source(&s.get("chzzk"), normalize_chzzk(&s.get("chzzk").str("channel", "", 300))),
         soop: read_only_source(&s.get("soop"), normalize_soop(&s.get("soop").str("channel", "", 300))),
         bilibili: read_only_source(&s.get("bilibili"), normalize_bilibili(&s.get("bilibili").str("channel", "", 300))),
+        discord: {
+            let d = s.get("discord");
+            let raw = d.str("channel", "", 300);
+            let (guild, channel) = match parse_discord_link(&raw) {
+                Some(ids) => ids,
+                // A channel id from the bot's channel list comes with its server; alone it is of no use.
+                None => match (snowflake(&d.str("guild", "", 30)), snowflake(&raw)) {
+                    (g, c) if !g.is_empty() && !c.is_empty() => (g, c),
+                    _ => (String::new(), String::new()),
+                },
+            };
+            let named = |k: &str| if channel.is_empty() { String::new() } else { d.str(k, "", 100) };
+            Discord { guild_name: named("guildName"), channel_name: named("channelName"), base: read_only_source(&d, channel), guild }
+        },
         custom_source: CustomSource { enabled: cs.bool("enabled", false), url: sanitize_url(&cs.str("url", "", 2000)) },
         theme: Some(s.str("theme", "default", 80)).filter(|t| !t.is_empty()).unwrap_or_else(|| "default".into()),
         themes: input
@@ -384,6 +442,7 @@ impl Settings {
             P::Chzzk => Some(&self.chzzk),
             P::Soop => Some(&self.soop),
             P::Bilibili => Some(&self.bilibili),
+            P::Discord => Some(&self.discord.base),
             P::Twitch | P::Youtube => None,
         }
     }
@@ -494,6 +553,20 @@ mod tests {
         assert_eq!(normalize_bilibili(" 1 "), "1");
         assert_eq!(normalize_bilibili("12ab"), "");
         assert_eq!(normalize_bilibili("0"), "");
+        let ids = |g: &str, c: &str| Some((g.to_string(), c.to_string()));
+        assert_eq!(parse_discord_link("https://discord.com/channels/123456/789012"), ids("123456", "789012"));
+        assert_eq!(parse_discord_link(" https://ptb.discord.com/channels/123456/789012/1111111 "), ids("123456", "789012"));
+        assert_eq!(parse_discord_link("https://streamkit.discord.com/overlay/chat/123456/789012?icon=true"), ids("123456", "789012"));
+        assert_eq!(parse_discord_link("https://discord.com/channels/@me/789012"), None);
+        assert_eq!(parse_discord_link("https://evil.example/discord.com/channels/123456/789012x"), None);
+        let s = sanitize(&json!({ "discord": { "channel": "https://discord.com/channels/123456/789012" } }));
+        assert_eq!((s.discord.guild.as_str(), s.discord.base.channel.as_str()), ("123456", "789012"));
+        let s = sanitize(&json!({ "discord": { "channel": "789012", "guild": "123456", "channelName": "general" } }));
+        assert_eq!((s.discord.guild.as_str(), s.discord.base.channel.as_str(), s.discord.channel_name.as_str()), ("123456", "789012", "general"));
+        let s = sanitize(&json!({ "discord": { "channel": "789012", "guild": "" } }));
+        assert!(s.discord.base.channel.is_empty() && s.discord.guild.is_empty());
+        let s = sanitize(&json!({ "discord": { "channel": "nonsense", "guild": "1" } }));
+        assert!(s.discord.base.channel.is_empty() && s.discord.guild.is_empty());
         assert_eq!(normalize_channel("https://www.twitch.tv/popout/Foo/chat?popout=", "twitch.tv"), "foo");
         assert_eq!(normalize_channel("twitch.tv/", "twitch.tv"), "");
         assert_eq!(normalize_channel(" @SnakeTech ", "twitch.tv"), "snaketech");

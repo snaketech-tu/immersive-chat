@@ -171,5 +171,21 @@
  "held.more": "还有 {n} 条",
  "held.gone": "这条消息已被处理或已过期。",
  "held.notModerator": "只有主播和房管可以允许或拒绝被拦截的消息。",
- "held.failed": "Twitch 未接受该操作（{detail}）。"
+ "held.failed": "Twitch 未接受该操作（{detail}）。",
+ "discord.badToken": "Discord 不接受这个机器人令牌。请在开发者门户中复制一个新的（Bot → Reset Token）。",
+ "discord.intentOff": "机器人还不能读取消息。请在开发者门户的 Bot 页面开启“Message Content Intent”。",
+ "discord.notInServer": "{bot} 不在（或已不在）这个服务器中。请在 Discord 设置中重新邀请它。",
+ "discord.noChannel": "{bot} 看不到这个频道。请在该频道给它“查看频道”权限。",
+ "discord.cannotWrite": "{bot} 不能在这个频道发言。请在该频道给它“发送消息”权限。",
+ "discord.slowDown": "Discord 要求放慢速度。请几秒后再试。",
+ "discord.noBot": "还没有设置 Discord 机器人。",
+ "discord.noChannelSet": "还没有选择 Discord 频道。",
+ "discord.joined": "{user} 加入了服务器",
+ "discord.boosted": "{user} 助力了服务器",
+ "reply.placeholderDiscord": "以 {bot} 的身份发送到 #{channel}…",
+ "reply.placeholderDiscordAnon": "在 Discord 上发送消息…",
+ "reply.discordSetup": "要在 Discord 上发言，请先在设置中设置机器人。",
+ "reply.discordOffline": "Discord 尚未连接。",
+ "discord.streamkitNotReady": "Discord 的 Streamkit 没有显示这个频道。这台电脑上的 Discord 应用是否已打开？Discord 询问时你是否允许了 Streamkit？你还必须是该服务器的成员。",
+ "discord.thisChannel": "Discord 频道"
 }

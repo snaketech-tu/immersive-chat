@@ -1,8 +1,10 @@
 //! The chat sources besides Twitch: YouTube and Kick, and the read-only sources that share
-//! one reconnect loop (`Runner`): CHZZK, SOOP and Bilibili.
+//! one reconnect loop (`Runner`): CHZZK, SOOP and Bilibili. Discord goes through the user's own bot.
 
 pub mod bilibili;
 pub mod chzzk;
+pub mod discord;
+pub mod discordkit;
 pub mod kick;
 pub mod soop;
 pub mod youtube;

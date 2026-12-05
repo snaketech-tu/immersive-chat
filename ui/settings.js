@@ -40,7 +40,7 @@
 
   // ------------------------------------------------------------------ tabs
   // The top bar holds the pages; the platforms page has its own row of sources.
-  const SOURCES = ['twitch', 'youtube', 'kick', 'chzzk', 'soop', 'bilibili', 'custom'];
+  const SOURCES = ['twitch', 'youtube', 'kick', 'chzzk', 'soop', 'bilibili', 'discord', 'custom'];
   let lastSource = 'twitch';
   function showTab(id) {
     if (!document.getElementById(`tab-${id}`)) id = 'general';
@@ -53,6 +53,7 @@
     $('main').scrollTop = 0;
     if (id === 'help') refreshDiagnostics();
     if (id === 'themes') renderPreview();
+    if (id === 'discord' && !discordLoaded && state.discord?.bot) loadDiscordChannels();
   }
   for (const b of $$('#nav [data-tab]')) b.addEventListener('click', () => showTab(b.dataset.for ? lastSource : b.dataset.tab));
   for (const b of $$('#source-bar [data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
@@ -244,6 +245,129 @@
     renderYoutubeAuth();
   });
 
+  // ------------------------------------------------------------------ Discord bot and channel
+  let discordLoaded = false;
+  let linkSaving = false;
+  let discordChannels = [];
+  function renderDiscord() {
+    const d = state.discord || {};
+    const has = Boolean(d.bot);
+    for (const el of $$('.discord-setup')) el.hidden = has;
+    $('#btn-discord-connect').hidden = has;
+    $('#btn-discord-invite').hidden = !has;
+    $('#btn-discord-remove').hidden = !has;
+    const st = $('#discord-status');
+    if (has || !st.classList.contains('err')) {
+      st.className = has ? 'ok' : '';
+      st.textContent = has ? js('js.discordBot', { bot: d.bot }) : '';
+    }
+    const warn = $('#discord-intent');
+    warn.hidden = !has || d.intent !== false;
+    if (!warn.hidden) {
+      warn.className = 'hint error';
+      warn.innerHTML = '';
+      warn.append(js('js.discordIntent'), ' ');
+      const a = document.createElement('a');
+      a.href = '#';
+      a.dataset.link = `https://discord.com/developers/applications/${encodeURIComponent(d.appId || '')}/bot`;
+      a.textContent = js('js.discordOpenPortal');
+      warn.append(a);
+    }
+    for (const el of $$('.discord-bot-only')) el.hidden = !has;
+    const link = $('#discord-link');
+    const d2 = settings.discord;
+    // Keep a link the app could not read in the field, next to its error, so it can be fixed.
+    if (document.activeElement !== link && !linkSaving && $('#discord-link-status').hidden) link.value = d2.channel && d2.guild ? `https://discord.com/channels/${d2.guild}/${d2.channel}` : '';
+    renderDiscordChannels();
+  }
+  $('#discord-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+  $('#discord-link').addEventListener('change', async (e) => {
+    const raw = e.target.value.trim();
+    // With a bot, the channel list already knows the names of the linked channel.
+    const ids = raw.match(/\/(\d+)\/(\d+)(?:[/?#]|$)/);
+    const known = ids && discordChannels.find((c) => c.guild === ids[1] && c.id === ids[2]);
+    linkSaving = true;
+    await save({ discord: { channel: raw, guild: '', guildName: known ? known.guildName : '', channelName: known ? known.name : '' } }).finally(() => { linkSaving = false; });
+    const st = $('#discord-link-status');
+    // Only a full channel link (server and channel) works without a bot.
+    st.hidden = !(raw && !(settings.discord.channel && settings.discord.guild));
+    st.className = 'hint indent error';
+    st.textContent = js('js.discordBadLink');
+    if (st.hidden) renderDiscord();
+  });
+  function renderDiscordChannels() {
+    const sel = $('#discord-channel');
+    const cur = settings.discord.channel;
+    sel.replaceChildren();
+    const none = new Option(state.discord?.bot ? js('js.discordPick') : js('js.discordNoBot'), '');
+    sel.append(none);
+    const list = [...discordChannels];
+    // Keep the saved channel in the list before the list has loaded (or when the bot left).
+    if (cur && !list.some((c) => c.id === cur)) list.unshift({ id: cur, name: settings.discord.channelName || cur, guild: settings.discord.guild, guildName: settings.discord.guildName || '?' });
+    const groups = new Map();
+    for (const c of list) {
+      if (!groups.has(c.guild)) {
+        const g = document.createElement('optgroup');
+        g.label = c.guildName;
+        groups.set(c.guild, g);
+        sel.append(g);
+      }
+      groups.get(c.guild).append(new Option(`#${c.name}`, c.id));
+    }
+    sel.value = cur || '';
+    sel.disabled = !state.discord?.bot;
+  }
+  async function loadDiscordChannels() {
+    discordLoaded = true;
+    const st = $('#discord-list-status');
+    st.className = '';
+    st.textContent = js('js.detecting');
+    const r = await api.invoke('discord:channels').catch((e) => ({ ok: false, error: String(e) }));
+    if (r.discord) state.discord = r.discord;
+    if (r.ok) {
+      discordChannels = r.channels;
+      st.textContent = r.channels.length ? '' : js('js.discordNoServer');
+      st.className = r.channels.length ? '' : 'error';
+    } else {
+      st.className = 'error';
+      st.textContent = r.error;
+    }
+    renderDiscord();
+  }
+  $('#btn-discord-connect').addEventListener('click', async () => {
+    const input = $('#discord-token');
+    const st = $('#discord-status');
+    st.className = '';
+    st.textContent = js('js.detecting');
+    const r = await api.invoke('discord:set-token', input.value).catch((e) => ({ ok: false, error: String(e) }));
+    if (!r.ok) {
+      st.className = 'err';
+      st.textContent = r.error;
+      return;
+    }
+    input.value = '';
+    state.discord = r.discord;
+    renderDiscord();
+    loadDiscordChannels();
+  });
+  $('#discord-token').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btn-discord-connect').click(); });
+  $('#btn-discord-invite').addEventListener('click', () => {
+    if (state.discord?.inviteUrl) api.send('open-external', state.discord.inviteUrl);
+  });
+  $('#btn-discord-remove').addEventListener('click', async () => {
+    const r = await api.invoke('discord:remove');
+    if (r.discord) state.discord = r.discord;
+    discordChannels = [];
+    discordLoaded = false;
+    renderDiscord();
+  });
+  $('#btn-discord-refresh').addEventListener('click', loadDiscordChannels);
+  $('#discord-channel').addEventListener('change', async (e) => {
+    const c = discordChannels.find((x) => x.id === e.target.value);
+    await save({ discord: c ? { channel: c.id, guild: c.guild, guildName: c.guildName, channelName: c.name } : { channel: '', guild: '', guildName: '', channelName: '' } });
+    renderDiscord();
+  });
+
   // ------------------------------------------------------------------ YouTube detect
   $('#btn-detect').addEventListener('click', async () => {
     const input = $('[data-s="youtube.source"]');
@@ -258,7 +382,7 @@
 
   // ------------------------------------------------------------------ connection status (status bar and source row)
   function renderStatus() {
-    const names = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', chzzk: 'CHZZK', soop: 'SOOP', bilibili: 'Bilibili' };
+    const names = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', chzzk: 'CHZZK', soop: 'SOOP', bilibili: 'Bilibili', discord: 'Discord' };
     const box = $('#nav-status');
     box.replaceChildren();
     for (const [k, p] of Object.entries(state.platforms)) {
@@ -641,6 +765,7 @@
     fill();
     renderAuth();
     renderYoutubeAuth();
+    renderDiscord();
     renderStatus();
     renderThemes();
     $('#focus-hint').textContent = init.platform === 'win32' ? (init.focusHelper ? js('js.focusOk') : js('js.focusMissing')) : '';
@@ -656,10 +781,12 @@
     state = st;
     renderAuth();
     renderYoutubeAuth();
+    renderDiscord();
     renderStatus();
   });
   api.on('settings:changed', (v) => {
     settings = v.settings;
     fill();
+    renderDiscord();
   });
 })();

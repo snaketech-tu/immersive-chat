@@ -7,6 +7,7 @@ use crate::i18n::{self, t};
 use crate::model::{Platform, Removal};
 use crate::platforms::bilibili::Bilibili;
 use crate::platforms::chzzk::Chzzk;
+use crate::platforms::discord::{self, Discord};
 use crate::platforms::kick::{BrowserJson, Kick};
 use crate::platforms::soop::Soop;
 use crate::platforms::Runner;
@@ -87,6 +88,10 @@ pub struct App {
     chzzk: Runner<Chzzk>,
     soop: Runner<Soop>,
     bilibili: Runner<Bilibili>,
+    /// Discord through the user's own bot (reads and replies), when there is one.
+    discord: Arc<Discord>,
+    /// Discord without a bot: Discord's Streamkit overlay in a hidden window (read-only).
+    discord_kit: Arc<crate::platforms::discordkit::DiscordKit>,
     ui: Mutex<Ui>,
     /// Ask for the viewer counts now (the counter was turned on, a source connected).
     viewers_now: tokio::sync::Notify,
@@ -154,12 +159,35 @@ impl App {
             "anyActive": active > 0,
             "activeCount": active,
             "youtube": { "loggedIn": yt.logged_in, "account": yt.handle, "canSend": self.ytweb.can_send() },
-            "maxLength": { "twitch": MAX_MESSAGE_LENGTH, "youtube": crate::ytweb::MAX_LENGTH },
+            "discord": self.discord_state(),
+            "maxLength": { "twitch": MAX_MESSAGE_LENGTH, "youtube": crate::ytweb::MAX_LENGTH, "discord": discord::MAX_LENGTH },
             "viewers": *self.hub.viewers.lock().unwrap(),
         })
     }
 
+    /// The Discord bot as the pages see it: never the token itself.
+    fn discord_state(&self) -> Value {
+        let connected = self.hub.status.lock().unwrap().discord.state == "connected";
+        match self.discord.bot() {
+            Some(b) => json!({ "bot": b.name, "appId": b.app_id, "intent": b.intent, "inviteUrl": b.invite_url(), "canSend": connected, "channel": self.settings().discord.channel_name }),
+            None => json!({ "bot": null, "canSend": false }),
+        }
+    }
+
     // ------------------------------------------------------------------ sources
+
+    /// Discord reads through the bot when one is set up (it also sees replies, deletions and
+    /// roles), otherwise through Streamkit, which needs no bot but the Discord app running.
+    fn start_discord(&self) {
+        self.discord.stop();
+        self.discord_kit.stop();
+        let s = self.settings().discord;
+        if self.discord.bot().is_some() || s.base.channel.is_empty() || s.guild.is_empty() {
+            self.discord.start(self.ctx.clone());
+        } else {
+            self.discord_kit.start(self.ctx.clone(), s.guild.clone(), s.base.channel.clone(), s.label(), false);
+        }
+    }
 
     fn start_twitch(&self) {
         self.start_twitch_as(false);
@@ -214,6 +242,10 @@ impl App {
                 self.clear_chat(p);
                 self.bilibili.start(self.ctx.clone())
             }
+            Platform::Discord => {
+                self.clear_chat(p);
+                self.start_discord()
+            }
         }
     }
 
@@ -229,7 +261,7 @@ impl App {
         if before.youtube.source != after.youtube.source {
             self.restart(Platform::Youtube);
         }
-        for p in [Platform::Kick, Platform::Chzzk, Platform::Soop, Platform::Bilibili] {
+        for p in [Platform::Kick, Platform::Chzzk, Platform::Soop, Platform::Bilibili, Platform::Discord] {
             if before.read_only(p).map(|k| &k.channel) != after.read_only(p).map(|k| &k.channel) {
                 self.restart(p);
             }
@@ -955,6 +987,8 @@ impl App {
                 self.chzzk.stop();
                 self.soop.stop();
                 self.bilibili.stop();
+                self.discord.stop();
+                self.discord_kit.stop();
                 self.handle.exit(0);
             }
             _ => {}
@@ -988,6 +1022,7 @@ impl App {
             format!("CHZZK: {} {}", p["chzzk"]["state"].as_str().unwrap_or(""), p["chzzk"]["detail"].as_str().unwrap_or("")),
             format!("SOOP: {} {}", p["soop"]["state"].as_str().unwrap_or(""), p["soop"]["detail"].as_str().unwrap_or("")),
             format!("Bilibili: {} {}", p["bilibili"]["state"].as_str().unwrap_or(""), p["bilibili"]["detail"].as_str().unwrap_or("")),
+            format!("Discord: {} {}", p["discord"]["state"].as_str().unwrap_or(""), p["discord"]["detail"].as_str().unwrap_or("")),
             format!("Capture protection: {} · focus helper: {} · language: {}", s.general.hide_from_capture, focus::AVAILABLE, s.general.language),
             "--- Log ---".into(),
         ];
@@ -1068,10 +1103,17 @@ impl App {
             "reply:send" if !from("reply") => return Err("not allowed".into()),
             "reply:send" => {
                 let text = p["text"].as_str().unwrap_or_default();
-                let youtube = p["platform"].as_str() == Some("youtube");
-                let want = if youtube { Platform::Youtube } else { Platform::Twitch };
+                let want = match p["platform"].as_str() {
+                    Some("youtube") => Platform::Youtube,
+                    Some("discord") => Platform::Discord,
+                    _ => Platform::Twitch,
+                };
                 let parent = p["replyTo"].as_str().and_then(|id| self.hub.find(id)).filter(|m| m.platform == want);
-                let sent = if youtube { self.ytweb.send(&self.ctx, text, parent).await } else { self.twitch.send(&self.ctx, text, parent) };
+                let sent = match want {
+                    Platform::Youtube => self.ytweb.send(&self.ctx, text, parent).await,
+                    Platform::Discord => self.discord.send(&self.ctx, text, parent).await,
+                    _ => self.twitch.send(&self.ctx, text, parent),
+                };
                 match sent {
                     Ok(()) => ok,
                     Err(e) => json!({ "ok": false, "error": e }),
@@ -1132,9 +1174,44 @@ impl App {
             }
             "reply:open-settings" => {
                 self.close_reply(false);
-                let tab = if p["tab"].as_str() == Some("youtube") { "youtube" } else { "twitch" };
+                let tab = match p["tab"].as_str() {
+                    Some("youtube") => "youtube",
+                    Some("discord") => "discord",
+                    _ => "twitch",
+                };
                 self.open_settings(Some(tab));
                 Value::Null
+            }
+            // Discord bot (the settings and the setup page)
+            "discord:set-token" | "discord:remove" | "discord:channels" if !from("settings") && !from("setup") => return Err("not allowed".into()),
+            "discord:set-token" => match discord::check_token(p.as_str().unwrap_or_default()).await {
+                Ok(bot) => {
+                    self.discord.set_bot(Some(bot));
+                    self.restart(Platform::Discord);
+                    self.emit("chat:state", self.state());
+                    json!({ "ok": true, "discord": self.discord_state() })
+                }
+                Err(e) => json!({ "ok": false, "error": e }),
+            },
+            "discord:remove" => {
+                self.discord.set_bot(None);
+                self.restart(Platform::Discord);
+                self.emit("chat:state", self.state());
+                json!({ "ok": true, "discord": self.discord_state() })
+            }
+            "discord:channels" => {
+                let Some(mut bot) = self.discord.bot() else { return Ok(json!({ "ok": false, "error": t("discord.noBot", &[]) })) };
+                // Look at the intent again too: the user may have just switched it on.
+                if let Ok(fresh) = discord::check_token(&bot.token).await {
+                    if fresh != bot {
+                        bot = fresh;
+                        self.discord.set_bot(Some(bot.clone()));
+                    }
+                }
+                match discord::channels(&bot).await {
+                    Ok(list) => json!({ "ok": true, "channels": list, "discord": self.discord_state() }),
+                    Err(e) => json!({ "ok": false, "error": e, "discord": self.discord_state() }),
+                }
             }
             "youtube:login" | "youtube:logout" if !from("settings") => return Err("not allowed".into()),
             "youtube:login" => match self.ytweb.login() {
@@ -1367,7 +1444,7 @@ fn place_window(w: &WebviewWindow, b: Bounds) {
 fn safe_link(raw: &str) -> Option<url::Url> {
     let u = url::Url::parse(raw).ok()?;
     let host = u.host_str()?;
-    let known = ["twitch.tv", "github.com", "youtube.com", "kick.com", "chzzk.naver.com", "sooplive.co.kr", "bilibili.com"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")));
+    let known = ["twitch.tv", "github.com", "youtube.com", "kick.com", "chzzk.naver.com", "sooplive.co.kr", "bilibili.com", "discord.com"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")));
     (u.scheme() == "https" && known).then_some(u)
 }
 
@@ -1751,6 +1828,8 @@ pub fn run() {
                 chzzk: Runner::default(),
                 soop: Runner::default(),
                 bilibili: Runner::default(),
+                discord: Arc::new(Discord::new(dir.join("discord-bot.bin"))),
+                discord_kit: Arc::new(crate::platforms::discordkit::DiscordKit::new(handle.clone(), handle.path().app_local_data_dir()?)),
                 ui: Mutex::new(Ui::default()),
                 viewers_now: tokio::sync::Notify::new(),
                 update: Mutex::new(None),
@@ -1841,10 +1920,11 @@ pub fn run() {
                 me.chzzk.start(me.ctx.clone());
                 me.soop.start(me.ctx.clone());
                 me.bilibili.start(me.ctx.clone());
+                me.start_discord();
                 if std::env::var_os("IMMERSIVE_CHAT_DEMO").is_some() {
                     crate::demo::start(me.ctx.clone());
                 }
-                let has_source = !s.twitch.channel.is_empty() || !s.youtube.source.is_empty() || [Platform::Kick, Platform::Chzzk, Platform::Soop, Platform::Bilibili].iter().any(|p| s.read_only(*p).is_some_and(|k| !k.channel.is_empty()))
+                let has_source = !s.twitch.channel.is_empty() || !s.youtube.source.is_empty() || [Platform::Kick, Platform::Chzzk, Platform::Soop, Platform::Bilibili, Platform::Discord].iter().any(|p| s.read_only(*p).is_some_and(|k| !k.channel.is_empty()))
                     || me.login.lock().unwrap().is_some();
                 let setup_done = s.setup_done;
                 let open_settings = s.general.open_settings_on_start;

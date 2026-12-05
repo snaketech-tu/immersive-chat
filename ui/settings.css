@@ -49,9 +49,9 @@ section.source > h1 { display: none; }
 /* Platforms: a row of sources, each with its connection state. */
 #sources { padding-bottom: 6px; }
 #sources h1 { margin-bottom: 14px; }
-#source-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+#source-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 #source-bar button {
-  display: flex; align-items: center; gap: 8px; padding: 6px 11px 6px 7px; border-radius: 8px; font-size: 13px;
+  display: flex; align-items: center; gap: 8px; padding: 7px 11px 7px 8px; border-radius: 8px; font-size: 13px; min-width: 0;
   background: var(--s-list); border: 1px solid var(--line); color: var(--text-2);
 }
 #source-bar button:hover { border-color: var(--line-2); color: var(--text); background: var(--s-list); }
@@ -60,12 +60,14 @@ section.source > h1 { display: none; }
 .dot-custom { display: grid !important; place-items: center; background: #26262e; }
 .dot-custom svg { width: 12px; height: 12px; fill: none; stroke: var(--text-2); stroke-width: 2.2; stroke-linecap: round; }
 .sdot { width: 7px; height: 7px; border-radius: 50%; background: #3a3a44; flex-shrink: 0; }
+#source-bar .sname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+#source-bar .dot { flex-shrink: 0; }
 .sdot.ok { background: var(--ok); box-shadow: 0 0 6px rgba(74, 222, 128, 0.6); }
 .sdot.bad { background: var(--bad); }
 
 .field { display: flex; align-items: center; gap: 14px; }
 .field.col { flex-direction: column; align-items: stretch; gap: 6px; }
-.field input[type=text], .field input[type=url], .field input[type=number], .field select, textarea { min-width: 0; }
+.field input[type=text], .field input[type=password], .field input[type=url], .field input[type=number], .field select, textarea { min-width: 0; }
 .fade-row { display: flex; align-items: center; }
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
@@ -96,7 +98,7 @@ main .card .toggle:hover, main .card .field:hover { background: var(--s-row-hove
 main .card .toggle { flex-direction: row-reverse; justify-content: space-between; gap: 20px; }
 main .card .toggle > span { color: var(--text-2); }
 main .card .field > span { flex: 1; width: auto; color: var(--text-2); }
-main .card .field input[type=text], main .card .field input[type=url], main .card .field select { flex: 0 1 300px; }
+main .card .field input[type=text], main .card .field input[type=password], main .card .field input[type=url], main .card .field select { flex: 0 1 300px; }
 main .card .field input[type=range] { flex: 0 1 230px; }
 main .card .field input[type=number] { flex: 0 0 96px; }
 main .card .field output { width: 48px; }
@@ -115,7 +117,7 @@ main .card .fade-row .field.small input[type=number] { flex: none; width: 96px; 
 main .card .fade-row .field.small > span { flex: none; color: var(--muted); font-size: 13px; }
 
 /* Controls: flatter and squarer than the setup wizard. */
-main input[type=text], main input[type=url], main input[type=number], main select, main textarea { border-radius: 7px; background-color: #0c0c10; }
+main input[type=text], main input[type=password], main input[type=url], main input[type=number], main select, main textarea { border-radius: 7px; background-color: #0c0c10; }
 main button { border-radius: 7px; }
 main button.primary { background: var(--accent-2); box-shadow: none; border-color: transparent; }
 main button.primary:hover { background: #8b4cf0; filter: none; }
@@ -229,3 +231,4 @@ pre#diag { background: #0c0c10; border: 1px solid var(--line); border-radius: 8p
 #update-banner:not([hidden]) + #version { margin-left: 0; }
 main .card > h2:first-child + .toggle, main .card > h2:first-child + .field, main .card > h2:first-child + .fade-row,
 main .card > .toggle:first-child, main .card > .field:first-child { margin-top: 0; border-top: 0; }
+.discord-setup[hidden], .discord-bot-only[hidden], #discord-intent[hidden], #discord-link-status[hidden] { display: none !important; }

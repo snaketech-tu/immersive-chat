@@ -131,13 +131,17 @@
   const MORE = ['chzzk', 'soop', 'bilibili'];
   const NAMES = { chzzk: 'CHZZK', soop: 'SOOP', bilibili: 'Bilibili' };
 
+  /** The saved Discord channel as the link Discord copies. */
+  const discordLink = () => (settings.discord.channel && settings.discord.guild ? `https://discord.com/channels/${settings.discord.guild}/${settings.discord.channel}` : '');
+
   function fillChannel() {
     $('#twitch-channel').value = settings.twitch.channel;
     $('#youtube-source').value = settings.youtube.source;
     $('#kick-channel').value = settings.kick.channel;
     for (const pf of MORE) $(`#${pf}-channel`).value = settings[pf].channel;
+    $('#discord-link').value = discordLink();
     // Open the other platforms when one of them is in use.
-    if (MORE.some((pf) => settings[pf].channel)) $('#more-sources').open = true;
+    if (MORE.some((pf) => settings[pf].channel) || settings.discord.channel) $('#more-sources').open = true;
     $('#channel-error').hidden = true;
   }
 
@@ -152,6 +156,8 @@
     if (kick !== settings.kick.channel) patch.kick = { channel: kick };
     const more = Object.fromEntries(MORE.map((pf) => [pf, $(`#${pf}-channel`).value.trim()]));
     for (const pf of MORE) if (more[pf] !== settings[pf].channel) patch[pf] = { channel: more[pf] };
+    const discord = $('#discord-link').value.trim();
+    if (discord !== discordLink()) patch.discord = { channel: discord, guild: '', guildName: '', channelName: '' };
     if (Object.keys(patch).length) await save(patch);
     // The app strips links, # and @; anything else it cannot use comes back empty.
     const bad = (tw && !settings.twitch.channel && tw) || (kick && !settings.kick.channel && kick);
@@ -162,6 +168,11 @@
     }
     // CHZZK wants an ID, Bilibili a room number: what the app cannot read comes back empty.
     const badMore = MORE.find((pf) => more[pf] && !settings[pf].channel);
+    if (discord && !(settings.discord.channel && settings.discord.guild)) {
+      err.innerHTML = tr('channel.invalidOther', { value: discord, platform: 'Discord' });
+      err.hidden = false;
+      return false;
+    }
     if (badMore) {
       err.innerHTML = tr('channel.invalidOther', { value: more[badMore], platform: NAMES[badMore] });
       err.hidden = false;
@@ -170,7 +181,8 @@
     $('#twitch-channel').value = settings.twitch.channel;
     $('#kick-channel').value = settings.kick.channel;
     for (const pf of MORE) $(`#${pf}-channel`).value = settings[pf].channel;
-    const none = !settings.twitch.channel && !settings.youtube.source && !settings.kick.channel && !MORE.some((pf) => settings[pf].channel) && !state.user;
+    $('#discord-link').value = discordLink();
+    const none = !settings.twitch.channel && !settings.youtube.source && !settings.kick.channel && !MORE.some((pf) => settings[pf].channel) && !settings.discord.channel && !state.user;
     // Warn once about an empty channel; a second click on Next goes on anyway.
     if (none && warnEmpty && err.hidden) {
       err.innerHTML = tr('channel.empty');
@@ -181,7 +193,7 @@
     return true;
   }
 
-  const CHANNEL_FIELDS = ['#twitch-channel', '#youtube-source', '#kick-channel', ...MORE.map((pf) => `#${pf}-channel`)];
+  const CHANNEL_FIELDS = ['#twitch-channel', '#youtube-source', '#kick-channel', ...MORE.map((pf) => `#${pf}-channel`), '#discord-link'];
   for (const id of CHANNEL_FIELDS) {
     $(id).addEventListener('input', () => { $('#channel-error').hidden = true; });
     $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btn-next').click(); });
@@ -196,6 +208,7 @@
       ['youtube', '#youtube-live', 'channel.yt', settings.youtube.source],
       ['kick', '#kick-live', 'channel.kick', settings.kick.channel],
       ...MORE.map((pf) => [pf, `#${pf}-live`, `channel.${pf}`, settings[pf].channel]),
+      ['discord', '#discord-live', 'channel.discord', settings.discord.channelName ? `#${settings.discord.channelName}` : 'Discord'],
     ];
     for (const [pf, sel, prefix, channel] of lines) {
       const box = $(sel);

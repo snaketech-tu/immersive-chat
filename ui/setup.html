@@ -66,7 +66,7 @@
         <p class="live" id="kick-live"></p>
       </div>
       <details class="more-sources" id="more-sources">
-        <summary><span data-t="channel.more"></span><span class="more-dots"><span class="dot pf-icon-chzzk"></span><span class="dot pf-icon-soop"></span><span class="dot pf-icon-bilibili"></span></span></summary>
+        <summary><span data-t="channel.more"></span><span class="more-dots"><span class="dot pf-icon-chzzk"></span><span class="dot pf-icon-soop"></span><span class="dot pf-icon-bilibili"></span><span class="dot pf-icon-discord"></span></span></summary>
         <div class="card source" data-pf="chzzk">
           <label class="field col">
             <span><span class="dot pf-icon-chzzk"></span><span data-t="channel.chzzk"></span><em class="tag" data-t="channel.tagRead"></em></span>
@@ -90,6 +90,14 @@
           </label>
           <p class="hint" data-t="channel.bilibiliHint"></p>
           <p class="live" id="bilibili-live"></p>
+        </div>
+        <div class="card source" data-pf="discord">
+          <label class="field col">
+            <span><span class="dot pf-icon-discord"></span><span data-t="channel.discord"></span><em class="tag" data-t="channel.tagRead"></em></span>
+            <input id="discord-link" type="text" spellcheck="false" autocomplete="off" data-tp="channel.discordPh" />
+          </label>
+          <p class="hint" data-t="channel.discordHint"></p>
+          <p class="live" id="discord-live"></p>
         </div>
       </details>
       <p class="msg-error" id="channel-error" hidden></p>

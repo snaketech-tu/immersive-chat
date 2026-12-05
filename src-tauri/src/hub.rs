@@ -64,12 +64,13 @@ pub struct Platforms {
     pub chzzk: SourceStatus,
     pub soop: SourceStatus,
     pub bilibili: SourceStatus,
+    pub discord: SourceStatus,
 }
 
 impl Platforms {
     /// Every source with its name, in the order the app shows them.
-    pub fn named(&self) -> [(&'static str, &SourceStatus); 6] {
-        [("Twitch", &self.twitch), ("YouTube", &self.youtube), ("Kick", &self.kick), ("CHZZK", &self.chzzk), ("SOOP", &self.soop), ("Bilibili", &self.bilibili)]
+    pub fn named(&self) -> [(&'static str, &SourceStatus); 7] {
+        [("Twitch", &self.twitch), ("YouTube", &self.youtube), ("Kick", &self.kick), ("CHZZK", &self.chzzk), ("SOOP", &self.soop), ("Bilibili", &self.bilibili), ("Discord", &self.discord)]
     }
 }
 
@@ -91,6 +92,7 @@ impl Default for Hub {
                 chzzk: SourceStatus::off(),
                 soop: SourceStatus::off(),
                 bilibili: SourceStatus::off(),
+                discord: SourceStatus::off(),
             }),
             viewers: Mutex::default(),
         }
@@ -107,6 +109,7 @@ impl Hub {
             Platform::Chzzk => st.chzzk = s,
             Platform::Soop => st.soop = s,
             Platform::Bilibili => st.bilibili = s,
+            Platform::Discord => st.discord = s,
         }
     }
 
