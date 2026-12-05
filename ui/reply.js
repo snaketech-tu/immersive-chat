@@ -53,7 +53,8 @@
   /** The platforms to offer: the ones that are switched on, else Twitch (whose notices explain what is missing). */
   function sendable() {
     const p = state.platforms || {};
-    const on = SENDABLE.filter((id) => p[id] && p[id].state !== 'off');
+    // Discord can only be written to through a bot; without one it is read-only (Streamkit).
+    const on = SENDABLE.filter((id) => p[id] && p[id].state !== 'off' && (id !== 'discord' || state.discord?.bot));
     return on.length ? on : ['twitch'];
   }
 

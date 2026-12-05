@@ -272,9 +272,22 @@
       a.textContent = js('js.discordOpenPortal');
       warn.append(a);
     }
-    $('#btn-discord-refresh').disabled = !has;
+    for (const el of $$('.discord-bot-only')) el.hidden = !has;
+    const link = $('#discord-link');
+    const d2 = settings.discord;
+    if (document.activeElement !== link) link.value = d2.channel && d2.guild ? `https://discord.com/channels/${d2.guild}/${d2.channel}` : '';
     renderDiscordChannels();
   }
+  $('#discord-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+  $('#discord-link').addEventListener('change', async (e) => {
+    const raw = e.target.value.trim();
+    await save({ discord: { channel: raw, guild: '', guildName: '', channelName: '' } });
+    const st = $('#discord-link-status');
+    st.hidden = !(raw && !settings.discord.channel);
+    st.className = 'hint indent error';
+    st.textContent = js('js.discordBadLink');
+    if (st.hidden) renderDiscord();
+  });
   function renderDiscordChannels() {
     const sel = $('#discord-channel');
     const cur = settings.discord.channel;
@@ -345,7 +358,7 @@
   $('#discord-channel').addEventListener('change', async (e) => {
     const c = discordChannels.find((x) => x.id === e.target.value);
     await save({ discord: c ? { channel: c.id, guild: c.guild, guildName: c.guildName, channelName: c.name } : { channel: '', guild: '', guildName: '', channelName: '' } });
-    renderDiscordChannels();
+    renderDiscord();
   });
 
   // ------------------------------------------------------------------ YouTube detect
@@ -767,5 +780,6 @@
   api.on('settings:changed', (v) => {
     settings = v.settings;
     fill();
+    renderDiscord();
   });
 })();

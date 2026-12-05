@@ -195,9 +195,10 @@ While the reply box is open the game briefly loses focus. Some games pause or sh
 <summary><b>Showing a Discord channel</b></summary>
 <br>
 
-Discord does not allow apps that read along with your own account, so Immersive Chat reads through a bot of your own. You create it once in the Discord Developer Portal, switch on "Message Content Intent", paste its token under **Settings → Platforms → Discord** and invite it to your server; the settings walk you through it. Then pick the channel from the list.
+Open the channel in Discord, right-click it, choose **Copy Link**, and paste the link under **Settings → Platforms → Discord** (or in the setup). Immersive Chat then shows the channel through Discord's own StreamKit overlay, the same one streamers use in OBS. It needs no bot, but the Discord desktop app has to be open and signed in, and the first time Discord may ask you to authorize StreamKit. New messages appear as they come in; older ones are not shown.
 
-Replies from the reply box are posted by the bot under its own name (up to 2000 characters), so the bot needs the "Send Messages" permission in that channel. Spoilers stay hidden in the overlay. Discord asks bots that can see more than 10,000 people in total to apply for message access, so for very large servers you may get a request from Discord after a while.
+Replying is optional and needs a bot of your own, because Discord does not allow apps to post with your own account. Create it once in the Discord Developer Portal, switch on "Message Content Intent", paste its token in the "Reply with a bot" section and invite it to your server; the settings walk you through it. With a bot, the channel is read through the bot instead (works without the Discord app), and replies are posted under the bot's name (up to 2000 characters). Spoilers stay hidden in the overlay. Discord asks bots that can see more than 10,000 people in total to apply for message access.
+
 </details>
 
 <details>

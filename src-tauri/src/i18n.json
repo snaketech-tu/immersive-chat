@@ -186,7 +186,9 @@
   "reply.placeholderDiscord": "Nachricht an #{channel} als {bot} …",
   "reply.placeholderDiscordAnon": "Nachricht auf Discord …",
   "reply.discordSetup": "Zum Schreiben auf Discord richte in den Einstellungen einen Bot ein.",
-  "reply.discordOffline": "Discord ist noch nicht verbunden."
+  "reply.discordOffline": "Discord ist noch nicht verbunden.",
+  "discord.streamkitNotReady": "Discords Streamkit zeigt den Kanal nicht. Ist die Discord-App auf diesem PC offen, und hast du Streamkit erlaubt, als Discord gefragt hat? Außerdem musst du auf dem Server Mitglied sein.",
+  "discord.thisChannel": "dem Discord-Kanal"
  },
  "en": {
   "tray.connected": "Connected",
@@ -375,6 +377,8 @@
   "reply.placeholderDiscord": "Message #{channel} as {bot} …",
   "reply.placeholderDiscordAnon": "Message on Discord …",
   "reply.discordSetup": "To write to Discord, set up a bot in the settings.",
-  "reply.discordOffline": "Discord is not connected yet."
+  "reply.discordOffline": "Discord is not connected yet.",
+  "discord.streamkitNotReady": "Discord's Streamkit does not show the channel. Is the Discord app open on this PC, and did you allow Streamkit when Discord asked? You also need to be a member of that server.",
+  "discord.thisChannel": "the Discord channel"
  }
 }

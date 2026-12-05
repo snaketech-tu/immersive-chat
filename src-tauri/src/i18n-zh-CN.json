@@ -185,5 +185,7 @@
  "reply.placeholderDiscord": "以 {bot} 的身份发送到 #{channel}…",
  "reply.placeholderDiscordAnon": "在 Discord 上发送消息…",
  "reply.discordSetup": "要在 Discord 上发言，请先在设置中设置机器人。",
- "reply.discordOffline": "Discord 尚未连接。"
+ "reply.discordOffline": "Discord 尚未连接。",
+ "discord.streamkitNotReady": "Discord 的 Streamkit 没有显示这个频道。这台电脑上的 Discord 应用是否已打开？Discord 询问时你是否允许了 Streamkit？你还必须是该服务器的成员。",
+ "discord.thisChannel": "Discord 频道"
 }

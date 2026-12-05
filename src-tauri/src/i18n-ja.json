@@ -185,5 +185,7 @@
  "reply.placeholderDiscord": "{bot} として #{channel} にメッセージ…",
  "reply.placeholderDiscordAnon": "Discord にメッセージ…",
  "reply.discordSetup": "Discord に書き込むには、設定でボットを設定してください。",
- "reply.discordOffline": "Discord はまだ接続されていません。"
+ "reply.discordOffline": "Discord はまだ接続されていません。",
+ "discord.streamkitNotReady": "Discord の Streamkit がチャンネルを表示しません。この PC で Discord アプリが開いていますか？Discord に聞かれたとき Streamkit を許可しましたか？そのサーバーのメンバーである必要もあります。",
+ "discord.thisChannel": "Discord チャンネル"
 }

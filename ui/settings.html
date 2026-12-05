@@ -247,8 +247,23 @@
     <section id="tab-discord" class="source" hidden>
       <h1>Discord</h1>
       <div class="card">
-        <h2 data-t="discord.bot">Bot</h2>
-        <p class="hint" data-t="discord.botHint">Discord verbietet Programme, die mit deinem eigenen Konto mitlesen. Darum liest Immersive Chat über einen eigenen Bot, den du einmal anlegst (etwa drei Minuten):</p>
+        <h2 data-t="discord.channelTitle">Kanal</h2>
+        <p class="hint" data-t="discord.linkHint">Klick in Discord mit rechts auf den Kanal, wähle „Link kopieren“ und füge ihn hier ein. Ohne Bot liest die App über Discords Streamkit mit: Die Discord-App muss offen sein, und Discord fragt einmal, ob Streamkit mitlesen darf.</p>
+        <label class="field"><span data-t="discord.link">Kanal-Link</span><input type="text" id="discord-link" spellcheck="false" autocomplete="off" placeholder="https://discord.com/channels/…" /></label>
+        <p class="hint indent" id="discord-link-status" hidden></p>
+        <label class="field discord-bot-only"><span data-t="discord.channel">Kanal</span><select id="discord-channel"></select></label>
+        <div class="row buttons discord-bot-only"><button id="btn-discord-refresh" data-t="discord.refresh">Liste neu laden</button><span id="discord-list-status"></span></div>
+        <div class="fade-row">
+          <label class="toggle"><input type="checkbox" data-s="discord.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
+          <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="3600" data-s="discord.fadeTimeout" /></label>
+        </div>
+        <label class="toggle discord-bot-only"><input type="checkbox" data-s="discord.events" /><span data-t="discord.events">Beitritte und Server-Boosts anzeigen</span></label>
+        <label class="toggle discord-bot-only"><input type="checkbox" data-s="discord.hideBadges" /><span data-t="discord.hideBadges">Bot-Abzeichen ausblenden</span></label>
+        <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="discord.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
+      </div>
+      <div class="card">
+        <h2 data-t="discord.bot">Antworten mit einem Bot (optional)</h2>
+        <p class="hint" data-t="discord.botHint">Nur nötig, wenn du aus dem Antwortfenster nach Discord schreiben willst. Discord erlaubt Programmen nicht, mit deinem eigenen Konto zu schreiben, darum gehen Antworten über einen eigenen Bot, den du einmal anlegst (etwa drei Minuten). Er schreibt unter seinem Namen, bis 2000 Zeichen.</p>
         <ol class="steps discord-setup">
           <li data-t="discord.step1">Im <a href="#" data-link="https://discord.com/developers/applications">Discord Developer Portal</a> auf „New Application“ klicken und einen Namen vergeben, z. B. „Immersive Chat“.</li>
           <li data-t="discord.step2">Links „Bot“ öffnen und unter „Privileged Gateway Intents“ <b>Message Content Intent</b> einschalten, dann speichern.</li>
@@ -262,20 +277,7 @@
           <span id="discord-status"></span>
         </div>
         <p class="hint" id="discord-intent" hidden></p>
-      </div>
-      <div class="card">
-        <h2 data-t="discord.channelTitle">Kanal</h2>
-        <p class="hint" data-t="discord.channelHint">Hier stehen die Server, auf die du den Bot eingeladen hast. Der Bot muss den Kanal sehen dürfen.</p>
-        <label class="field"><span data-t="discord.channel">Kanal</span><select id="discord-channel"></select></label>
-        <div class="row buttons"><button id="btn-discord-refresh" data-t="discord.refresh">Liste neu laden</button><span id="discord-list-status"></span></div>
-        <div class="fade-row">
-          <label class="toggle"><input type="checkbox" data-s="discord.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
-          <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="3600" data-s="discord.fadeTimeout" /></label>
-        </div>
-        <label class="toggle"><input type="checkbox" data-s="discord.events" /><span data-t="discord.events">Beitritte und Server-Boosts anzeigen</span></label>
-        <label class="toggle"><input type="checkbox" data-s="discord.hideBadges" /><span data-t="discord.hideBadges">Bot-Abzeichen ausblenden</span></label>
-        <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="discord.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
-        <p class="hint" data-t="discord.replyHint">Antworten aus dem Antwortfenster schickt der Bot unter seinem Namen in den Kanal, bis 2000 Zeichen. Dafür braucht er dort das Recht „Nachrichten senden“.</p>
+        <p class="hint discord-bot-only" data-t="discord.replyHint">Mit Bot liest die App über den Bot statt über Streamkit (dann zeigt sie auch Antworten, Rollenfarben und gelöschte Nachrichten). Er braucht im Kanal die Rechte „Kanal ansehen“ und „Nachrichten senden“.</p>
       </div>
     </section>
 

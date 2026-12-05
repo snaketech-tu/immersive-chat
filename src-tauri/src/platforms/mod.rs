@@ -4,6 +4,7 @@
 pub mod bilibili;
 pub mod chzzk;
 pub mod discord;
+pub mod discordkit;
 pub mod kick;
 pub mod soop;
 pub mod youtube;

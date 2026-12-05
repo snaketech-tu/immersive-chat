@@ -92,10 +92,12 @@
           <p class="live" id="bilibili-live"></p>
         </div>
         <div class="card source" data-pf="discord">
-          <div class="field col">
-            <span><span class="dot pf-icon-discord"></span><span data-t="channel.discord"></span><em class="tag" data-t="channel.tagBot"></em></span>
-          </div>
+          <label class="field col">
+            <span><span class="dot pf-icon-discord"></span><span data-t="channel.discord"></span><em class="tag" data-t="channel.tagRead"></em></span>
+            <input id="discord-link" type="text" spellcheck="false" autocomplete="off" data-tp="channel.discordPh" />
+          </label>
           <p class="hint" data-t="channel.discordHint"></p>
+          <p class="live" id="discord-live"></p>
         </div>
       </details>
       <p class="msg-error" id="channel-error" hidden></p>

@@ -185,5 +185,7 @@
  "reply.placeholderDiscord": "{bot}(으)로 #{channel}에 메시지…",
  "reply.placeholderDiscordAnon": "Discord에 메시지…",
  "reply.discordSetup": "Discord에 글을 쓰려면 설정에서 봇을 설정하세요.",
- "reply.discordOffline": "Discord가 아직 연결되지 않았습니다."
+ "reply.discordOffline": "Discord가 아직 연결되지 않았습니다.",
+ "discord.streamkitNotReady": "Discord의 Streamkit이 채널을 보여 주지 않습니다. 이 PC에서 Discord 앱이 열려 있나요? Discord가 물었을 때 Streamkit을 허용했나요? 그 서버의 멤버여야 합니다.",
+ "discord.thisChannel": "Discord 채널"
 }

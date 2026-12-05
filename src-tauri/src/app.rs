@@ -88,8 +88,10 @@ pub struct App {
     chzzk: Runner<Chzzk>,
     soop: Runner<Soop>,
     bilibili: Runner<Bilibili>,
-    /// Discord through the user's own bot.
+    /// Discord through the user's own bot (reads and replies), when there is one.
     discord: Arc<Discord>,
+    /// Discord without a bot: Discord's Streamkit overlay in a hidden window (read-only).
+    discord_kit: Arc<crate::platforms::discordkit::DiscordKit>,
     ui: Mutex<Ui>,
     /// Ask for the viewer counts now (the counter was turned on, a source connected).
     viewers_now: tokio::sync::Notify,
@@ -174,6 +176,19 @@ impl App {
 
     // ------------------------------------------------------------------ sources
 
+    /// Discord reads through the bot when one is set up (it also sees replies, deletions and
+    /// roles), otherwise through Streamkit, which needs no bot but the Discord app running.
+    fn start_discord(&self) {
+        self.discord.stop();
+        self.discord_kit.stop();
+        let s = self.settings().discord;
+        if self.discord.bot().is_some() || s.base.channel.is_empty() || s.guild.is_empty() {
+            self.discord.start(self.ctx.clone());
+        } else {
+            self.discord_kit.start(self.ctx.clone(), s.guild.clone(), s.base.channel.clone(), s.label(), false);
+        }
+    }
+
     fn start_twitch(&self) {
         self.start_twitch_as(false);
     }
@@ -229,7 +244,7 @@ impl App {
             }
             Platform::Discord => {
                 self.clear_chat(p);
-                self.discord.start(self.ctx.clone())
+                self.start_discord()
             }
         }
     }
@@ -973,6 +988,7 @@ impl App {
                 self.soop.stop();
                 self.bilibili.stop();
                 self.discord.stop();
+                self.discord_kit.stop();
                 self.handle.exit(0);
             }
             _ => {}
@@ -1813,6 +1829,7 @@ pub fn run() {
                 soop: Runner::default(),
                 bilibili: Runner::default(),
                 discord: Arc::new(Discord::new(dir.join("discord-bot.bin"))),
+                discord_kit: Arc::new(crate::platforms::discordkit::DiscordKit::new(handle.clone(), handle.path().app_local_data_dir()?)),
                 ui: Mutex::new(Ui::default()),
                 viewers_now: tokio::sync::Notify::new(),
                 update: Mutex::new(None),
@@ -1903,7 +1920,7 @@ pub fn run() {
                 me.chzzk.start(me.ctx.clone());
                 me.soop.start(me.ctx.clone());
                 me.bilibili.start(me.ctx.clone());
-                me.discord.start(me.ctx.clone());
+                me.start_discord();
                 if std::env::var_os("IMMERSIVE_CHAT_DEMO").is_some() {
                     crate::demo::start(me.ctx.clone());
                 }

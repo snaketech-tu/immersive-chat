@@ -231,4 +231,4 @@ pre#diag { background: #0c0c10; border: 1px solid var(--line); border-radius: 8p
 #update-banner:not([hidden]) + #version { margin-left: 0; }
 main .card > h2:first-child + .toggle, main .card > h2:first-child + .field, main .card > h2:first-child + .fade-row,
 main .card > .toggle:first-child, main .card > .field:first-child { margin-top: 0; border-top: 0; }
-.discord-setup[hidden], #discord-intent[hidden] { display: none !important; }
+.discord-setup[hidden], .discord-bot-only[hidden], #discord-intent[hidden], #discord-link-status[hidden] { display: none !important; }

@@ -24,7 +24,7 @@ const API: &str = "https://discord.com/api/v10";
 const GATEWAY: &str = "wss://gateway.discord.gg/?v=10&encoding=json";
 
 /// Debug builds can be pointed at a stand-in for Discord (tests and screenshots without a bot).
-fn endpoint(default: &str, var: &str) -> String {
+pub(crate) fn endpoint(default: &str, var: &str) -> String {
     if cfg!(debug_assertions) {
         if let Ok(v) = std::env::var(var) {
             return v;
