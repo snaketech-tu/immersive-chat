@@ -179,7 +179,7 @@ mod tests {
     fn emotes_badges_action() {
         let r = parse_emotes_tag("25:6-10/1902:0-4");
         assert_eq!(r[0], EmoteRange { id: "1902".into(), start: 0, end: 4 });
-        assert!(parse_emotes_tag("25:5-2").is_empty());
+        assert_eq!(parse_emotes_tag("25:5-2"), vec![]);
         assert_eq!(parse_badges_tag("subscriber/12"), vec![("subscriber".into(), "12".into())]);
         assert_eq!(parse_action("\u{1}ACTION waves\u{1}"), (true, "waves".into()));
         assert_eq!(parse_action("hi"), (false, "hi".into()));

@@ -171,7 +171,7 @@ mod tests {
         assert_eq!(s.on_userstate("abc", t0), Some(Answer::Accepted("self-2".into(), Some("abc".into()))));
         assert_eq!(s.on_userstate("", t0), None);
         s.sent("self-3", t0);
-        assert!(s.sweep(t0 + Duration::from_secs(1)).is_empty());
+        assert_eq!(s.sweep(t0 + Duration::from_secs(1)), vec![]);
         assert_eq!(s.sweep(t0 + Duration::from_secs(9)), vec![Answer::Accepted("self-3".into(), None)]);
         assert!(refusal_reason("msg_whatever", "Nope").contains("Nope"));
         assert_eq!(refusal_reason("msg_followersonly_zero", "x"), refusal_reason("msg_followersonly", ""));

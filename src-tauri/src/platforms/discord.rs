@@ -633,7 +633,7 @@ mod tests {
         let m = render(&mine, &guild(), "42", false).unwrap();
         assert!(m.is_self && !m.mention);
         assert_eq!(m.badges.len(), 1);
-        assert!(render(&mine, &guild(), "42", true).unwrap().badges.is_empty());
+        assert_eq!(render(&mine, &guild(), "42", true).unwrap().badges, vec![]);
         assert!(render(&json!({ "id": "6", "type": 6, "content": "", "author": { "id": "1" } }), &guild(), "", false).is_none(), "pins are left out");
         let join = render(&json!({ "id": "6", "type": 7, "content": "", "author": { "id": "1", "username": "neo" } }), &guild(), "", false).unwrap();
         assert_eq!(join.kind, Kind::EVENT);
