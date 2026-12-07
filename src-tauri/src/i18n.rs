@@ -7,9 +7,11 @@ use parking_lot::RwLock;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::sync::LazyLock;
+use ts_rs::TS;
 
 /// The app languages. The first one is the default.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
 pub enum Lang {
     #[default]
     #[serde(rename = "en")]

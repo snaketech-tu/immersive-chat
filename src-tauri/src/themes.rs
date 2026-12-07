@@ -6,11 +6,13 @@ use regex::Regex;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Map, Value};
 use std::sync::LazyLock;
+use ts_rs::TS;
 
 /// How many own themes are kept.
 pub const MAX_THEMES: usize = 50;
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, TS)]
+#[ts(export)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Theme {
     pub id: String,

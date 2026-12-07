@@ -386,7 +386,7 @@ impl YtWeb {
         m.parts = vec![Part::text(body.clone())];
         m.text = body.clone();
         m.is_self = true;
-        m.delivery = Some(Delivery::Pending);
+        m.delivery = Delivery::Pending;
         m.reply = parent.map(|p| ReplyInfo { parent_id: p.id, parent_login: p.login, parent_display_name: p.display_name, parent_body: p.text });
         self.pending.lock().push(Pending { id: id.clone(), key: echo_key(&body), at: Instant::now(), timed_out: false });
         ctx.msg(m);
@@ -473,7 +473,7 @@ impl YtWeb {
 /// messages waiting for their echo it is.
 fn pick_echo(pending: &[Pending], handle: &str, m: &Message) -> (bool, Option<usize>) {
     // (Our local copy, still "sending", passes through here too.)
-    if m.platform != Platform::Youtube || m.kind != Kind::Chat || m.delivery.is_some() {
+    if m.platform != Platform::Youtube || m.kind != Kind::Chat || m.delivery != Delivery::Delivered {
         return (false, None);
     }
     let ours = !handle.is_empty() && m.login == handle;
@@ -648,7 +648,7 @@ mod tests {
         assert_eq!(pick_echo(&[wait("c", "😂")], "", &msg("x", "👍")), (false, None));
         // Our own local copy is never its own echo.
         let mut local = msg("me", "first");
-        local.delivery = Some(Delivery::Pending);
+        local.delivery = Delivery::Pending;
         assert_eq!(pick_echo(&pending, "me", &local), (false, None));
     }
 

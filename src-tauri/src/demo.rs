@@ -61,7 +61,7 @@ pub fn start(ctx: Ctx) {
                 own.is_self = true;
                 own.text = "GG".into();
                 own.parts = vec![Part::text("GG")];
-                own.delivery = Some(Delivery::Pending);
+                own.delivery = Delivery::Pending;
                 ctx.msg(own);
                 let c = ctx.clone();
                 tokio::spawn(async move {

@@ -16,9 +16,11 @@ use serde_json::{json, Value};
 use smart_default::SmartDefault;
 use std::path::PathBuf;
 use std::sync::LazyLock;
+use ts_rs::TS;
 
 /// A whole number clamped to `MIN..=MAX`; anything unreadable is `DEF`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[ts(as = "u32")]
 #[serde(transparent)]
 pub struct Int<const MIN: u32, const MAX: u32, const DEF: u32>(pub u32);
 
@@ -39,7 +41,8 @@ impl<'de, const MIN: u32, const MAX: u32, const DEF: u32> Deserialize<'de> for I
 pub type FadeSecs = Int<1, 3600, 30>;
 
 /// The overlay's opacity, 0.2 to 1.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, SmartDefault)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, SmartDefault, TS)]
+#[ts(as = "f64")]
 #[serde(transparent)]
 pub struct Opacity(#[default(1.0)] pub f64);
 
@@ -55,7 +58,8 @@ fn number(v: &Value) -> Option<f64> {
 }
 
 /// Unique lower-case user names, from a list or from "a, b c" as typed.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, TS)]
+#[ts(as = "Vec<String>")]
 #[serde(transparent)]
 pub struct Names(pub Vec<String>);
 
@@ -89,7 +93,8 @@ pub fn parse_list(v: &Value) -> Vec<String> {
     out
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault, TS)]
+#[ts(export)]
 #[serde(default, rename_all = "camelCase")]
 pub struct General {
     pub language: Lang,
@@ -117,7 +122,8 @@ pub struct General {
     pub show_viewer_count: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault, TS)]
+#[ts(export)]
 #[serde(default)]
 pub struct TwitchEvents {
     #[default(true)]
@@ -130,7 +136,8 @@ pub struct TwitchEvents {
     pub other: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault, TS)]
+#[ts(export)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Twitch {
     pub channel: String,
@@ -151,7 +158,8 @@ pub struct Twitch {
 }
 
 /// Settings of every source but Twitch. YouTube's `channel` is a channel or video link.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault, TS)]
+#[ts(export)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Source {
     pub channel: String,
@@ -167,7 +175,8 @@ pub struct Source {
 
 /// Discord: the channel picked in the settings (by id), with the names to show for it. The
 /// bot's token is not kept here but encrypted in its own file (see `platforms::discord`).
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, TS)]
+#[ts(export)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Discord {
     #[serde(flatten)]
@@ -212,7 +221,8 @@ fn snowflake(v: &str) -> Option<String> {
     (!v.is_empty() && v.len() <= 25 && v.chars().all(|c| c.is_ascii_digit())).then(|| v.into())
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, TS)]
+#[ts(export)]
 #[serde(default)]
 pub struct CustomSource {
     pub enabled: bool,
@@ -221,7 +231,8 @@ pub struct CustomSource {
 
 /// Overlay position and size in physical pixels, so the overlay comes back to the exact
 /// same spot when monitors use different scaling.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[ts(export)]
 pub struct Bounds {
     pub x: i32,
     pub y: i32,
@@ -238,7 +249,8 @@ impl Bounds {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault, TS)]
+#[ts(export)]
 #[serde(default)]
 pub struct Overlay {
     #[serde(deserialize_with = "or_none")]
@@ -251,7 +263,8 @@ fn or_none<'de, D: Deserializer<'de>, T: DeserializeOwned>(d: D) -> Result<Optio
     Ok(serde_json::from_value(Value::deserialize(d)?).ok())
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault, TS)]
+#[ts(export)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Hotkeys {
     #[default("Control+Shift+Enter")]
@@ -264,7 +277,8 @@ pub struct Hotkeys {
     pub history: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault, TS)]
+#[ts(export)]
 #[serde(default)]
 pub struct Providers {
     #[default(true)]
@@ -275,7 +289,8 @@ pub struct Providers {
     pub ffz: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault, TS)]
+#[ts(export)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub client_id: String,

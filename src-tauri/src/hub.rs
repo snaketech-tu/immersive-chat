@@ -107,11 +107,11 @@ impl Hub {
         let Some(m) = r.iter_mut().find(|m| m.id == d.id()) else { return };
         match d {
             DeliveryUpdate::Rejected { reason, .. } => {
-                m.delivery = Some(Delivery::Rejected { delivery_note: reason.clone() });
+                m.delivery = Delivery::Rejected { delivery_note: reason.clone() };
                 m.can_reply = false;
             }
             DeliveryUpdate::Sent { new_id, .. } => {
-                m.delivery = None;
+                m.delivery = Delivery::Delivered;
                 if let Some(n) = new_id {
                     m.id.clone_from(n);
                 }
@@ -191,12 +191,12 @@ mod tests {
         hub.remove(&Removal::All { platform: Platform::Youtube });
         assert_eq!(hub.recent(10).iter().filter(|m| m.kind == Kind::System).count(), 1);
         let mut own = mk(Platform::Twitch, "self-1", "yo", true);
-        own.delivery = Some(Delivery::Pending);
+        own.delivery = Delivery::Pending;
         hub.accept(own, &s);
         hub.delivery(&DeliveryUpdate::Sent { id: "self-1".into(), new_id: Some("real".into()) });
-        assert!(hub.find("real").is_some_and(|m| m.delivery.is_none()));
+        assert!(hub.find("real").is_some_and(|m| m.delivery == Delivery::Delivered));
         hub.delivery(&DeliveryUpdate::Rejected { id: "real".into(), reason: Some("dup".into()) });
-        assert_eq!(hub.find("real").unwrap().delivery, Some(Delivery::Rejected { delivery_note: Some("dup".into()) }));
+        assert_eq!(hub.find("real").unwrap().delivery, Delivery::Rejected { delivery_note: Some("dup".into()) });
     }
 
     #[test]
