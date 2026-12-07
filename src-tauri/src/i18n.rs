@@ -3,53 +3,91 @@
 //! The pages get the whole table; the Rust side uses `t` for everything it shows itself:
 //! tray, overlay notices and error messages.
 
+use parking_lot::RwLock;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::LazyLock;
 
-/// The app languages, as saved in the settings. The first one is the default.
-pub const LANGUAGES: [&str; 5] = ["en", "de", "zh-CN", "ja", "ko"];
+/// The app languages. The first one is the default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub enum Lang {
+    #[default]
+    #[serde(rename = "en")]
+    En,
+    #[serde(rename = "de")]
+    De,
+    #[serde(rename = "zh-CN")]
+    ZhCn,
+    #[serde(rename = "ja")]
+    Ja,
+    #[serde(rename = "ko")]
+    Ko,
+}
+
+impl Lang {
+    pub const ALL: [Lang; 5] = [Lang::En, Lang::De, Lang::ZhCn, Lang::Ja, Lang::Ko];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::En => "en",
+            Lang::De => "de",
+            Lang::ZhCn => "zh-CN",
+            Lang::Ja => "ja",
+            Lang::Ko => "ko",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Lang> {
+        Lang::ALL.into_iter().find(|l| l.code() == code)
+    }
+
+    /// The Accept-Language header for web pages loaded in this language.
+    pub fn accept_language(self) -> &'static str {
+        match self {
+            Lang::En => "en-US,en;q=0.9",
+            Lang::De => "de-DE,de;q=0.9,en;q=0.8",
+            Lang::ZhCn => "zh-CN,zh;q=0.9,en;q=0.8",
+            Lang::Ja => "ja-JP,ja;q=0.9,en;q=0.8",
+            Lang::Ko => "ko-KR,ko;q=0.9,en;q=0.8",
+        }
+    }
+}
+
+/// Unknown codes read as English, so an old or hand-edited settings file still loads.
+impl<'de> Deserialize<'de> for Lang {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(Value::deserialize(d)?.as_str().and_then(Lang::from_code).unwrap_or_default())
+    }
+}
 
 static STRINGS: LazyLock<Value> = LazyLock::new(|| {
-    let mut all: Value = serde_json::from_str(include_str!("i18n.json")).expect("i18n.json");
-    let more = [("zh-CN", include_str!("i18n-zh-CN.json")), ("ja", include_str!("i18n-ja.json")), ("ko", include_str!("i18n-ko.json"))];
-    for (code, text) in more {
-        all[code] = serde_json::from_str(text).expect(code);
+    let files = [("en", include_str!("i18n.json")), ("zh-CN", include_str!("i18n-zh-CN.json")), ("ja", include_str!("i18n-ja.json")), ("ko", include_str!("i18n-ko.json"))];
+    let mut all = serde_json::Map::new();
+    for (code, text) in files {
+        match serde_json::from_str::<Value>(text) {
+            // i18n.json holds English and German.
+            Ok(Value::Object(m)) if code == "en" => all.extend(m),
+            Ok(v) => {
+                all.insert(code.into(), v);
+            }
+            Err(e) => log::error!("texts for {code}: {e}"),
+        }
     }
-    all
+    Value::Object(all)
 });
-/// The language chosen in the settings, as an index into `LANGUAGES`. English is the default.
-static CURRENT: AtomicUsize = AtomicUsize::new(0);
+/// The language chosen in the settings.
+static CURRENT: RwLock<Lang> = RwLock::new(Lang::En);
 
 pub fn strings() -> &'static Value {
     &STRINGS
 }
 
-pub fn is_supported(lang: &str) -> bool {
-    LANGUAGES.contains(&lang)
+pub fn set_lang(lang: Lang) {
+    *CURRENT.write() = lang;
 }
 
-pub fn set_lang(lang: &str) {
-    CURRENT.store(LANGUAGES.iter().position(|l| *l == lang).unwrap_or(0), Ordering::Relaxed);
-}
-
-pub fn lang() -> &'static str {
-    LANGUAGES[CURRENT.load(Ordering::Relaxed)]
-}
-
-/// The Accept-Language header for web pages loaded in the current language.
-pub fn accept_language() -> &'static str {
-    accept_language_for(lang())
-}
-
-fn accept_language_for(lang: &str) -> &'static str {
-    match lang {
-        "de" => "de-DE,de;q=0.9,en;q=0.8",
-        "zh-CN" => "zh-CN,zh;q=0.9,en;q=0.8",
-        "ja" => "ja-JP,ja;q=0.9,en;q=0.8",
-        "ko" => "ko-KR,ko;q=0.9,en;q=0.8",
-        _ => "en-US,en;q=0.9",
-    }
+pub fn lang() -> Lang {
+    *CURRENT.read()
 }
 
 /// The text for `key` in the current language, with `{name}` placeholders filled in.
@@ -57,8 +95,8 @@ pub fn t(key: &str, vars: &[(&str, &str)]) -> String {
     t_in(lang(), key, vars)
 }
 
-pub fn t_in(lang: &str, key: &str, vars: &[(&str, &str)]) -> String {
-    let s = STRINGS[lang][key].as_str().or_else(|| STRINGS["en"][key].as_str()).unwrap_or(key).to_string();
+pub fn t_in(lang: Lang, key: &str, vars: &[(&str, &str)]) -> String {
+    let s = STRINGS[lang.code()][key].as_str().or_else(|| STRINGS["en"][key].as_str()).unwrap_or(key).to_string();
     vars.iter().fold(s, |acc, (k, v)| acc.replace(&format!("{{{k}}}"), v))
 }
 
@@ -69,7 +107,7 @@ mod tests {
     #[test]
     fn every_language_has_the_same_keys() {
         let keys = |l: &str| STRINGS[l].as_object().unwrap_or_else(|| panic!("no texts for {l}")).keys().cloned().collect::<Vec<_>>();
-        for l in LANGUAGES {
+        for l in Lang::ALL.map(Lang::code) {
             assert_eq!(keys(l), keys("en"), "keys of {l}");
         }
     }
@@ -81,7 +119,7 @@ mod tests {
             v.sort();
             v
         };
-        for l in LANGUAGES {
+        for l in Lang::ALL.map(Lang::code) {
             for (k, en) in STRINGS["en"].as_object().unwrap() {
                 assert_eq!(names(STRINGS[l][k].as_str().unwrap()), names(en.as_str().unwrap()), "{l} {k}");
             }
@@ -90,17 +128,16 @@ mod tests {
 
     #[test]
     fn knows_the_languages() {
-        assert!(is_supported("zh-CN") && is_supported("ja") && is_supported("ko") && !is_supported("zh"));
-        assert!(accept_language_for("ja").starts_with("ja-JP"));
-        assert!(accept_language_for("xx").starts_with("en-US"));
+        assert_eq!(Lang::from_code("zh-CN"), Some(Lang::ZhCn));
+        assert_eq!(Lang::from_code("zh"), None);
+        assert!(Lang::Ja.accept_language().starts_with("ja-JP"));
     }
 
     #[test]
     fn fills_placeholders_and_falls_back() {
-        assert_eq!(t_in("en", "kick.giftedN", &[("user", "Zed"), ("n", "2")]), "Zed gifted 2 subs");
-        assert_eq!(t_in("de", "kick.giftedN", &[("user", "Zed"), ("n", "2")]), "Zed hat 2 Abos verschenkt");
-        assert_eq!(t_in("ko", "kick.giftedN", &[("user", "Zed"), ("n", "2")]), "Zed 님이 구독 2개를 선물했습니다");
-        assert_eq!(t_in("fr", "send.empty", &[]), "Empty message.");
-        assert_eq!(t_in("en", "no.such.key", &[]), "no.such.key");
+        assert_eq!(t_in(Lang::En, "kick.giftedN", &[("user", "Zed"), ("n", "2")]), "Zed gifted 2 subs");
+        assert_eq!(t_in(Lang::De, "kick.giftedN", &[("user", "Zed"), ("n", "2")]), "Zed hat 2 Abos verschenkt");
+        assert_eq!(t_in(Lang::Ko, "kick.giftedN", &[("user", "Zed"), ("n", "2")]), "Zed 님이 구독 2개를 선물했습니다");
+        assert_eq!(t_in(Lang::En, "no.such.key", &[]), "no.such.key");
     }
 }

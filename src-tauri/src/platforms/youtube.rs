@@ -4,12 +4,13 @@
 use crate::http::client;
 use crate::hub::{Ctx, Ev};
 use crate::i18n::t;
-use crate::model::{now_ms, Badge, Kind, Message, Part, Platform, Removal};
+use crate::model::{SourceState, now_ms, Badge, Kind, Message, Part, Platform, Removal};
 use crate::text::readable_color;
 use regex::Regex;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock};
+use parking_lot::Mutex;
 use std::time::Duration;
 use tokio::task::JoinHandle;
 
@@ -20,11 +21,11 @@ const OFFLINE_RETRY: Duration = Duration::from_secs(60);
 static CURRENT_VIDEO: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn current_video() -> Option<String> {
-    CURRENT_VIDEO.lock().unwrap().clone()
+    CURRENT_VIDEO.lock().clone()
 }
 
 fn set_current_video(v: Option<String>) {
-    *CURRENT_VIDEO.lock().unwrap() = v;
+    *CURRENT_VIDEO.lock() = v;
 }
 
 /// The web client version youtube.com handed the chat reader, for other requests about the
@@ -32,7 +33,7 @@ fn set_current_video(v: Option<String>) {
 static CLIENT_VERSION: Mutex<String> = Mutex::new(String::new());
 
 pub fn client_version() -> String {
-    CLIENT_VERSION.lock().unwrap().clone()
+    CLIENT_VERSION.lock().clone()
 }
 
 // ---------- parsing (pure) ----------
@@ -43,17 +44,17 @@ pub enum Source {
     LivePage(String),
 }
 
-static RE_VIDEO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:v=|youtu\.be/|/live/|/shorts/|/embed/)([A-Za-z0-9_-]{11})").unwrap());
-static RE_ID11: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_-]{11}$").unwrap());
-static RE_CHANNEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|/channel/)(UC[A-Za-z0-9_-]{22})").unwrap());
-static RE_HANDLE_URL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|youtube\.com/)@([A-Za-z0-9._-]{3,30})").unwrap());
-static RE_HANDLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9._-]{3,30}$").unwrap());
-static RE_CANON: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"<link rel="canonical" href="https://www\.youtube\.com/watch\?v=([A-Za-z0-9_-]{11})""#).unwrap());
-static RE_LIVE_FALSE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""isLiveNow":\s*false"#).unwrap());
-static RE_LIVE_TRUE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""isLiveNow":\s*true"#).unwrap());
-static RE_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""INNERTUBE_API_KEY":"([^"]+)""#).unwrap());
-static RE_VER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""INNERTUBE_CONTEXT_CLIENT_VERSION":"([^"]+)""#).unwrap());
-static RE_VER2: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""clientVersion":"([^"]+)""#).unwrap());
+static RE_VIDEO: LazyLock<Regex> = LazyLock::new(|| crate::text::re(r"(?:v=|youtu\.be/|/live/|/shorts/|/embed/)([A-Za-z0-9_-]{11})"));
+static RE_ID11: LazyLock<Regex> = LazyLock::new(|| crate::text::re(r"^[A-Za-z0-9_-]{11}$"));
+static RE_CHANNEL: LazyLock<Regex> = LazyLock::new(|| crate::text::re(r"(?:^|/channel/)(UC[A-Za-z0-9_-]{22})"));
+static RE_HANDLE_URL: LazyLock<Regex> = LazyLock::new(|| crate::text::re(r"(?:^|youtube\.com/)@([A-Za-z0-9._-]{3,30})"));
+static RE_HANDLE: LazyLock<Regex> = LazyLock::new(|| crate::text::re(r"^[A-Za-z0-9._-]{3,30}$"));
+static RE_CANON: LazyLock<Regex> = LazyLock::new(|| crate::text::re(r#"<link rel="canonical" href="https://www\.youtube\.com/watch\?v=([A-Za-z0-9_-]{11})""#));
+static RE_LIVE_FALSE: LazyLock<Regex> = LazyLock::new(|| crate::text::re(r#""isLiveNow":\s*false"#));
+static RE_LIVE_TRUE: LazyLock<Regex> = LazyLock::new(|| crate::text::re(r#""isLiveNow":\s*true"#));
+static RE_KEY: LazyLock<Regex> = LazyLock::new(|| crate::text::re(r#""INNERTUBE_API_KEY":"([^"]+)""#));
+static RE_VER: LazyLock<Regex> = LazyLock::new(|| crate::text::re(r#""INNERTUBE_CONTEXT_CLIENT_VERSION":"([^"]+)""#));
+static RE_VER2: LazyLock<Regex> = LazyLock::new(|| crate::text::re(r#""clientVersion":"([^"]+)""#));
 
 /// "@handle", channel id, channel/watch/live/youtu.be URL or a bare video id.
 pub fn resolve_source(input: &str) -> Option<Source> {
@@ -91,9 +92,10 @@ pub fn live_video_id(html: &str) -> Option<String> {
 /// The JSON object literal that follows `marker` in a page.
 pub fn extract_json_after(html: &str, marker: &str) -> Option<Value> {
     let at = html.find(marker)?;
-    let start = at + html[at..].find('{')?;
+    let rest = html.get(at..)?;
+    let body = rest.get(rest.find('{')?..)?;
     let (mut depth, mut in_str, mut esc) = (0i32, false, false);
-    for (i, c) in html[start..].char_indices() {
+    for (i, c) in body.char_indices() {
         if in_str {
             if esc {
                 esc = false;
@@ -109,7 +111,7 @@ pub fn extract_json_after(html: &str, marker: &str) -> Option<Value> {
         } else if c == '}' {
             depth -= 1;
             if depth == 0 {
-                return serde_json::from_str(&html[start..start + i + 1]).ok();
+                return serde_json::from_str(body.get(..=i)?).ok();
             }
         }
     }
@@ -118,7 +120,7 @@ pub fn extract_json_after(html: &str, marker: &str) -> Option<Value> {
 
 pub fn extract_config(html: &str) -> (String, String) {
     let key = RE_KEY.captures(html).map(|c| c[1].to_string()).unwrap_or_default();
-    let ver = RE_VER.captures(html).or_else(|| RE_VER2.captures(html)).map(|c| c[1].to_string()).unwrap_or_else(|| "2.20250101.00.00".into());
+    let ver = RE_VER.captures(html).or_else(|| RE_VER2.captures(html)).map_or_else(|| "2.20250101.00.00".into(), |c| c[1].to_string());
     (key, ver)
 }
 
@@ -156,11 +158,8 @@ fn text_of(t: &Value) -> String {
 
 fn best_thumb(thumbs: &Value, target: u64) -> String {
     let mut v: Vec<&Value> = thumbs.as_array().into_iter().flatten().collect();
-    if v.is_empty() {
-        return String::new();
-    }
     v.sort_by_key(|t| t["width"].as_u64().unwrap_or(0));
-    let pick = v.iter().find(|t| t["width"].as_u64().unwrap_or(0) >= target).unwrap_or(v.last().unwrap());
+    let pick = v.iter().find(|t| t["width"].as_u64().unwrap_or(0) >= target).or(v.last()).copied().unwrap_or(&Value::Null);
     pick["url"].as_str().unwrap_or_default().into()
 }
 
@@ -207,7 +206,7 @@ fn badges_of(list: &Value) -> Vec<Badge> {
             out.push(Badge::text_only(set, tip.unwrap_or(set)));
         } else if r["customThumbnail"].is_object() {
             let th = &r["customThumbnail"]["thumbnails"];
-            out.push(Badge { set: "member".into(), url: Some(best_thumb(th, 16)), url2x: Some(best_thumb(th, 32)), title: Some(tip.map(String::from).unwrap_or_else(|| t("youtube.member", &[]))) });
+            out.push(Badge { set: "member".into(), url: Some(best_thumb(th, 16)), url2x: Some(best_thumb(th, 32)), title: Some(tip.map_or_else(|| t("youtube.member", &[]), String::from)) });
         }
     }
     out
@@ -216,7 +215,7 @@ fn badges_of(list: &Value) -> Vec<Badge> {
 /// YouTube ARGB number → translucent CSS colour for super chats.
 pub fn argb_to_css(n: &Value) -> Option<String> {
     let n = n.as_u64()? as u32;
-    let a = ((n >> 24) & 255) as f64 / 255.0;
+    let a = f64::from((n >> 24) & 255) / 255.0;
     Some(format!("rgba({}, {}, {}, {:.2})", (n >> 16) & 255, (n >> 8) & 255, n & 255, (a * 0.75).max(0.35)))
 }
 
@@ -225,7 +224,7 @@ pub struct Item {
     pub author_channel_id: String,
 }
 
-#[allow(clippy::large_enum_variant)]
+#[expect(clippy::large_enum_variant, reason = "short-lived, one per poll")]
 pub enum Action {
     Message(Item),
     Remove(String),
@@ -255,15 +254,15 @@ fn parse_item(item: &Value) -> Option<Item> {
     let (ty, r) = item.as_object()?.iter().next()?;
     let kind = match ty.as_str() {
         "liveChatTextMessageRenderer" => Kind::Chat,
-        "liveChatPaidMessageRenderer" | "liveChatPaidStickerRenderer" => Kind::Superchat,
-        "liveChatMembershipItemRenderer" | "liveChatSponsorshipsGiftPurchaseAnnouncementRenderer" => Kind::Event,
+        "liveChatPaidMessageRenderer" | "liveChatPaidStickerRenderer" => Kind::Superchat { amount: text_of(&r["purchaseAmountText"]) },
+        "liveChatMembershipItemRenderer" | "liveChatSponsorshipsGiftPurchaseAnnouncementRenderer" => Kind::EVENT,
         _ => return None,
     };
     let mut m = Message::new(Platform::Youtube, kind, r["id"].as_str().unwrap_or_default());
     m.display_name = text_of(&r["authorName"]).trim_start_matches('@').to_string();
     m.avatar = best_thumb(&r["authorPhoto"]["thumbnails"], 32);
     m.badges = badges_of(&r["authorBadges"]);
-    m.timestamp = r["timestampUsec"].as_str().and_then(|s| s.parse::<i64>().ok()).map(|u| u / 1000).unwrap_or_else(now_ms);
+    m.timestamp = r["timestampUsec"].as_str().and_then(|s| s.parse::<i64>().ok()).map_or_else(now_ms, |u| u / 1000);
     match ty.as_str() {
         "liveChatTextMessageRenderer" => {
             m.parts = runs_to_parts(&r["message"]["runs"]);
@@ -271,17 +270,13 @@ fn parse_item(item: &Value) -> Option<Item> {
             m.can_reply = true;
         }
         "liveChatPaidMessageRenderer" => {
-            let amount = text_of(&r["purchaseAmountText"]);
             m.parts = runs_to_parts(&r["message"]["runs"]);
             m.text = text_of(&r["message"]);
-            m.system = format!("Super Chat {amount}");
-            m.amount = Some(amount);
+            m.system = format!("Super Chat {}", text_of(&r["purchaseAmountText"]));
             m.highlight_color = argb_to_css(&r["bodyBackgroundColor"]);
         }
         "liveChatPaidStickerRenderer" => {
-            let amount = text_of(&r["purchaseAmountText"]);
-            m.system = format!("Super Sticker {amount}");
-            m.amount = Some(amount);
+            m.system = format!("Super Sticker {}", text_of(&r["purchaseAmountText"]));
             m.highlight_color = argb_to_css(&r["backgroundColor"]);
         }
         "liveChatMembershipItemRenderer" => {
@@ -321,7 +316,7 @@ pub struct YouTube {
 }
 
 async fn page(url: &str) -> Result<String, String> {
-    let res = client().get(url).header("Accept-Language", crate::i18n::accept_language()).send().await.map_err(crate::http::describe)?;
+    let res = client().get(url).header("Accept-Language", crate::i18n::lang().accept_language()).send().await.map_err(crate::http::describe)?;
     if !res.status().is_success() {
         return Err(t("youtube.http", &[("status", &res.status().as_u16().to_string())]));
     }
@@ -344,7 +339,7 @@ enum End {
 
 impl YouTube {
     pub fn stop(&self) {
-        if let Some(t) = self.task.lock().unwrap().take() {
+        if let Some(t) = self.task.lock().take() {
             t.abort();
         }
         set_current_video(None);
@@ -352,9 +347,9 @@ impl YouTube {
 
     pub fn start(self: &Arc<Self>, ctx: Ctx) {
         self.stop();
-        let source = ctx.settings().youtube.source;
+        let source = ctx.settings().youtube.channel;
         if source.is_empty() {
-            ctx.status(Platform::Youtube, "off", "", "");
+            ctx.status(Platform::Youtube, SourceState::Off, "", "");
             return;
         }
         let t = tokio::spawn(async move {
@@ -364,14 +359,14 @@ impl YouTube {
             let mut shown = String::new();
             loop {
                 if shown.is_empty() {
-                    ctx.status(Platform::Youtube, "connecting", "", source.clone());
+                    ctx.status(Platform::Youtube, SourceState::Connecting, "", source.clone());
                 }
                 let end = session(&ctx, &source, &mut authors, &mut wake, &mut shown).await;
                 set_current_video(None);
                 match end {
                     End::Woke => continue,
                     End::Retry(e) => {
-                        ctx.status(Platform::Youtube, "error", e.clone(), source.clone());
+                        ctx.status(Platform::Youtube, SourceState::Error, e.clone(), source.clone());
                         if shown != e {
                             ctx.system(Platform::Youtube, t("youtube.retry", &[("error", &e)]));
                             shown = e;
@@ -379,12 +374,12 @@ impl YouTube {
                     }
                 }
                 tokio::select! {
-                    _ = tokio::time::sleep(OFFLINE_RETRY) => {}
+                    () = tokio::time::sleep(OFFLINE_RETRY) => {}
                     Ok(()) = wake.recv() => {}
                 }
             }
         });
-        *self.task.lock().unwrap() = Some(t);
+        *self.task.lock() = Some(t);
     }
 }
 
@@ -401,8 +396,8 @@ async fn session(ctx: &Ctx, source: &str, authors: &mut HashMap<String, String>,
         Err(e) => return End::Retry(e),
     };
     set_current_video(Some(vid));
-    version.clone_into(&mut CLIENT_VERSION.lock().unwrap());
-    ctx.status(Platform::Youtube, "connected", "", source);
+    version.clone_into(&mut CLIENT_VERSION.lock());
+    ctx.status(Platform::Youtube, SourceState::Connected, "", source);
     shown.clear();
     ctx.system(Platform::Youtube, t("youtube.connected", &[("source", source)]));
     let first = parse_actions(&actions);
@@ -413,7 +408,7 @@ async fn session(ctx: &Ctx, source: &str, authors: &mut HashMap<String, String>,
     let mut failures = 0u32;
     loop {
         tokio::select! {
-            _ = tokio::time::sleep(delay) => {}
+            () = tokio::time::sleep(delay) => {}
             // After sleep the continuation token is usually stale: start over.
             Ok(()) = wake.recv() => return End::Woke,
         }
@@ -442,10 +437,10 @@ async fn session(ctx: &Ctx, source: &str, authors: &mut HashMap<String, String>,
             ctx.system(Platform::Youtube, t("youtube.ended", &[]));
             // Already announced above; the status line carries the short form.
             let short = t("youtube.endedShort", &[]);
-            *shown = short.clone();
+            shown.clone_from(&short);
             return End::Retry(short);
         };
-        apply(ctx, parse_actions(live["actions"].as_array().map(Vec::as_slice).unwrap_or(&[])), authors);
+        apply(ctx, parse_actions(live["actions"].as_array().map_or(&[][..], Vec::as_slice)), authors);
         cont = next;
         delay = Duration::from_millis(timeout.clamp(1000, 8000));
     }
@@ -455,10 +450,10 @@ fn apply(ctx: &Ctx, items: Vec<Action>, authors: &mut HashMap<String, String>) {
     let hide = ctx.read(|s| s.youtube.hide_badges);
     for it in items {
         match it {
-            Action::Remove(id) => ctx.emit(Ev::Remove(Removal { platform: Some(Platform::Youtube), ids: Some(vec![id]), ..Default::default() })),
+            Action::Remove(id) => ctx.emit(Ev::Remove(Removal::Ids { platform: Platform::Youtube, ids: vec![id] })),
             Action::RemoveAuthor(ch) => {
                 if let Some(login) = authors.get(&ch) {
-                    ctx.emit(Ev::Remove(Removal { platform: Some(Platform::Youtube), login: Some(login.clone()), ..Default::default() }));
+                    ctx.emit(Ev::Remove(Removal::User { platform: Platform::Youtube, login: login.clone() }));
                 }
             }
             Action::Message(Item { mut message, author_channel_id }) => {
@@ -512,7 +507,7 @@ mod tests {
                 "authorBadges": [{ "liveChatAuthorBadgeRenderer": { "icon": { "iconType": "MODERATOR" }, "tooltip": "Moderator" } }],
                 "message": { "runs": [{ "text": "hi " }, { "emoji": { "emojiId": "😀" } }, { "emoji": { "isCustomEmoji": true, "shortcuts": [":yt:"], "image": { "thumbnails": [{ "url": "u24", "width": 24 }, { "url": "u48", "width": 48 }] } } }] }
             } } } },
-            { "addChatItemAction": { "item": { "liveChatPaidMessageRenderer": { "id": "y2", "authorName": { "simpleText": "Bob" }, "purchaseAmountText": { "simpleText": "5 €" }, "bodyBackgroundColor": 4280191205u64 } } } },
+            { "addChatItemAction": { "item": { "liveChatPaidMessageRenderer": { "id": "y2", "authorName": { "simpleText": "Bob" }, "purchaseAmountText": { "simpleText": "5 €" }, "bodyBackgroundColor": 4_280_191_205_u64 } } } },
             { "markChatItemAsDeletedAction": { "targetItemId": "y1" } }
         ]);
         let out = parse_actions(actions.as_array().unwrap());
@@ -520,12 +515,12 @@ mod tests {
         let Action::Message(Item { message: m, .. }) = &out[0] else { panic!() };
         assert_eq!(m.display_name, "Ann");
         assert_eq!(m.color, "#5E84F1");
-        assert_eq!(m.timestamp, 1700000000000);
+        assert_eq!(m.timestamp, 1_700_000_000_000);
         assert_eq!(m.parts.len(), 2);
         assert!(matches!(&m.parts[0], Part::Text { text } if text == "hi 😀"));
         assert!(matches!(&m.parts[1], Part::Emote { url, .. } if url == "u24"));
         let Action::Message(Item { message: s, .. }) = &out[1] else { panic!() };
-        assert_eq!(s.kind, Kind::Superchat);
+        assert!(matches!(s.kind, Kind::Superchat { .. }));
         assert_eq!(s.system, "Super Chat 5 €");
         assert_eq!(s.highlight_color.as_deref(), Some("rgba(30, 136, 229, 0.75)"));
         assert!(matches!(&out[2], Action::Remove(id) if id == "y1"));

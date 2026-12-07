@@ -6,6 +6,7 @@
 //! freely.
 //!
 //! Everything is in physical pixels; the snap distance scales with the monitor's DPI.
+#![allow(unsafe_code, reason = "Win32 calls; every unsafe block is a single FFI call")]
 
 use crate::settings::Bounds;
 
@@ -46,8 +47,8 @@ fn pull(v: i32, lines: [i32; 2], max: i32) -> Option<i32> {
 fn screen_for(r: Rect, screens: &[Screen]) -> Option<Screen> {
     let (cx, cy) = ((r.left + r.right) / 2, (r.top + r.bottom) / 2);
     let dist = |s: &Screen| {
-        let dx = (s.full.left - cx).max(cx - s.full.right + 1).max(0) as i64;
-        let dy = (s.full.top - cy).max(cy - s.full.bottom + 1).max(0) as i64;
+        let dx = i64::from((s.full.left - cx).max(cx - s.full.right + 1).max(0));
+        let dy = i64::from((s.full.top - cy).max(cy - s.full.bottom + 1).max(0));
         dx * dx + dy * dy
     };
     screens.iter().copied().min_by_key(dist)

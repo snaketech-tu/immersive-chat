@@ -1,6 +1,7 @@
 //! Data sent to the web UI. Field names are camelCase to match the JavaScript side.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
+use std::ops::{Index, IndexMut};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -8,13 +9,13 @@ pub enum Part {
     Text {
         text: String,
     },
+    #[serde(rename_all = "camelCase")]
     Emote {
         name: String,
         url: String,
         #[serde(rename = "url2x")]
         url2x: String,
         provider: String,
-        #[serde(rename = "zeroWidth")]
         zero_width: bool,
     },
     Mention {
@@ -26,6 +27,14 @@ pub enum Part {
 impl Part {
     pub fn text(s: impl Into<String>) -> Self {
         Part::Text { text: s.into() }
+    }
+
+    /// What the part reads as in plain text.
+    pub fn plain(&self) -> &str {
+        match self {
+            Part::Text { text } | Part::Mention { text, .. } => text,
+            Part::Emote { name, .. } => name,
+        }
     }
 }
 
@@ -56,7 +65,7 @@ pub struct ReplyInfo {
     pub parent_body: String,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum Platform {
     Twitch,
@@ -69,27 +78,122 @@ pub enum Platform {
 }
 
 impl Platform {
+    /// Every source, in the order the app shows them.
+    pub const ALL: [Platform; 7] = [Self::Twitch, Self::Youtube, Self::Kick, Self::Chzzk, Self::Soop, Self::Bilibili, Self::Discord];
+
+    /// The key in the settings and on the pages.
     pub fn key(self) -> &'static str {
         match self {
-            Platform::Twitch => "twitch",
-            Platform::Youtube => "youtube",
-            Platform::Kick => "kick",
-            Platform::Chzzk => "chzzk",
-            Platform::Soop => "soop",
-            Platform::Bilibili => "bilibili",
-            Platform::Discord => "discord",
+            Self::Twitch => "twitch",
+            Self::Youtube => "youtube",
+            Self::Kick => "kick",
+            Self::Chzzk => "chzzk",
+            Self::Soop => "soop",
+            Self::Bilibili => "bilibili",
+            Self::Discord => "discord",
+        }
+    }
+
+    /// The name in notices, the same in every language.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Twitch => "Twitch",
+            Self::Youtube => "YouTube",
+            Self::Kick => "Kick",
+            Self::Chzzk => "CHZZK",
+            Self::Soop => "SOOP",
+            Self::Bilibili => "Bilibili",
+            Self::Discord => "Discord",
         }
     }
 }
 
+/// One value per platform, indexed by `Platform`. Serialized as `{ "twitch": …, … }`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PerPlatform<T>(pub [T; 7]);
+
+impl<T> PerPlatform<T> {
+    pub fn iter(&self) -> impl Iterator<Item = (Platform, &T)> {
+        Platform::ALL.into_iter().zip(&self.0)
+    }
+}
+
+impl<T> Index<Platform> for PerPlatform<T> {
+    type Output = T;
+    fn index(&self, p: Platform) -> &T {
+        match &self.0 {
+            [t, y, k, c, s, b, d] => match p {
+                Platform::Twitch => t,
+                Platform::Youtube => y,
+                Platform::Kick => k,
+                Platform::Chzzk => c,
+                Platform::Soop => s,
+                Platform::Bilibili => b,
+                Platform::Discord => d,
+            },
+        }
+    }
+}
+
+impl<T> IndexMut<Platform> for PerPlatform<T> {
+    fn index_mut(&mut self, p: Platform) -> &mut T {
+        match &mut self.0 {
+            [t, y, k, c, s, b, d] => match p {
+                Platform::Twitch => t,
+                Platform::Youtube => y,
+                Platform::Kick => k,
+                Platform::Chzzk => c,
+                Platform::Soop => s,
+                Platform::Bilibili => b,
+                Platform::Discord => d,
+            },
+        }
+    }
+}
+
+impl<T: Serialize> Serialize for PerPlatform<T> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(self.iter().map(|(p, v)| (p.key(), v)))
+    }
+}
+
+/// Which event toggle in the Twitch settings a USERNOTICE belongs to.
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub enum EventCategory {
+    Subscriptions,
+    Raids,
+    Announcements,
+    Other,
+}
+
+/// What a message is. Serialized flat into the message as `kind` plus its own fields.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Kind {
     Chat,
-    Event,
+    Event { event_category: EventCategory },
     System,
     Redemption,
-    Superchat,
+    Superchat { amount: String },
+}
+
+impl Kind {
+    /// An event outside Twitch's categories (Kick subs, CHZZK donations, Discord joins).
+    pub const EVENT: Kind = Kind::Event { event_category: EventCategory::Other };
+
+    /// Subs, raids, donations: everything a source's "events" toggle hides.
+    pub fn is_event(&self) -> bool {
+        matches!(self, Kind::Event { .. } | Kind::Superchat { .. })
+    }
+}
+
+/// An own message on its way: shown at once, confirmed or refused by the chat later.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(tag = "delivery", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Delivery {
+    Pending,
+    Rejected { delivery_note: Option<String> },
 }
 
 /// One message as the overlay renders it.
@@ -97,6 +201,7 @@ pub enum Kind {
 #[serde(rename_all = "camelCase")]
 pub struct Message {
     pub platform: Platform,
+    #[serde(flatten)]
     pub kind: Kind,
     pub id: String,
     pub login: String,
@@ -118,22 +223,22 @@ pub struct Message {
     pub can_reply: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub highlight_color: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub amount: Option<String>,
-    /// Twitch USERNOTICE category for the event filters.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_category: Option<String>,
     /// Seconds until the overlay fades the message out (0 = never). Set by the hub.
     pub fade_after: u32,
-    /// Own sent messages: "pending" until Twitch confirms, "rejected" when Twitch refused it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub delivery: Option<String>,
-    /// Why Twitch refused the message.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub delivery_note: Option<String>,
+    #[serde(flatten)]
+    pub delivery: Option<Delivery>,
     /// Set when AutoMod (or a blocked term) holds the message back for the moderators.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub held: Option<Held>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum HeldState {
+    Pending,
+    Approved,
+    Denied,
+    Expired,
 }
 
 /// A chat message AutoMod is holding back until a moderator allows or denies it.
@@ -144,8 +249,7 @@ pub struct Held {
     pub msg_id: String,
     /// Why it was held, ready to show ("AutoMod: swearing, level 4").
     pub reason: String,
-    /// pending | approved | denied | expired
-    pub state: String,
+    pub state: HeldState,
     /// The moderator who decided, once someone did.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
@@ -157,7 +261,7 @@ pub struct Held {
 pub struct HeldUpdate {
     /// The overlay id of the held message (`held-<msg_id>`).
     pub id: String,
-    pub state: String,
+    pub state: HeldState,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
 }
@@ -168,17 +272,21 @@ pub fn held_id(msg_id: &str) -> String {
     format!("held-{msg_id}")
 }
 
-/// Delivery result for one own message. `new_id` is Twitch's real id once confirmed,
-/// so moderation (CLEARMSG) and replies work on own messages too.
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Delivery {
-    pub id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub new_id: Option<String>,
-    pub state: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
+/// The chat's answer to an own message. `Sent` carries the real id once known, so moderation
+/// and replies work on own messages too.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(tag = "state", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum DeliveryUpdate {
+    Sent { id: String, new_id: Option<String> },
+    Rejected { id: String, reason: Option<String> },
+}
+
+impl DeliveryUpdate {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Sent { id, .. } | Self::Rejected { id, .. } => id,
+        }
+    }
 }
 
 impl Message {
@@ -204,11 +312,8 @@ impl Message {
             avatar: String::new(),
             can_reply: false,
             highlight_color: None,
-            amount: None,
-            event_category: None,
             fade_after: 0,
             delivery: None,
-            delivery_note: None,
             held: None,
         }
     }
@@ -222,31 +327,64 @@ impl Message {
     }
 }
 
-/// Remove messages from the overlay (deleted message, ban, chat cleared).
-#[derive(Clone, Debug, Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct Removal {
-    pub platform: Option<Platform>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub all: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub login: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ids: Option<Vec<String>>,
+/// Which messages to take off the overlay.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(tag = "what", rename_all = "camelCase")]
+pub enum Removal {
+    /// The chat was cleared (the app's own notices stay).
+    All { platform: Platform },
+    /// A user was banned or timed out.
+    User { platform: Platform, login: String },
+    /// Single deleted messages.
+    Ids { platform: Platform, ids: Vec<String> },
 }
 
-#[derive(Clone, Debug, Serialize, PartialEq)]
+impl Removal {
+    pub fn hits(&self, m: &Message) -> bool {
+        match self {
+            Self::All { platform } => m.platform == *platform && m.kind != Kind::System,
+            Self::User { platform, login } => m.platform == *platform && m.login == *login,
+            Self::Ids { platform, ids } => m.platform == *platform && ids.contains(&m.id),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub enum SourceState {
+    #[default]
+    Off,
+    Connecting,
+    Connected,
+    Disconnected,
+    Error,
+}
+
+impl SourceState {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Connecting => "connecting",
+            Self::Connected => "connected",
+            Self::Disconnected => "disconnected",
+            Self::Error => "error",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct SourceStatus {
-    pub state: String, // off | connecting | connected | disconnected | error
+    pub state: SourceState,
     pub detail: String,
     pub channel: String,
 }
 
-impl SourceStatus {
-    pub fn off() -> Self {
-        SourceStatus { state: "off".into(), detail: String::new(), channel: String::new() }
-    }
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum EmoteScope {
+    Channel,
+    Global,
+    Other,
 }
 
 /// An emote for the reply picker / autocomplete.
@@ -260,18 +398,12 @@ pub struct Emote {
     pub url2x: String,
     pub provider: String,
     pub zero_width: bool,
-    pub scope: String, // channel | global | other
+    pub scope: EmoteScope,
 }
 
 impl Emote {
     pub fn part(&self) -> Part {
-        Part::Emote {
-            name: self.name.clone(),
-            url: self.url.clone(),
-            url2x: self.url2x.clone(),
-            provider: self.provider.clone(),
-            zero_width: self.zero_width,
-        }
+        Part::Emote { name: self.name.clone(), url: self.url.clone(), url2x: self.url2x.clone(), provider: self.provider.clone(), zero_width: self.zero_width }
     }
 }
 

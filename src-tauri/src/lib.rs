@@ -9,6 +9,7 @@ pub mod focus;
 pub mod http;
 pub mod hub;
 pub mod i18n;
+pub mod ipc;
 pub mod irc;
 pub mod logbuf;
 pub mod model;

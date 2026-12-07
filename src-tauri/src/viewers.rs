@@ -9,7 +9,7 @@ use crate::platforms::kick::BrowserJson;
 use crate::twitch::api::Helix;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use parking_lot::Mutex;
 use std::time::{Duration, Instant};
 
 /// How often the counts are asked for.
@@ -126,21 +126,21 @@ pub(crate) async fn kick(channel: &str, fallback: Option<&BrowserJson>) -> Resul
     for s in tries {
         let url = format!("https://kick.com/api/v2/channels/{}/livestream", url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>());
         let res = client().get(&url).header("Accept", "application/json").send().await.map_err(crate::http::describe)?;
-        let j = match res.status().as_u16() {
-            404 => continue,
-            200..=299 => res.json::<Value>().await.map_err(|e| e.to_string())?,
-            403 | 429 if fallback.is_some() => {
+        let j = match (res.status().as_u16(), fallback) {
+            (404, _) => continue,
+            (200..=299, _) => res.json::<Value>().await.map_err(|e| e.to_string())?,
+            (403 | 429, Some(f)) => {
                 {
-                    let mut last = KICK_FALLBACK_LAST.lock().unwrap();
+                    let mut last = KICK_FALLBACK_LAST.lock();
                     if last.is_some_and(|t| t.elapsed() < KICK_FALLBACK_EVERY) {
                         // The count from the last time stays meanwhile.
                         return Err("refused, browser fallback used recently".into());
                     }
                     *last = Some(Instant::now());
                 }
-                (fallback.unwrap())(url).await?
+                f(url).await?
             }
-            status => return Err(status.to_string()),
+            (status, _) => return Err(status.to_string()),
         };
         return Ok(kick_count(&j));
     }

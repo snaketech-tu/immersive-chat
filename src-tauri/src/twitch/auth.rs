@@ -225,7 +225,7 @@ pub async fn ensure_valid(client_id: &str, tokens: &Tokens, on_refresh: &(dyn Fn
     if let Some(user) = validate(&tokens.access_token).await? {
         let mut tokens = tokens.clone();
         if !user.client_id.is_empty() {
-            tokens.client_id = user.client_id.clone();
+            tokens.client_id.clone_from(&user.client_id);
         }
         return Ok(Some((tokens, user)));
     }
@@ -264,7 +264,7 @@ impl TokenFile {
                 };
                 // Write next to the file and swap, so a crash never leaves half a token file.
                 let tmp = self.path.with_extension("bin.tmp");
-                let written = std::fs::write(&tmp, data).and_then(|_| {
+                let written = std::fs::write(&tmp, data).and_then(|()| {
                     crate::secret::owner_only(&tmp);
                     std::fs::rename(&tmp, &self.path)
                 });

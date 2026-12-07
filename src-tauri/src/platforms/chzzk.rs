@@ -113,7 +113,7 @@ impl Source for Chzzk {
             };
             let text = match frame {
                 Some(Ok(WsMessage::Text(t))) => t,
-                Some(Ok(WsMessage::Close(_))) | None | Some(Err(_)) => return End::Lost,
+                Some(Ok(WsMessage::Close(_)) | Err(_)) | None => return End::Lost,
                 _ => continue,
             };
             ping_open = false;
@@ -185,6 +185,8 @@ pub fn badges(profile: &Value) -> Vec<Badge> {
     out
 }
 
+static EMOTE: LazyLock<Regex> = LazyLock::new(|| crate::text::re(r"\{:[^:{}\s]+:\}"));
+
 pub fn render(d: &Value, hide_badges: bool) -> Message {
     let profile = inner(&d["profile"]);
     let extras = inner(&d["extras"]);
@@ -198,10 +200,9 @@ pub fn render(d: &Value, hide_badges: bool) -> Message {
     m.login = if name.is_empty() { uid.clone() } else { name.to_lowercase() };
     m.color = readable(profile["streamingProperty"]["nicknameColor"]["colorCode"].as_str().map(|c| format!("#{}", c.trim_start_matches('#'))).as_deref().unwrap_or(""), &uid);
     m.badges = if hide_badges { vec![] } else { badges(&profile) };
-    static EMOTE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{:[^:{}\s]+:\}").unwrap());
     let emojis = &extras["emojis"];
     m.parts = tokenize_by(text, &EMOTE, "chzzk", |code| {
-        let name = &code[2..code.len() - 2];
+        let name = code.strip_prefix("{:")?.strip_suffix(":}")?;
         emojis[name].as_str().filter(|u| u.starts_with("https://")).map(|u| (name.to_string(), u.to_string()))
     });
     m.text = text.into();
@@ -227,20 +228,19 @@ pub fn handle(cmd: i64, bdy: &Value, hide_badges: bool) -> Vec<Ev> {
                 let code = d["msgTypeCode"].as_i64().or_else(|| d["messageTypeCode"].as_i64()).unwrap_or(1);
                 if code == 10 || (cmd == 93102 && extras["payAmount"].is_number()) {
                     let amount = cheese(extras["payAmount"].as_i64().unwrap_or(0));
-                    m.kind = Kind::Superchat;
+                    m.kind = Kind::Superchat { amount: amount.clone() };
                     if extras["isAnonymous"].as_bool() == Some(true) {
                         m.display_name = t("chzzk.anonymous", &[]);
                     }
                     m.system = t("chzzk.donation", &[("user", &m.display_name), ("amount", &amount)]);
-                    m.amount = Some(amount);
                 } else if code == 11 {
-                    m.kind = Kind::Event;
+                    m.kind = Kind::EVENT;
                     let months = extras["month"].as_i64().unwrap_or(1).to_string();
                     m.system = t("chzzk.subscribed", &[("user", &m.display_name), ("months", &months)]);
                 } else if code == 12 {
                     // A gifted subscription, one frame per receiver; the sender stays anonymous.
                     let receiver = extras["receiverNickname"].as_str().filter(|n| !n.is_empty())?;
-                    m.kind = Kind::Event;
+                    m.kind = Kind::EVENT;
                     m.display_name = receiver.into();
                     m.login = receiver.to_lowercase();
                     m.system = t("chzzk.giftReceived", &[("user", receiver)]);
@@ -257,7 +257,7 @@ pub fn handle(cmd: i64, bdy: &Value, hide_badges: bool) -> Vec<Ev> {
             if uid.is_empty() {
                 return vec![];
             }
-            vec![Ev::Remove(Removal { platform: Some(Platform::Chzzk), ids: Some(vec![message_id(uid, time_of(bdy))]), ..Default::default() })]
+            vec![Ev::Remove(Removal::Ids { platform: Platform::Chzzk, ids: vec![message_id(uid, time_of(bdy))] })]
         }
         _ => vec![],
     }
@@ -292,7 +292,7 @@ mod tests {
             "activityBadges": [{ "imageUrl": "https://x/a.png", "activated": true }, { "imageUrl": "https://x/b.png", "activated": false }],
         });
         let extras = json!({ "emojis": { "smile": "https://x/smile.png" } });
-        let d = json!([{ "uid": "u1", "msg": "hi {:smile:}", "msgTime": 1704067200000i64, "msgTypeCode": 1, "profile": profile.to_string(), "extras": extras.to_string() }]);
+        let d = json!([{ "uid": "u1", "msg": "hi {:smile:}", "msgTime": 1_704_067_200_000_i64, "msgTypeCode": 1, "profile": profile.to_string(), "extras": extras.to_string() }]);
         let evs = handle(93101, &d, false);
         let Some(Ev::Msg(m)) = evs.first() else { panic!() };
         assert_eq!((m.display_name.as_str(), m.login.as_str(), m.id.as_str()), ("치지직", "치지직", "u1-1704067200000"));
@@ -302,21 +302,20 @@ mod tests {
 
         let don = json!([{ "uid": "u2", "msg": "go", "msgTime": 1, "msgTypeCode": 10, "profile": "null", "extras": json!({ "payAmount": 1000, "isAnonymous": true }).to_string() }]);
         let Some(Ev::Msg(m)) = handle(93102, &don, false).into_iter().next() else { panic!() };
-        assert_eq!(m.kind, Kind::Superchat);
-        assert_eq!(m.amount.as_deref(), Some("1,000 cheese"));
+        assert_eq!(m.kind, Kind::Superchat { amount: "1,000 cheese".into() });
         assert_eq!(m.system, "Anonymous donated 1,000 cheese");
 
         let hidden = json!([{ "uid": "u3", "msg": "x", "msgStatusType": "HIDDEN" }]);
         assert!(handle(93101, &hidden, false).is_empty());
-        let blind = json!({ "userId": "u1", "messageTime": 1704067200000i64 });
-        assert!(matches!(&handle(94008, &blind, false)[0], Ev::Remove(r) if r.ids.as_deref() == Some(&["u1-1704067200000".to_string()][..])));
+        let blind = json!({ "userId": "u1", "messageTime": 1_704_067_200_000_i64 });
+        assert!(matches!(&handle(94008, &blind, false)[0], Ev::Remove(Removal::Ids { ids, .. }) if ids[..] == ["u1-1704067200000".to_string()]));
         assert!(handle(12345, &json!({}), false).is_empty());
 
         // Seen live: a gifted sub arrives with profile null and uid "anonymous".
         let gift = json!([{ "uid": "anonymous", "profile": null, "msg": "", "msgTypeCode": 12, "msgStatusType": "NORMAL", "msgTime": 5,
             "extras": json!({ "giftType": "SUBSCRIPTION_GIFT_RECEIVER", "receiverNickname": "박사 붐", "giftTierName": "도리" }).to_string() }]);
         let Some(Ev::Msg(m)) = handle(93102, &gift, false).into_iter().next() else { panic!() };
-        assert_eq!((m.kind, m.system.as_str()), (Kind::Event, "박사 붐 received a gifted sub"));
+        assert_eq!((m.kind, m.system.as_str()), (Kind::EVENT, "박사 붐 received a gifted sub"));
         assert!(handle(93102, &json!([{ "uid": "x", "profile": null, "msg": "", "msgTypeCode": 99 }]), false).is_empty());
         // Several messages in one frame.
         let two = json!([{ "uid": "a", "msg": "1", "msgTime": 1 }, { "uid": "b", "msg": "2", "msgTime": 2 }]);

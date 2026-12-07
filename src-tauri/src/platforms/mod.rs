@@ -14,10 +14,11 @@ mod live_tests;
 
 use crate::hub::Ctx;
 use crate::i18n::t;
+use crate::model::SourceState;
 use crate::model::Platform;
 use std::future::Future;
 use std::marker::PhantomData;
-use std::sync::Mutex;
+use parking_lot::Mutex;
 use std::time::Duration;
 use tokio::sync::broadcast::Receiver;
 use tokio::task::JoinHandle;
@@ -50,7 +51,7 @@ pub trait Source: Send + Sync + 'static {
 pub fn report_connected<S: Source>(ctx: &Ctx, channel: &str, connected: &mut bool) {
     if !*connected {
         *connected = true;
-        ctx.status(S::PLATFORM, "connected", "", channel);
+        ctx.status(S::PLATFORM, SourceState::Connected, "", channel);
         ctx.system(S::PLATFORM, t("source.connected", &[("platform", S::NAME), ("channel", channel)]));
     }
 }
@@ -70,7 +71,7 @@ impl<S: Source> Default for Runner<S> {
 
 impl<S: Source> Runner<S> {
     pub fn stop(&self) {
-        if let Some(t) = self.task.lock().unwrap().take() {
+        if let Some(t) = self.task.lock().take() {
             t.abort();
         }
     }
@@ -78,9 +79,9 @@ impl<S: Source> Runner<S> {
     pub fn start(&self, ctx: Ctx) {
         self.stop();
         let p = S::PLATFORM;
-        let channel = ctx.read(|s| s.read_only(p).map(|k| k.channel.clone()).unwrap_or_default());
+        let channel = ctx.read(|s| s.channel(p).to_string());
         if channel.is_empty() {
-            ctx.status(p, "off", "", "");
+            ctx.status(p, SourceState::Off, "", "");
             return;
         }
         let t = tokio::spawn(async move {
@@ -90,7 +91,7 @@ impl<S: Source> Runner<S> {
             let mut shown = String::new();
             loop {
                 if shown.is_empty() {
-                    ctx.status(p, "connecting", "", channel.clone());
+                    ctx.status(p, SourceState::Connecting, "", channel.clone());
                 }
                 let mut end = End::Lost;
                 match S::lookup(&channel).await {
@@ -102,11 +103,11 @@ impl<S: Source> Runner<S> {
                             retries = 0;
                         }
                         if end == End::Lost {
-                            ctx.status(p, "disconnected", "", channel.clone());
+                            ctx.status(p, SourceState::Disconnected, "", channel.clone());
                         }
                     }
                     Err(e) => {
-                        ctx.status(p, "error", e.clone(), channel.clone());
+                        ctx.status(p, SourceState::Error, e.clone(), channel.clone());
                         if shown != e {
                             ctx.system(p, t("source.error", &[("platform", S::NAME), ("error", &e)]));
                             shown = e;
@@ -120,12 +121,12 @@ impl<S: Source> Runner<S> {
                 let delay = Duration::from_millis((2000u64 << retries.min(5)).min(60_000));
                 retries += 1;
                 tokio::select! {
-                    _ = tokio::time::sleep(delay) => {}
+                    () = tokio::time::sleep(delay) => {}
                     Ok(()) = wake.recv() => retries = 0,
                 }
             }
         });
-        *self.task.lock().unwrap() = Some(t);
+        *self.task.lock() = Some(t);
     }
 }
 

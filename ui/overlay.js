@@ -350,7 +350,7 @@
   function remove(r) {
     const scope = r.platform ? `[data-platform="${CSS.escape(r.platform)}"]` : '';
     let nodes;
-    if (r.all) nodes = list.querySelectorAll(`.msg${scope}:not(.kind-system)`);
+    if (r.what === 'all') nodes = list.querySelectorAll(`.msg${scope}:not(.kind-system)`);
     else if (r.login) nodes = list.querySelectorAll(`.msg${scope}[data-login="${CSS.escape(r.login)}"]`);
     else nodes = (r.ids || []).map((id) => list.querySelector(`[data-id="${CSS.escape(String(id))}"]`)).filter(Boolean);
     dropKeeping([...nodes]);

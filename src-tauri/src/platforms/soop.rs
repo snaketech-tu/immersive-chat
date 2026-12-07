@@ -27,7 +27,7 @@ pub struct Info {
 const F: char = '\x0c';
 
 pub fn packet(service: u16, fields: &[&str]) -> Vec<u8> {
-    let body: String = fields.iter().map(|f| format!("{F}{f}")).collect();
+    let body: String = fields.iter().flat_map(|f| [F.to_string(), (*f).to_string()]).collect();
     let mut out = format!("\x1b\t{service:04}{:06}00", body.len()).into_bytes();
     out.extend_from_slice(body.as_bytes());
     out
@@ -115,7 +115,7 @@ impl Source for Soop {
             let data = match frame {
                 Some(Ok(WsMessage::Binary(b))) => b.to_vec(),
                 Some(Ok(WsMessage::Text(t))) => t.as_bytes().to_vec(),
-                Some(Ok(WsMessage::Close(_))) | None | Some(Err(_)) => return End::Lost,
+                Some(Ok(WsMessage::Close(_)) | Err(_)) | None => return End::Lost,
                 _ => continue,
             };
             quiet_pings = 0;
@@ -178,12 +178,11 @@ pub fn handle(service: u16, f: &[String], hide_badges: bool) -> Option<Message> 
         // Star balloons: streamer, user id, nickname, count.
         18 => {
             let (id, count) = (user_id(get(2)), get(4).parse::<i64>().ok()?);
-            let mut m = Message::new(Platform::Soop, Kind::Superchat, unique_id("soop-ev"));
+            let mut m = Message::new(Platform::Soop, Kind::Superchat { amount: group_digits(count) }, unique_id("soop-ev"));
             m.display_name = if get(3).is_empty() { id.clone() } else { get(3).into() };
             m.color = readable("", &id);
             m.login = id;
             m.system = t("soop.balloons", &[("user", &m.display_name), ("n", &group_digits(count))]);
-            m.amount = Some(group_digits(count));
             Some(m)
         }
         _ => None,
@@ -205,12 +204,12 @@ mod tests {
         let m = handle(svc, &f, false).unwrap();
         assert_eq!((m.text.as_str(), m.login.as_str(), m.display_name.as_str()), ("안녕 hi", "user1", "닉네임"));
         assert_eq!(m.badges[0].set, "moderator");
-        assert!(handle(5, &["".into(), "-1".into(), "x".into()], false).is_none());
+        assert!(handle(5, &[String::new(), "-1".into(), "x".into()], false).is_none());
         assert!(parse(b"nope").is_none());
 
         let (svc, f) = parse("\x1b\t001800003000\x0cbj\x0cfan1\x0c팬\x0c1000\x0c".as_bytes()).unwrap();
         let m = handle(svc, &f, false).unwrap();
-        assert_eq!((m.kind, m.amount.as_deref()), (Kind::Superchat, Some("1,000")));
+        assert_eq!(m.kind, Kind::Superchat { amount: "1,000".into() });
         assert_eq!(m.system, "팬 sent 1,000 star balloons");
     }
 

@@ -1,3 +1,4 @@
+#[expect(clippy::expect_used, reason = "a broken build should stop the build")]
 fn main() {
     // Declaring the app's own command makes Tauri check every call to it against the
     // capability file: only the app's own pages listed there may use it, never a web page

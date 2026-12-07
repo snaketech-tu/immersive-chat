@@ -8,7 +8,7 @@
 (function () {
   const { invoke } = window.__TAURI__.core;
   const { listen } = window.__TAURI__.event;
-  const call = (channel, payload) => invoke('ipc', { channel, payload: payload === undefined ? null : payload });
+  const call = (channel, payload) => invoke('ipc', { request: { channel, payload: payload === undefined ? null : payload } });
   const registering = [];
 
   window.api = {

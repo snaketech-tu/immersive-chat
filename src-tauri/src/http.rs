@@ -7,6 +7,7 @@ use std::time::Duration;
 
 pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+#[expect(clippy::unwrap_used, clippy::expect_used, reason = "fixed inputs, checked by every test that fetches")]
 static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
     let jar = Arc::new(Jar::default());
     let yt: url::Url = "https://www.youtube.com".parse().unwrap();
@@ -62,7 +63,7 @@ pub async fn ws_connect_with(url: &str, headers: &[(&'static str, &str)]) -> Res
 
 /// GET JSON. Ok(None) for 404 (e.g. a channel without emotes on that service).
 pub async fn get_json(url: &str) -> Result<Option<serde_json::Value>, String> {
-    let res = client().get(url).header("Accept", "application/json").send().await.map_err(crate::http::describe)?;
+    let res = client().get(url).header("Accept", "application/json").send().await.map_err(describe)?;
     if res.status().as_u16() == 404 {
         return Ok(None);
     }

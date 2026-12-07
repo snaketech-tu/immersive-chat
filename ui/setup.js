@@ -136,7 +136,7 @@
 
   function fillChannel() {
     $('#twitch-channel').value = settings.twitch.channel;
-    $('#youtube-source').value = settings.youtube.source;
+    $('#youtube-source').value = settings.youtube.channel;
     $('#kick-channel').value = settings.kick.channel;
     for (const pf of MORE) $(`#${pf}-channel`).value = settings[pf].channel;
     $('#discord-link').value = discordLink();
@@ -152,7 +152,7 @@
     const kick = $('#kick-channel').value.trim();
     const patch = {};
     if (tw !== settings.twitch.channel) patch.twitch = { channel: tw };
-    if (yt !== settings.youtube.source) patch.youtube = { source: yt };
+    if (yt !== settings.youtube.channel) patch.youtube = { channel: yt };
     if (kick !== settings.kick.channel) patch.kick = { channel: kick };
     const more = Object.fromEntries(MORE.map((pf) => [pf, $(`#${pf}-channel`).value.trim()]));
     for (const pf of MORE) if (more[pf] !== settings[pf].channel) patch[pf] = { channel: more[pf] };
@@ -182,7 +182,7 @@
     $('#kick-channel').value = settings.kick.channel;
     for (const pf of MORE) $(`#${pf}-channel`).value = settings[pf].channel;
     $('#discord-link').value = discordLink();
-    const none = !settings.twitch.channel && !settings.youtube.source && !settings.kick.channel && !MORE.some((pf) => settings[pf].channel) && !settings.discord.channel && !state.user;
+    const none = !settings.twitch.channel && !settings.youtube.channel && !settings.kick.channel && !MORE.some((pf) => settings[pf].channel) && !settings.discord.channel && !state.user;
     // Warn once about an empty channel; a second click on Next goes on anyway.
     if (none && warnEmpty && err.hidden) {
       err.innerHTML = tr('channel.empty');
@@ -205,7 +205,7 @@
   function renderLive() {
     const lines = [
       ['twitch', '#twitch-live', 'channel.live', state.twitchChannel || settings.twitch.channel],
-      ['youtube', '#youtube-live', 'channel.yt', settings.youtube.source],
+      ['youtube', '#youtube-live', 'channel.yt', settings.youtube.channel],
       ['kick', '#kick-live', 'channel.kick', settings.kick.channel],
       ...MORE.map((pf) => [pf, `#${pf}-live`, `channel.${pf}`, settings[pf].channel]),
       ['discord', '#discord-live', 'channel.discord', settings.discord.channelName ? `#${settings.discord.channelName}` : 'Discord'],
@@ -297,10 +297,10 @@
     const own = !settings.twitch.channel && state.user;
     if (settings.twitch.channel) add(true, tr('done.channel', { channel: settings.twitch.channel }));
     else if (own) add(true, tr('done.ownChannel', { channel: state.user.login }));
-    if (settings.youtube.source) add(true, tr('done.youtube', { source: settings.youtube.source }));
+    if (settings.youtube.channel) add(true, tr('done.youtube', { source: settings.youtube.channel }));
     if (settings.kick.channel) add(true, tr('done.kick', { channel: settings.kick.channel }));
     for (const pf of MORE) if (settings[pf].channel) add(true, tr('done.more', { platform: NAMES[pf], channel: settings[pf].channel }));
-    if (!settings.twitch.channel && !own && !settings.youtube.source && !settings.kick.channel && !MORE.some((pf) => settings[pf].channel)) add(false, tr('done.noChannel'));
+    if (!settings.twitch.channel && !own && !settings.youtube.channel && !settings.kick.channel && !MORE.some((pf) => settings[pf].channel)) add(false, tr('done.noChannel'));
     if (state.user) add(true, tr('done.loggedIn', { login: state.user.login }).replace('{keys}', keysHtml(settings.hotkeys.reply)));
     else add(false, tr('done.readOnly'));
     add(true, tr('done.edit').replace('{keys}', keysHtml(settings.hotkeys.editMode)));

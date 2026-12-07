@@ -1,7 +1,7 @@
 //! Which messages are shown, and for how long.
 
-use crate::model::{Kind, Message, Platform};
-use crate::settings::Settings;
+use crate::model::{EventCategory, Kind, Message};
+use crate::settings::{Names, Settings, Twitch};
 
 /// Well-known chat bots, hidden when "Show bots" is off.
 pub const KNOWN_BOTS: &[&str] = &[
@@ -13,84 +13,58 @@ pub const KNOWN_BOTS: &[&str] = &[
 ];
 
 /// Twitch USERNOTICE msg-id → event toggle in the settings.
-pub fn twitch_event_category(msg_id: &str) -> &'static str {
+pub fn twitch_event_category(msg_id: &str) -> EventCategory {
     match msg_id {
         "sub" | "resub" | "subgift" | "submysterygift" | "giftpaidupgrade" | "anongiftpaidupgrade" | "primepaidupgrade"
-        | "communitypayforward" | "standardpayforward" => "subscriptions",
-        "raid" | "unraid" => "raids",
-        "announcement" => "announcements",
-        _ => "other",
+        | "communitypayforward" | "standardpayforward" => EventCategory::Subscriptions,
+        "raid" | "unraid" => EventCategory::Raids,
+        "announcement" => EventCategory::Announcements,
+        _ => EventCategory::Other,
     }
 }
 
 pub fn should_show(m: &Message, s: &Settings) -> bool {
-    if m.kind == Kind::System {
-        return true;
-    }
     let login = m.login.to_lowercase();
     let display = m.display_name.to_lowercase();
-    let listed = |list: &[String]| !login.is_empty() && (list.contains(&login) || list.contains(&display));
-    match m.platform {
-        Platform::Twitch => {
-            let t = &s.twitch;
-            if listed(&t.blacklist) {
-                return false;
-            }
-            // Held messages are for the moderators: bot and command filters don't hide them.
-            if m.held.is_some() {
-                return t.automod;
-            }
-            match m.kind {
-                Kind::Chat => {
-                    if !t.show_bots && KNOWN_BOTS.contains(&login.as_str()) {
-                        return false;
-                    }
-                    if t.hide_commands && m.text.trim_start().starts_with('!') {
-                        return false;
-                    }
-                }
-                Kind::Event => {
-                    let on = match m.event_category.as_deref().unwrap_or("other") {
-                        "subscriptions" => t.events.subscriptions,
-                        "raids" => t.events.raids,
-                        "announcements" => t.events.announcements,
-                        _ => t.events.other,
-                    };
-                    if !on {
-                        return false;
-                    }
-                }
-                Kind::Redemption => return t.redemptions,
-                _ => {}
-            }
-            true
-        }
-        Platform::Youtube => !listed(&s.youtube.blacklist) && (s.youtube.events || !matches!(m.kind, Kind::Event | Kind::Superchat)),
-        Platform::Kick => !listed(&s.kick.blacklist) && (s.kick.events || m.kind != Kind::Event),
-        p => s.read_only(p).is_some_and(|k| !listed(&k.blacklist) && (k.events || !matches!(m.kind, Kind::Event | Kind::Superchat))),
+    let listed = |list: &Names| !login.is_empty() && (list.has(&login) || list.has(&display));
+    match s.source(m.platform) {
+        _ if m.kind == Kind::System => true,
+        Some(src) => !listed(&src.blacklist) && (src.events || !m.kind.is_event()),
+        None => !listed(&s.twitch.blacklist) && twitch_shows(m, &s.twitch, &login),
     }
 }
 
-/// Seconds until the message fades, 0 = never.
-pub fn fade_after(m: &Message, s: &Settings) -> u32 {
-    let (fade, secs) = match m.platform {
-        Platform::Twitch => (s.twitch.fade, s.twitch.fade_timeout),
-        Platform::Youtube => (s.youtube.fade, s.youtube.fade_timeout),
-        p => s.read_only(p).map(|k| (k.fade, k.fade_timeout)).unwrap_or((true, 30)),
-    };
-    if m.kind == Kind::System {
-        return if fade { secs.min(15) } else { 15 };
+fn twitch_shows(m: &Message, t: &Twitch, login: &str) -> bool {
+    // Held messages are for the moderators: bot and command filters don't hide them.
+    match &m.kind {
+        _ if m.held.is_some() => t.automod,
+        Kind::Chat => (t.show_bots || !KNOWN_BOTS.contains(&login)) && !(t.hide_commands && m.text.trim_start().starts_with('!')),
+        Kind::Event { event_category } => match event_category {
+            EventCategory::Subscriptions => t.events.subscriptions,
+            EventCategory::Raids => t.events.raids,
+            EventCategory::Announcements => t.events.announcements,
+            EventCategory::Other => t.events.other,
+        },
+        Kind::Redemption => t.redemptions,
+        Kind::System | Kind::Superchat { .. } => true,
     }
-    if fade {
-        secs
-    } else {
-        0
+}
+
+/// Seconds until the message fades, 0 = never. Notices fade after 15 s at most.
+pub fn fade_after(m: &Message, s: &Settings) -> u32 {
+    let (fade, secs) = s.source(m.platform).map_or((s.twitch.fade, s.twitch.fade_timeout), |k| (k.fade, k.fade_timeout));
+    match (m.kind == Kind::System, fade) {
+        (true, true) => secs.0.min(15),
+        (true, false) => 15,
+        (false, true) => secs.0,
+        (false, false) => 0,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Platform;
     use crate::settings::sanitize;
     use serde_json::json;
 
@@ -109,13 +83,12 @@ mod tests {
         assert!(!should_show(&msg(Platform::Twitch, Kind::Chat, "troll", "hi"), &s));
         assert!(!should_show(&msg(Platform::Twitch, Kind::Chat, "nightbot", "hi"), &s));
         assert!(!should_show(&msg(Platform::Twitch, Kind::Chat, "viewer", "!uptime"), &s));
-        let mut raid = msg(Platform::Twitch, Kind::Event, "a", "");
-        raid.event_category = Some("raids".into());
+        let mut raid = msg(Platform::Twitch, Kind::Event { event_category: EventCategory::Raids }, "a", "");
         assert!(!should_show(&raid, &s));
-        raid.event_category = Some("subscriptions".into());
+        raid.kind = Kind::Event { event_category: EventCategory::Subscriptions };
         assert!(should_show(&raid, &s));
-        assert!(!should_show(&msg(Platform::Youtube, Kind::Superchat, "a", ""), &s));
-        assert_eq!(twitch_event_category("resub"), "subscriptions");
+        assert!(!should_show(&msg(Platform::Youtube, Kind::Superchat { amount: "1".into() }, "a", ""), &s));
+        assert_eq!(twitch_event_category("resub"), EventCategory::Subscriptions);
     }
 
     #[test]

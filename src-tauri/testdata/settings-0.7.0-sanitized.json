@@ -1,0 +1,150 @@
+{
+  "bilibili": {
+    "blacklist": [],
+    "channel": "5440",
+    "events": true,
+    "fade": true,
+    "fadeTimeout": 30,
+    "hideBadges": false
+  },
+  "chzzk": {
+    "blacklist": [],
+    "channel": "0123456789abcdef0123456789abcdef",
+    "events": true,
+    "fade": true,
+    "fadeTimeout": 30,
+    "hideBadges": false
+  },
+  "clientId": "abc123",
+  "customSource": {
+    "enabled": false,
+    "url": ""
+  },
+  "discord": {
+    "blacklist": [],
+    "channel": "",
+    "channelName": "",
+    "events": true,
+    "fade": true,
+    "fadeTimeout": 30,
+    "guild": "",
+    "guildName": "",
+    "hideBadges": false
+  },
+  "general": {
+    "hideFromCapture": true,
+    "highlightMentions": false,
+    "language": "en",
+    "languageChosen": false,
+    "launchAtStartup": false,
+    "maxMessages": 120,
+    "opacity": 0.8,
+    "openSettingsOnStart": true,
+    "restoreFocus": true,
+    "showPlatformIcons": true,
+    "showTimestamps": false,
+    "showViewerCount": false,
+    "showWaitingMessage": true
+  },
+  "hotkeys": {
+    "editMode": "Control+Shift+L",
+    "history": "Control+Shift+H",
+    "reply": "Control+Shift+Enter",
+    "toggleOverlay": "Control+Shift+O"
+  },
+  "kick": {
+    "blacklist": [],
+    "channel": "some_one",
+    "events": true,
+    "fade": true,
+    "fadeTimeout": 30,
+    "hideBadges": false
+  },
+  "overlay": {
+    "bounds": {
+      "height": 600,
+      "width": 400,
+      "x": 10,
+      "y": 20
+    },
+    "visible": true
+  },
+  "providers": {
+    "bttv": true,
+    "ffz": true,
+    "seventv": true
+  },
+  "setupDone": true,
+  "soop": {
+    "blacklist": [],
+    "channel": "streamer1",
+    "events": true,
+    "fade": true,
+    "fadeTimeout": 30,
+    "hideBadges": false
+  },
+  "theme": "default",
+  "themes": [
+    {
+      "accentBar": false,
+      "avatarSize": 22.0,
+      "avatars": false,
+      "badgeSize": 18.0,
+      "borderColor": "rgba(255, 255, 255, 0)",
+      "borderWidth": 0.0,
+      "builtIn": false,
+      "emoteSize": 28.0,
+      "fontFamily": "Segoe UI",
+      "fontSize": 18.0,
+      "glow": false,
+      "id": "mine",
+      "lineHeight": 1.45,
+      "messageBackground": "rgba(14, 14, 16, 0.35)",
+      "messagePadding": 4.0,
+      "messageRadius": 6.0,
+      "messageSpacing": 3.0,
+      "name": "Mine",
+      "nameColon": true,
+      "nameOnOwnLine": false,
+      "namePill": false,
+      "nameWeight": 700.0,
+      "textColor": "#ff0000",
+      "textOutline": false,
+      "textShadow": true,
+      "textWeight": 400.0,
+      "topToBottom": false
+    }
+  ],
+  "twitch": {
+    "automod": true,
+    "blacklist": [
+      "nightbot",
+      "streamelements"
+    ],
+    "channel": "snaketech",
+    "events": {
+      "announcements": true,
+      "other": true,
+      "raids": true,
+      "subscriptions": true
+    },
+    "fade": true,
+    "fadeTimeout": 45,
+    "hideBadges": true,
+    "hideCommands": true,
+    "redemptions": true,
+    "showBots": true
+  },
+  "youtube": {
+    "blacklist": [
+      "a",
+      "b",
+      "c"
+    ],
+    "channel": "https://www.youtube.com/@snake_tech",
+    "events": true,
+    "fade": true,
+    "fadeTimeout": 3600,
+    "hideBadges": false
+  }
+}

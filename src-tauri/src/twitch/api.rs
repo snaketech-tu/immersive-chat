@@ -1,7 +1,7 @@
 //! Small Helix client: badges, emotes the user may use, profile pictures.
 
 use crate::http::client;
-use crate::model::{Badge, Emote};
+use crate::model::{Badge, Emote, EmoteScope};
 use crate::text::twitch_emote;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -40,11 +40,11 @@ impl Helix {
             let j = self.get("/chat/emotes/user", &q).await?;
             for e in j["data"].as_array().into_iter().flatten() {
                 let scope = if e["emote_type"] == "globals" {
-                    "global"
+                    EmoteScope::Global
                 } else if e["owner_id"].as_str() == Some(broadcaster_id) {
-                    "channel"
+                    EmoteScope::Channel
                 } else {
-                    "other"
+                    EmoteScope::Other
                 };
                 out.push(twitch_emote(e["id"].as_str().unwrap_or_default(), e["name"].as_str().unwrap_or_default(), scope));
             }

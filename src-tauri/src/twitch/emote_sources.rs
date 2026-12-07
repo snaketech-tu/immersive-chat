@@ -2,7 +2,7 @@
 //! is identified by its Twitch user id. Each provider fails on its own without blocking chat.
 
 use crate::http::get_json;
-use crate::model::Emote;
+use crate::model::{Emote, EmoteScope};
 use crate::settings::Providers;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -15,10 +15,10 @@ fn https(u: &str) -> String {
     }
 }
 
-pub fn seventv(e: &Value, scope: &str) -> Emote {
+pub fn seventv(e: &Value, scope: EmoteScope) -> Emote {
     let id = e["id"].as_str().unwrap_or_default();
     let data = &e["data"];
-    let base = data["host"]["url"].as_str().map(https).unwrap_or_else(|| format!("https://cdn.7tv.app/emote/{id}"));
+    let base = data["host"]["url"].as_str().map_or_else(|| format!("https://cdn.7tv.app/emote/{id}"), https);
     let flags = e["flags"].as_u64().unwrap_or(0);
     let dflags = data["flags"].as_u64().unwrap_or(0);
     Emote {
@@ -29,13 +29,13 @@ pub fn seventv(e: &Value, scope: &str) -> Emote {
         provider: "7tv".into(),
         // ActiveEmote flag 1 = zero-width, or emote data flag 256 = zero-width by default
         zero_width: flags & 1 != 0 || dflags & 256 != 0,
-        scope: scope.into(),
+        scope,
     }
 }
 
 const BTTV_ZERO_WIDTH: &[&str] = &["SoSnowy", "IceCold", "SantaHat", "TopHat", "ReinDeer", "CandyCane", "cvMask", "cvHazmat"];
 
-pub fn bttv(e: &Value, scope: &str) -> Emote {
+pub fn bttv(e: &Value, scope: EmoteScope) -> Emote {
     let id = e["id"].as_str().unwrap_or_default();
     let code = e["code"].as_str().unwrap_or_default();
     Emote {
@@ -45,11 +45,11 @@ pub fn bttv(e: &Value, scope: &str) -> Emote {
         url2x: format!("https://cdn.betterttv.net/emote/{id}/2x"),
         provider: "bttv".into(),
         zero_width: BTTV_ZERO_WIDTH.contains(&code),
-        scope: scope.into(),
+        scope,
     }
 }
 
-pub fn ffz_sets(j: &Value, only: Option<&[u64]>, scope: &str) -> Vec<Emote> {
+pub fn ffz_sets(j: &Value, only: Option<&[u64]>, scope: EmoteScope) -> Vec<Emote> {
     let mut out = vec![];
     let Some(sets) = j["sets"].as_object() else { return out };
     for (id, set) in sets {
@@ -69,7 +69,7 @@ pub fn ffz_sets(j: &Value, only: Option<&[u64]>, scope: &str) -> Vec<Emote> {
                 url2x: https(urls["2"].as_str().unwrap_or(one)),
                 provider: "ffz".into(),
                 zero_width: e["modifier"].as_bool().unwrap_or(false),
-                scope: scope.into(),
+                scope,
             });
         }
     }
@@ -92,8 +92,8 @@ async fn load_provider(key: &str, room_id: &str) -> (Vec<Emote>, Vec<Emote>, Vec
             let g = take(g, "global");
             let c = take(c, "channel");
             (
-                g.map(|j| j["emotes"].as_array().into_iter().flatten().map(|e| seventv(e, "global")).collect()).unwrap_or_default(),
-                c.map(|j| j["emote_set"]["emotes"].as_array().into_iter().flatten().map(|e| seventv(e, "channel")).collect()).unwrap_or_default(),
+                g.map(|j| j["emotes"].as_array().into_iter().flatten().map(|e| seventv(e, EmoteScope::Global)).collect()).unwrap_or_default(),
+                c.map(|j| j["emote_set"]["emotes"].as_array().into_iter().flatten().map(|e| seventv(e, EmoteScope::Channel)).collect()).unwrap_or_default(),
             )
         }
         "bttv" => {
@@ -102,9 +102,9 @@ async fn load_provider(key: &str, room_id: &str) -> (Vec<Emote>, Vec<Emote>, Vec
             let g = take(g, "global");
             let c = take(c, "channel");
             (
-                g.map(|j| j.as_array().into_iter().flatten().map(|e| bttv(e, "global")).collect()).unwrap_or_default(),
+                g.map(|j| j.as_array().into_iter().flatten().map(|e| bttv(e, EmoteScope::Global)).collect()).unwrap_or_default(),
                 c.map(|j| {
-                    j["channelEmotes"].as_array().into_iter().flatten().chain(j["sharedEmotes"].as_array().into_iter().flatten()).map(|e| bttv(e, "channel")).collect()
+                    j["channelEmotes"].as_array().into_iter().flatten().chain(j["sharedEmotes"].as_array().into_iter().flatten()).map(|e| bttv(e, EmoteScope::Channel)).collect()
                 })
                 .unwrap_or_default(),
             )
@@ -117,10 +117,10 @@ async fn load_provider(key: &str, room_id: &str) -> (Vec<Emote>, Vec<Emote>, Vec
             (
                 g.map(|j| {
                     let defaults: Vec<u64> = j["default_sets"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
-                    ffz_sets(&j, Some(&defaults), "global")
+                    ffz_sets(&j, Some(&defaults), EmoteScope::Global)
                 })
                 .unwrap_or_default(),
-                c.map(|j| ffz_sets(&j, None, "channel")).unwrap_or_default(),
+                c.map(|j| ffz_sets(&j, None, EmoteScope::Channel)).unwrap_or_default(),
             )
         }
     };
@@ -158,11 +158,11 @@ mod tests {
 
     #[test]
     fn parse_providers() {
-        let e = seventv(&json!({ "id": "a", "name": "Hat", "flags": 1, "data": { "host": { "url": "//cdn.7tv.app/emote/a" } } }), "channel");
+        let e = seventv(&json!({ "id": "a", "name": "Hat", "flags": 1, "data": { "host": { "url": "//cdn.7tv.app/emote/a" } } }), EmoteScope::Channel);
         assert!(e.zero_width);
         assert_eq!(e.url, "https://cdn.7tv.app/emote/a/1x.webp");
-        assert!(bttv(&json!({ "id": "b", "code": "SoSnowy" }), "global").zero_width);
-        let f = ffz_sets(&json!({ "sets": { "3": { "emoticons": [{ "id": 9, "name": "F", "urls": { "1": "//cdn.ffz/9/1" } }] }, "4": { "emoticons": [{ "id": 1, "name": "X", "urls": { "1": "x" } }] } } }), Some(&[3]), "global");
+        assert!(bttv(&json!({ "id": "b", "code": "SoSnowy" }), EmoteScope::Global).zero_width);
+        let f = ffz_sets(&json!({ "sets": { "3": { "emoticons": [{ "id": 9, "name": "F", "urls": { "1": "//cdn.ffz/9/1" } }] }, "4": { "emoticons": [{ "id": 1, "name": "X", "urls": { "1": "x" } }] } } }), Some(&[3]), EmoteScope::Global);
         assert_eq!(f.len(), 1);
         assert_eq!(f[0].url, "https://cdn.ffz/9/1");
     }

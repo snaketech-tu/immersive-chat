@@ -2,7 +2,7 @@
 //! Enabled with the environment variable IMMERSIVE_CHAT_DEMO=1.
 
 use crate::hub::Ctx;
-use crate::model::{held_id, Badge, Delivery, Held, HeldUpdate, Kind, Message, Part, Platform};
+use crate::model::{held_id, Badge, Delivery, DeliveryUpdate, EventCategory, Held, HeldState, HeldUpdate, Kind, Message, Part, Platform};
 use crate::text::readable;
 use std::time::Duration;
 
@@ -48,11 +48,10 @@ pub fn start(ctx: Ctx) {
             m.can_reply = p == Platform::Twitch;
             ctx.msg(m);
             if i == 5 {
-                let mut e = Message::new(Platform::Twitch, Kind::Event, "demo-sub");
+                let mut e = Message::new(Platform::Twitch, Kind::Event { event_category: EventCategory::Subscriptions }, "demo-sub");
                 e.login = "gamer42".into();
                 e.display_name = "Gamer42".into();
                 e.system = "Gamer42 subscribed for 12 months!".into();
-                e.event_category = Some("subscriptions".into());
                 ctx.msg(e);
                 // An own message that Twitch refuses, to show the marking.
                 let mut own = Message::new(Platform::Twitch, Kind::Chat, "demo-self");
@@ -62,17 +61,13 @@ pub fn start(ctx: Ctx) {
                 own.is_self = true;
                 own.text = "GG".into();
                 own.parts = vec![Part::text("GG")];
-                own.delivery = Some("pending".into());
+                own.delivery = Some(Delivery::Pending);
                 ctx.msg(own);
                 let c = ctx.clone();
                 tokio::spawn(async move {
                     tokio::time::sleep(Duration::from_millis(800)).await;
-                    c.emit(crate::hub::Ev::Delivery(Delivery {
-                        id: "demo-self".into(),
-                        new_id: None,
-                        state: "rejected".into(),
-                        reason: Some(crate::twitch::safety::refusal_reason("msg_duplicate", "")),
-                    }));
+                    let reason = Some(crate::twitch::safety::refusal_reason("msg_duplicate", ""));
+                    c.emit(crate::hub::Ev::Delivery(DeliveryUpdate::Rejected { id: "demo-self".into(), reason }));
                 });
             }
             if i == 3 {
@@ -84,13 +79,13 @@ pub fn start(ctx: Ctx) {
                     h.color = readable("", &h.login);
                     h.text = text.into();
                     h.parts = vec![Part::text(text)];
-                    h.held = Some(Held { msg_id: id.into(), reason: reason.into(), state: "pending".into(), by: None });
+                    h.held = Some(Held { msg_id: id.into(), reason: reason.into(), state: HeldState::Pending, by: None });
                     ctx.msg(h);
                 }
                 let c = ctx.clone();
                 tokio::spawn(async move {
                     tokio::time::sleep(Duration::from_millis(1500)).await;
-                    c.emit(crate::hub::Ev::Held(HeldUpdate { id: held_id("demo-held-2"), state: "denied".into(), by: Some("ModMarie".into()) }));
+                    c.emit(crate::hub::Ev::Held(HeldUpdate { id: held_id("demo-held-2"), state: HeldState::Denied, by: Some("ModMarie".into()) }));
                 });
             }
             tokio::time::sleep(Duration::from_millis(if i < 6 { 50 } else { 4000 })).await;
