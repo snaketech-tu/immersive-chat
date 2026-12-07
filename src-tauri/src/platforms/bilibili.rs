@@ -11,6 +11,7 @@ use crate::text::{readable, tokenize_by};
 use futures_util::{SinkExt, StreamExt};
 use regex::Regex;
 use serde_json::{json, Value};
+use std::fmt::Write as _;
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
@@ -196,7 +197,7 @@ impl Source for Bilibili {
             };
             let data = match frame {
                 Some(Ok(WsMessage::Binary(b))) => b,
-                Some(Ok(WsMessage::Close(_))) | None | Some(Err(_)) => return End::Lost,
+                Some(Ok(WsMessage::Close(_)) | Err(_)) | None => return End::Lost,
                 _ => continue,
             };
             let mut packets = vec![];
@@ -230,7 +231,7 @@ impl Source for Bilibili {
 // ------------------------------------------------------------------ messages
 
 fn https(url: &str) -> Option<String> {
-    let u = url.strip_prefix("http://").map(|r| format!("https://{r}")).unwrap_or_else(|| url.to_string());
+    let u = url.strip_prefix("http://").map_or_else(|| url.to_string(), |r| format!("https://{r}"));
     u.starts_with("https://").then_some(u)
 }
 
@@ -262,13 +263,15 @@ fn guard_title(level: u64) -> Option<&'static str> {
 
 static NAMES_HIDDEN_SHOWN: AtomicBool = AtomicBool::new(false);
 
+static EMOTE: LazyLock<Regex> = LazyLock::new(|| crate::text::re(r"\[[^\[\]\s]{1,24}\]"));
+
 pub fn render_danmu(info: &Value, hide_badges: bool) -> Message {
     let meta = &info[0];
     let extra = inner(&meta[15]["extra"]);
     let uid = info[2][0].as_u64().unwrap_or(0);
     let name = info[2][1].as_str().unwrap_or_default();
     let text = info[1].as_str().unwrap_or_default();
-    let id = extra["id_str"].as_str().filter(|s| !s.is_empty()).map(String::from).unwrap_or_else(|| unique_id("bili"));
+    let id = extra["id_str"].as_str().filter(|s| !s.is_empty()).map_or_else(|| unique_id("bili"), String::from);
     let mut m = Message::new(Platform::Bilibili, Kind::Chat, id);
     m.display_name = name.into();
     m.login = login_of(uid, name);
@@ -291,7 +294,6 @@ pub fn render_danmu(info: &Value, hide_badges: bool) -> Message {
             return m;
         }
     }
-    static EMOTE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[^\[\]\s]{1,24}\]").unwrap());
     let emots = &extra["emots"];
     m.parts = tokenize_by(text, &EMOTE, "bilibili", |code| emots[code]["url"].as_str().and_then(https).map(|u| (code.to_string(), u)));
     m.text = text.into();
@@ -318,25 +320,24 @@ pub fn handle(v: &Value, hide_badges: bool) -> Option<Ev> {
         "SUPER_CHAT_MESSAGE" => {
             let uid = d["uid"].as_u64().unwrap_or(0);
             let amount = format!("¥{}", d["price"].as_u64().unwrap_or(0));
-            let mut m = event(Kind::Superchat, format!("sc-{}", d["id"]), uid, d["user_info"]["uname"].as_str().unwrap_or_default(), format!("Super Chat {amount}"));
+            let mut m = event(Kind::Superchat { amount: amount.clone() }, format!("sc-{}", d["id"]), uid, d["user_info"]["uname"].as_str().unwrap_or_default(), format!("Super Chat {amount}"));
             let text = d["message"].as_str().unwrap_or_default();
             m.parts = vec![Part::text(text)];
             m.text = text.into();
-            m.amount = Some(amount);
             m.highlight_color = d["background_bottom_color"].as_str().filter(|c| c.starts_with('#') && c.len() <= 9).map(String::from);
             Ev::Msg(m)
         }
         "GUARD_BUY" => {
             let name = d["username"].as_str().unwrap_or_default();
             let title = d["gift_name"].as_str().map(String::from).or_else(|| d["guard_level"].as_u64().and_then(guard_title).map(String::from)).unwrap_or_default();
-            Ev::Msg(event(Kind::Event, unique_id("bili-ev"), d["uid"].as_u64().unwrap_or(0), name, t("bilibili.guard", &[("user", name), ("title", &title)])))
+            Ev::Msg(event(Kind::EVENT, unique_id("bili-ev"), d["uid"].as_u64().unwrap_or(0), name, t("bilibili.guard", &[("user", name), ("title", &title)])))
         }
         "ROOM_BLOCK_MSG" => {
             let uid = d["uid"].as_u64().or_else(|| v["uid"].as_str().and_then(|s| s.parse().ok())).unwrap_or(0);
             if uid == 0 {
                 return None;
             }
-            Ev::Remove(Removal { platform: Some(Platform::Bilibili), login: Some(uid.to_string()), ..Default::default() })
+            Ev::Remove(Removal::User { platform: Platform::Bilibili, login: uid.to_string() })
         }
         "LOG_IN_NOTICE" => {
             // "Log in to see the names": say it once, in the app's language.
@@ -356,14 +357,14 @@ pub fn md5_hex(data: &[u8]) -> String {
         7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15,
         21, 6, 10, 15, 21, 6, 10, 15, 21,
     ];
-    let k: Vec<u32> = (0..64).map(|i| ((i as f64 + 1.0).sin().abs() * 4294967296.0) as u32).collect();
+    let k: Vec<u32> = (0..64).map(|i| ((f64::from(i) + 1.0).sin().abs() * 4_294_967_296.0) as u32).collect();
     let mut msg = data.to_vec();
     msg.push(0x80);
     while msg.len() % 64 != 56 {
         msg.push(0);
     }
     msg.extend_from_slice(&((data.len() as u64).wrapping_mul(8)).to_le_bytes());
-    let mut h: [u32; 4] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
+    let mut h: [u32; 4] = [0x6745_2301, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476];
     for chunk in msg.chunks(64) {
         let w: Vec<u32> = chunk.chunks(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
         let [mut a, mut b, mut c, mut d] = h;
@@ -384,7 +385,10 @@ pub fn md5_hex(data: &[u8]) -> String {
             *x = x.wrapping_add(y);
         }
     }
-    h.iter().flat_map(|x| x.to_le_bytes()).map(|b| format!("{b:02x}")).collect()
+    h.iter().flat_map(|x| x.to_le_bytes()).fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
 }
 
 #[cfg(test)]
@@ -401,9 +405,9 @@ mod tests {
         let nav = json!({ "data": { "wbi_img": { "img_url": format!("https://i0.hdslb.com/bfs/wbi/{img}.png"), "sub_url": format!("https://i0.hdslb.com/bfs/wbi/{}.png", img.to_uppercase()) } } });
         let key = mixin_key(&nav).unwrap();
         assert_eq!(key.len(), 32);
-        let q = signed_query(&[("type", "0".into()), ("id", "5440".into())], &key, 1700000000);
+        let q = signed_query(&[("type", "0".into()), ("id", "5440".into())], &key, 1_700_000_000);
         assert!(q.starts_with("id=5440&type=0&wts=1700000000&w_rid="));
-        assert_eq!(&q[q.len() - 32..], md5_hex(format!("id=5440&type=0&wts=1700000000{key}").as_bytes()));
+        assert!(q.ends_with(&md5_hex(format!("id=5440&type=0&wts=1700000000{key}").as_bytes())));
         assert!(mixin_key(&json!({})).is_none());
     }
 
@@ -438,20 +442,20 @@ mod tests {
     fn renders_danmaku() {
         let extra = json!({ "id_str": "abc", "emots": { "[dog]": { "url": "http://i0.hdslb.com/dog.png" } } }).to_string();
         let mut meta = vec![json!(0); 16];
-        meta[4] = json!(1704067200000i64);
+        meta[4] = json!(1_704_067_200_000_i64);
         meta[13] = json!("{}");
         meta[15] = json!({ "extra": extra });
         let v = json!({ "cmd": "DANMU_MSG:4:0:2:2:2:0", "info": [meta, "hi [dog] [cat]", [42, "用户", 1], [], [], [], [], 3] });
         let Some(Ev::Msg(m)) = handle(&v, false) else { panic!() };
-        assert_eq!((m.id.as_str(), m.login.as_str(), m.timestamp), ("abc", "42", 1704067200000));
+        assert_eq!((m.id.as_str(), m.login.as_str(), m.timestamp), ("abc", "42", 1_704_067_200_000));
         assert_eq!(m.badges.iter().map(|b| b.title.as_deref().unwrap()).collect::<Vec<_>>(), vec!["房管", "舰长"]);
         assert!(matches!(&m.parts[1], Part::Emote { url, .. } if url == "https://i0.hdslb.com/dog.png"));
         assert_eq!(m.parts[2], Part::text(" [cat]"));
 
         let sc = json!({ "cmd": "SUPER_CHAT_MESSAGE", "data": { "id": 7, "uid": 9, "price": 30, "message": "加油", "user_info": { "uname": "A" }, "background_bottom_color": "#2A60B2" } });
         let Some(Ev::Msg(m)) = handle(&sc, false) else { panic!() };
-        assert_eq!((m.kind, m.amount.as_deref(), m.id.as_str()), (Kind::Superchat, Some("¥30"), "sc-7"));
-        assert!(matches!(handle(&json!({ "cmd": "ROOM_BLOCK_MSG", "data": { "uid": 42 } }), false), Some(Ev::Remove(r)) if r.login.as_deref() == Some("42")));
+        assert_eq!((m.kind, m.id.as_str()), (Kind::Superchat { amount: "¥30".into() }, "sc-7"));
+        assert!(matches!(handle(&json!({ "cmd": "ROOM_BLOCK_MSG", "data": { "uid": 42 } }), false), Some(Ev::Remove(Removal::User { login, .. })) if login == "42"));
         assert!(handle(&json!({ "cmd": "ROOM_BLOCK_MSG", "data": { "uid": 0 } }), false).is_none());
         assert!(handle(&json!({ "cmd": "ENTRY_EFFECT" }), false).is_none());
     }

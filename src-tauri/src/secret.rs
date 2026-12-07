@@ -1,6 +1,7 @@
 //! Encrypts the Twitch login on disk. On Windows this uses DPAPI (bound to the Windows
 //! user account), on macOS and Linux it is stored as-is in a file
 //! only the owner can read (see `owner_only`).
+#![allow(unsafe_code, reason = "Win32 calls; every unsafe block is a single FFI call")]
 
 #[cfg(windows)]
 pub fn protect(data: &[u8]) -> Option<Vec<u8>> {

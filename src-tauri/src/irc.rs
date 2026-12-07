@@ -13,10 +13,10 @@ pub struct IrcMessage {
 
 impl IrcMessage {
     pub fn tag(&self, k: &str) -> &str {
-        self.tags.get(k).map(String::as_str).unwrap_or("")
+        self.tags.get(k).map_or("", String::as_str)
     }
     pub fn param(&self, i: usize) -> &str {
-        self.params.get(i).map(String::as_str).unwrap_or("")
+        self.params.get(i).map_or("", String::as_str)
     }
 }
 
@@ -89,15 +89,12 @@ pub fn parse_line(line: &str) -> Option<IrcMessage> {
             params.push(trailing.to_string());
             break;
         }
-        match rest.split_once(' ') {
-            Some((p, r)) => {
-                params.push(p.to_string());
-                rest = r;
-            }
-            None => {
-                params.push(rest.to_string());
-                break;
-            }
+        if let Some((p, r)) = rest.split_once(' ') {
+            params.push(p.to_string());
+            rest = r;
+        } else {
+            params.push(rest.to_string());
+            break;
         }
     }
     Some(IrcMessage { tags, prefix, nick, command: command.to_ascii_uppercase(), params })

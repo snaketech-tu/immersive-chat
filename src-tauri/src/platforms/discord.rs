@@ -5,9 +5,10 @@
 //! Reading goes through the Gateway (a websocket) with the GUILDS, GUILD_MESSAGES and
 //! MESSAGE_CONTENT intents; sending and the server/channel list through the REST API.
 
+use std::sync::Arc;
 use crate::hub::{Ctx, Ev};
 use crate::i18n::t;
-use crate::model::{Badge, Kind, Message, Part, Platform, Removal, ReplyInfo};
+use crate::model::{SourceState, Badge, Kind, Message, Part, Platform, Removal, ReplyInfo};
 use crate::text::readable;
 use futures_util::{SinkExt, StreamExt};
 use regex::Regex;
@@ -15,7 +16,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{LazyLock, Mutex};
+use std::sync::LazyLock;
+use parking_lot::Mutex;
 use std::time::Duration;
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
@@ -135,7 +137,7 @@ impl Discord {
     }
 
     pub fn bot(&self) -> Option<Bot> {
-        self.bot.lock().unwrap().clone()
+        self.bot.lock().clone()
     }
 
     pub fn set_bot(&self, bot: Option<Bot>) {
@@ -146,7 +148,7 @@ impl Discord {
             Some(b) => match crate::secret::protect(&serde_json::to_vec(b).unwrap_or_default()) {
                 Some(data) => {
                     let tmp = self.file.with_extension("bin.tmp");
-                    let written = std::fs::write(&tmp, data).and_then(|_| {
+                    let written = std::fs::write(&tmp, data).and_then(|()| {
                         crate::secret::owner_only(&tmp);
                         std::fs::rename(&tmp, &self.file)
                     });
@@ -157,32 +159,32 @@ impl Discord {
                 None => log::error!("Discord bot could not be encrypted, it is not saved"),
             },
         }
-        *self.bot.lock().unwrap() = bot;
+        *self.bot.lock() = bot;
     }
 
     pub fn stop(&self) {
-        if let Some(t) = self.task.lock().unwrap().take() {
+        if let Some(t) = self.task.lock().take() {
             t.abort();
         }
     }
 
-    pub fn start(self: &std::sync::Arc<Self>, ctx: Ctx) {
+    pub fn start(self: &Arc<Self>, ctx: Ctx) {
         self.stop();
         let p = Platform::Discord;
         let channel = ctx.read(|s| s.discord.base.channel.clone());
         let Some(bot) = self.bot().filter(|_| !channel.is_empty()) else {
-            ctx.status(p, "off", "", "");
+            ctx.status(p, SourceState::Off, "", "");
             return;
         };
         let label = ctx.read(|s| s.discord.label());
-        let me = self.clone();
+        let me = Arc::clone(self);
         let t = tokio::spawn(async move {
             let mut retries = 0u32;
             let mut wake = crate::power::subscribe();
             let mut shown = String::new();
             loop {
                 if shown.is_empty() {
-                    ctx.status(p, "connecting", "", label.clone());
+                    ctx.status(p, SourceState::Connecting, "", label.clone());
                 }
                 let mut connected = false;
                 let end = me.session(&ctx, &bot, &channel, &label, &mut connected, &mut wake).await;
@@ -196,13 +198,13 @@ impl Discord {
                         continue;
                     }
                     Ok(Again::Later) => {
-                        ctx.status(p, "disconnected", "", label.clone());
+                        ctx.status(p, SourceState::Disconnected, "", label.clone());
                         Duration::from_millis((2000u64 << retries.min(5)).min(60_000))
                     }
                     // Wrong token, intent off, no access: say it once, then look again now and then
                     // (the user may fix it in the developer portal without touching the app).
                     Err(e) => {
-                        ctx.status(p, "error", e.clone(), label.clone());
+                        ctx.status(p, SourceState::Error, e.clone(), label.clone());
                         if shown != e {
                             ctx.system(p, t("source.error", &[("platform", "Discord"), ("error", &e)]));
                             shown = e;
@@ -212,15 +214,16 @@ impl Discord {
                 };
                 retries += 1;
                 tokio::select! {
-                    _ = tokio::time::sleep(delay) => {}
+                    () = tokio::time::sleep(delay) => {}
                     Ok(()) = wake.recv() => retries = 0,
                 }
             }
         });
-        *self.task.lock().unwrap() = Some(t);
+        *self.task.lock() = Some(t);
     }
 
     /// One Gateway connection. Err is a problem the user has to fix, with the sentence for it.
+    #[expect(clippy::too_many_lines, reason = "moves onto the shared source runner in the sources PR")]
     async fn session(&self, ctx: &Ctx, bot: &Bot, channel: &str, label: &str, connected: &mut bool, wake: &mut tokio::sync::broadcast::Receiver<()>) -> Result<Again, String> {
         let ws = match crate::http::ws_connect(&endpoint(GATEWAY, "IMMERSIVE_CHAT_DISCORD_GATEWAY")).await {
             Ok(ws) => ws,
@@ -253,7 +256,7 @@ impl Discord {
             let text = match frame {
                 Some(Ok(WsMessage::Text(t))) => t.to_string(),
                 Some(Ok(WsMessage::Close(Some(c)))) => return close_reason(u16::from(c.code)),
-                Some(Ok(WsMessage::Close(None))) | None | Some(Err(_)) => return Ok(Again::Later),
+                Some(Ok(WsMessage::Close(None)) | Err(_)) | None => return Ok(Again::Later),
                 _ => continue,
             };
             let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
@@ -289,7 +292,7 @@ impl Discord {
                 }
                 0 => match v["t"].as_str().unwrap_or_default() {
                     "READY" => {
-                        *self.me.lock().unwrap() = d["user"]["id"].as_str().unwrap_or_default().to_string();
+                        *self.me.lock() = d["user"]["id"].as_str().unwrap_or_default().to_string();
                         let in_guild = d["guilds"].as_array().into_iter().flatten().any(|g| g["id"].as_str() == Some(guild_id.as_str()));
                         if !in_guild {
                             return Err(t("discord.notInServer", &[("bot", &bot.name)]));
@@ -302,7 +305,7 @@ impl Discord {
                         }
                         if !*connected {
                             *connected = true;
-                            ctx.status(Platform::Discord, "connected", "", label);
+                            ctx.status(Platform::Discord, SourceState::Connected, "", label);
                             ctx.system(Platform::Discord, t("source.connected", &[("platform", "Discord"), ("channel", label)]));
                         }
                     }
@@ -315,7 +318,7 @@ impl Discord {
                         }
                     }
                     "MESSAGE_CREATE" if d["channel_id"].as_str() == Some(channel) => {
-                        let me = self.me.lock().unwrap().clone();
+                        let me = self.me.lock().clone();
                         let hide_badges = ctx.read(|s| s.discord.base.hide_badges);
                         if let Some(m) = render(d, &guild, &me, hide_badges) {
                             ctx.msg(m);
@@ -323,12 +326,12 @@ impl Discord {
                     }
                     "MESSAGE_DELETE" if d["channel_id"].as_str() == Some(channel) => {
                         if let Some(id) = d["id"].as_str() {
-                            ctx.emit(Ev::Remove(Removal { platform: Some(Platform::Discord), ids: Some(vec![id.into()]), ..Default::default() }));
+                            ctx.emit(Ev::Remove(Removal::Ids { platform: Platform::Discord, ids: vec![id.into()] }));
                         }
                     }
                     "MESSAGE_DELETE_BULK" if d["channel_id"].as_str() == Some(channel) => {
                         let ids: Vec<String> = d["ids"].as_array().into_iter().flatten().filter_map(|i| i.as_str().map(String::from)).collect();
-                        ctx.emit(Ev::Remove(Removal { platform: Some(Platform::Discord), ids: Some(ids), ..Default::default() }));
+                        ctx.emit(Ev::Remove(Removal::Ids { platform: Platform::Discord, ids }));
                     }
                     _ => {}
                 },
@@ -397,7 +400,7 @@ fn close_reason(code: u16) -> Result<Again, String> {
 fn send_error(status: u16, j: &Value, bot: &str) -> String {
     match (status, j["code"].as_u64().unwrap_or(0)) {
         (401, _) => t("discord.badToken", &[]),
-        (403, _) | (_, 50001) | (_, 50013) => t("discord.cannotWrite", &[("bot", bot)]),
+        (403, _) | (_, 50001 | 50013) => t("discord.cannotWrite", &[("bot", bot)]),
         (429, _) => t("discord.slowDown", &[]),
         _ => {
             let msg = j["message"].as_str().unwrap_or_default();
@@ -461,7 +464,7 @@ pub fn text_channels(list: &Value, gid: &str, gname: &str) -> Vec<Channel> {
         .filter_map(|c| {
             let id = c["id"].as_str()?.to_string();
             let name = c["name"].as_str()?.to_string();
-            let parent = c["parent_id"].as_str().map(pos).unwrap_or(-1);
+            let parent = c["parent_id"].as_str().map_or(-1, pos);
             // Voice channels come after the text channels of their category.
             let voice = i64::from(c["type"].as_u64() == Some(2));
             Some((parent, voice, c["position"].as_i64().unwrap_or(0), Channel { id, name, guild: gid.into(), guild_name: gname.into() }))
@@ -480,7 +483,7 @@ fn avatar(user: &Value) -> String {
     let id = user["id"].as_str().unwrap_or_default();
     match user["avatar"].as_str() {
         Some(hash) => format!("https://cdn.discordapp.com/avatars/{id}/{hash}.png?size=64"),
-        None => format!("https://cdn.discordapp.com/embed/avatars/{}.png", id.parse::<u64>().map(|n| (n >> 22) % 6).unwrap_or(0)),
+        None => format!("https://cdn.discordapp.com/embed/avatars/{}.png", id.parse::<u64>().map_or(0, |n| (n >> 22) % 6)),
     }
 }
 
@@ -498,15 +501,15 @@ fn render(d: &Value, guild: &Guild, me: &str, hide_badges: bool) -> Option<Messa
     let name = display_name(user, member);
     let kind = match d["type"].as_u64().unwrap_or(0) {
         0 | 19 | 20 | 23 => Kind::Chat,
-        7..=11 => Kind::Event,
+        7..=11 => Kind::EVENT,
         _ => return None,
     };
     let mut m = Message::new(Platform::Discord, kind, id);
     m.timestamp = snowflake_ms(id).unwrap_or(m.timestamp);
-    m.login = login.clone();
-    m.display_name = name.clone();
+    m.login.clone_from(&login);
+    m.display_name.clone_from(&name);
     m.avatar = avatar(user);
-    if kind == Kind::Event {
+    if m.kind != Kind::Chat {
         let text = match d["type"].as_u64() {
             Some(7) => t("discord.joined", &[("user", &name)]),
             _ => t("discord.boosted", &[("user", &name)]),
@@ -536,14 +539,7 @@ fn render(d: &Value, guild: &Guild, me: &str, hide_badges: bool) -> Option<Messa
     if parts.is_empty() {
         return None; // only an embed (a link preview without text) or a poll
     }
-    m.text = parts
-        .iter()
-        .map(|p| match p {
-            Part::Text { text } => text.as_str(),
-            Part::Emote { name, .. } => name.as_str(),
-            Part::Mention { text, .. } => text.as_str(),
-        })
-        .collect();
+    m.text = parts.iter().map(Part::plain).collect();
     m.parts = parts;
     m.is_self = !me.is_empty() && user["id"].as_str() == Some(me);
     m.mention = !m.is_self && d["mentions"].as_array().into_iter().flatten().any(|u| u["id"].as_str() == Some(me));
@@ -561,71 +557,38 @@ fn render(d: &Value, guild: &Guild, me: &str, hide_badges: bool) -> Option<Messa
     Some(m)
 }
 
-static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<(a?):(\w{1,32}):(\d+)>|<@!?(\d+)>|<@&(\d+)>|<#(\d+)>|<t:(-?\d+)(?::[tTdDfFR])?>|\|\|(?s:.+?)\|\|").unwrap());
+static TOKEN: LazyLock<Regex> = LazyLock::new(|| crate::text::re(r"<(a?):(\w{1,32}):(\d+)>|<@!?(\d+)>|<@&(\d+)>|<#(\d+)>|<t:(-?\d+)(?::[tTdDfFR])?>|\|\|(?s:.+?)\|\|"));
 
 /// Discord's markup → overlay parts: custom emoji become images, mentions names, spoilers
 /// stay hidden (the overlay may be on stream).
 fn tokenize(content: &str, d: &Value, guild: &Guild) -> Vec<Part> {
-    let mut parts: Vec<Part> = vec![];
-    let mut text = String::new();
-    let mut last = 0;
-    let flush = |text: &mut String, parts: &mut Vec<Part>| {
-        if !text.is_empty() {
-            parts.push(Part::text(std::mem::take(text)));
-        }
-    };
-    for c in TOKEN.captures_iter(content) {
-        let whole = c.get(0).unwrap();
-        text.push_str(&content[last..whole.start()]);
-        last = whole.end();
-        if let (Some(name), Some(id)) = (c.get(2), c.get(3)) {
-            flush(&mut text, &mut parts);
-            let ext = if c[1].is_empty() { "webp" } else { "webp?animated=true&" };
-            let sep = if ext.ends_with('&') { "" } else { "?" };
-            parts.push(Part::Emote {
-                name: format!(":{}:", name.as_str()),
-                url: format!("https://cdn.discordapp.com/emojis/{}.{ext}{sep}size=48", id.as_str()),
-                url2x: format!("https://cdn.discordapp.com/emojis/{}.{ext}{sep}size=96", id.as_str()),
-                provider: "discord".into(),
-                zero_width: false,
-            });
-        } else if let Some(uid) = c.get(4) {
-            let u = d["mentions"].as_array().into_iter().flatten().find(|u| u["id"].as_str() == Some(uid.as_str()));
-            match u {
-                Some(u) => {
-                    flush(&mut text, &mut parts);
-                    let login = u["username"].as_str().unwrap_or_default().to_string();
-                    parts.push(Part::Mention { text: format!("@{}", display_name(u, &u["member"])), login });
-                }
-                None => text.push_str("@?"),
+    crate::text::split_by(content, &TOKEN, |c, parts| {
+        let group = |i: usize| c.get(i).map(|m| m.as_str());
+        if let (Some(name), Some(id)) = (group(2), group(3)) {
+            let ext = if group(1).unwrap_or_default().is_empty() { "webp?" } else { "webp?animated=true&" };
+            let url = |size: u32| format!("https://cdn.discordapp.com/emojis/{id}.{ext}size={size}");
+            parts.push(Part::Emote { name: format!(":{name}:"), url: url(48), url2x: url(96), provider: "discord".into(), zero_width: false });
+        } else if let Some(uid) = group(4) {
+            match d["mentions"].as_array().into_iter().flatten().find(|u| u["id"].as_str() == Some(uid)) {
+                Some(u) => parts.push(Part::Mention { text: format!("@{}", display_name(u, &u["member"])), login: u["username"].as_str().unwrap_or_default().into() }),
+                None => parts.text("@?"),
             }
-        } else if c.get(5).is_some() {
-            text.push_str("@role");
-        } else if let Some(ch) = c.get(6) {
-            text.push('#');
-            text.push_str(guild.channels.get(ch.as_str()).map(String::as_str).unwrap_or("channel"));
-        } else if let Some(ts) = c.get(7) {
-            let when = ts.as_str().parse::<i64>().ok().and_then(|s| chrono::DateTime::from_timestamp(s, 0));
-            text.push_str(&when.map(|w| w.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default());
+        } else if group(5).is_some() {
+            parts.text("@role");
+        } else if let Some(ch) = group(6) {
+            parts.text(&format!("#{}", guild.channels.get(ch).map_or("channel", String::as_str)));
+        } else if let Some(ts) = group(7) {
+            let when = ts.parse::<i64>().ok().and_then(|s| chrono::DateTime::from_timestamp(s, 0));
+            parts.text(&when.map(|w| w.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default());
         } else {
-            text.push_str("▒▒▒▒");
+            parts.text("▒▒▒▒");
         }
-    }
-    text.push_str(&content[last..]);
-    flush(&mut text, &mut parts);
-    parts
+    })
 }
 
 /// The text of a message, for the "replying to" line.
 fn plain(content: &str, d: &Value, guild: &Guild) -> String {
-    tokenize(content, d, guild)
-        .into_iter()
-        .map(|p| match p {
-            Part::Text { text } => text,
-            Part::Emote { name, .. } => name,
-            Part::Mention { text, .. } => text,
-        })
-        .collect()
+    tokenize(content, d, guild).iter().map(Part::plain).collect()
 }
 
 #[cfg(test)]
@@ -634,7 +597,7 @@ mod tests {
 
     fn guild() -> Guild {
         Guild::from(&json!({
-            "roles": [{ "id": "r1", "color": 0xff0000, "position": 1 }, { "id": "r2", "color": 0x00ff00, "position": 5 }, { "id": "r3", "color": 0, "position": 9 }],
+            "roles": [{ "id": "r1", "color": 0x00ff_0000, "position": 1 }, { "id": "r2", "color": 0x0000_ff00, "position": 5 }, { "id": "r3", "color": 0, "position": 9 }],
             "channels": [{ "id": "55", "name": "general" }],
         }))
     }
@@ -661,7 +624,7 @@ mod tests {
         assert!(matches!(&m.parts[5], Part::Emote { url, .. } if url == "https://cdn.discordapp.com/emojis/456.webp?animated=true&size=48"));
         let r = m.reply.unwrap();
         assert_eq!((r.parent_id.as_str(), r.parent_display_name.as_str(), r.parent_body.as_str()), ("1", "bob", "first :pog:"));
-        assert_eq!(m.timestamp, (1180000000000000000u64 >> 22) as i64 + 1_420_070_400_000);
+        assert_eq!(m.timestamp, (1_180_000_000_000_000_000_u64 >> 22) as i64 + 1_420_070_400_000);
     }
 
     #[test]
@@ -673,7 +636,7 @@ mod tests {
         assert!(render(&mine, &guild(), "42", true).unwrap().badges.is_empty());
         assert!(render(&json!({ "id": "6", "type": 6, "content": "", "author": { "id": "1" } }), &guild(), "", false).is_none(), "pins are left out");
         let join = render(&json!({ "id": "6", "type": 7, "content": "", "author": { "id": "1", "username": "neo" } }), &guild(), "", false).unwrap();
-        assert_eq!(join.kind, Kind::Event);
+        assert_eq!(join.kind, Kind::EVENT);
         assert!(render(&json!({ "id": "8", "type": 0, "content": "", "author": { "id": "1" }, "embeds": [{}] }), &guild(), "", false).is_none());
     }
 

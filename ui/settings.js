@@ -370,14 +370,14 @@
 
   // ------------------------------------------------------------------ YouTube detect
   $('#btn-detect').addEventListener('click', async () => {
-    const input = $('[data-s="youtube.source"]');
+    const input = $('[data-s="youtube.channel"]');
     const out = $('#detect-status');
     out.className = '';
     out.textContent = js('js.detecting');
     const r = await api.invoke('youtube:detect', input.value.trim());
     out.textContent = r.ok ? js('js.detected', { id: r.videoId }) : r.error;
     out.className = r.ok ? 'ok' : 'error';
-    if (r.ok && input.value.trim() !== settings.youtube.source) await save({ youtube: { source: input.value.trim() } });
+    if (r.ok && input.value.trim() !== settings.youtube.channel) await save({ youtube: { channel: input.value.trim() } });
   });
 
   // ------------------------------------------------------------------ connection status (status bar and source row)

@@ -1,10 +1,17 @@
 //! Text helpers: username colours, emote tokenizing, mentions.
 
 use crate::irc::EmoteRange;
-use crate::model::{Emote, Part};
+use crate::model::{EmoteScope, Emote, Part};
 use regex::Regex;
 use std::collections::HashMap;
 use std::sync::LazyLock;
+
+/// A regex from a literal pattern. Every pattern is used by some test, so a broken one
+/// cannot ship.
+#[expect(clippy::expect_used, reason = "literal patterns, all covered by tests")]
+pub fn re(pattern: &str) -> Regex {
+    Regex::new(pattern).expect(pattern)
+}
 
 /// Colours Twitch assigns to users that never picked one.
 const DEFAULT_COLORS: [&str; 15] = [
@@ -28,7 +35,7 @@ fn hex_to_rgb(hex: &str) -> Option<(f64, f64, f64)> {
         _ => return None,
     };
     let n = u32::from_str_radix(&h, 16).ok()?;
-    Some((((n >> 16) & 255) as f64 / 255.0, ((n >> 8) & 255) as f64 / 255.0, (n & 255) as f64 / 255.0))
+    Some((f64::from((n >> 16) & 255) / 255.0, f64::from((n >> 8) & 255) / 255.0, f64::from(n & 255) / 255.0))
 }
 
 fn rgb_to_hsl((r, g, b): (f64, f64, f64)) -> (f64, f64, f64) {
@@ -40,6 +47,7 @@ fn rgb_to_hsl((r, g, b): (f64, f64, f64)) -> (f64, f64, f64) {
     }
     let d = max - min;
     let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+    #[expect(clippy::float_cmp, reason = "max is one of r, g, b exactly")]
     let h = if max == r {
         (g - b) / d + if g < b { 6.0 } else { 0.0 }
     } else if max == g {
@@ -81,7 +89,7 @@ fn hsl_to_hex((h, s, l): (f64, f64, f64)) -> String {
 
 /// A username colour that stays readable on a dark, see-through background.
 pub fn readable_color(color: &str, login: &str, min_lightness: f64) -> String {
-    let rgb = hex_to_rgb(color).or_else(|| hex_to_rgb(default_color_for(login))).unwrap();
+    let rgb = hex_to_rgb(color).or_else(|| hex_to_rgb(default_color_for(login))).unwrap_or((0.5, 0.5, 0.5));
     let (h, s, mut l) = rgb_to_hsl(rgb);
     if l < min_lightness {
         l = min_lightness;
@@ -96,10 +104,10 @@ pub fn readable(color: &str, login: &str) -> String {
 // ------------------------------------------------------------------ emotes / tokenizing
 
 pub fn twitch_emote_url(id: &str, scale: &str) -> String {
-    format!("https://static-cdn.jtvnw.net/emoticons/v2/{}/default/dark/{}", id, scale)
+    format!("https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/{scale}")
 }
 
-pub fn twitch_emote(id: &str, name: &str, scope: &str) -> Emote {
+pub fn twitch_emote(id: &str, name: &str, scope: EmoteScope) -> Emote {
     Emote {
         name: name.to_string(),
         id: id.to_string(),
@@ -107,11 +115,11 @@ pub fn twitch_emote(id: &str, name: &str, scope: &str) -> Emote {
         url2x: twitch_emote_url(id, "2.0"),
         provider: "twitch".into(),
         zero_width: false,
-        scope: scope.into(),
+        scope,
     }
 }
 
-static MENTION_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^@([A-Za-z0-9_]{2,25})([,.:!?]*)$").unwrap());
+static MENTION_RE: LazyLock<Regex> = LazyLock::new(|| re(r"^@([A-Za-z0-9_]{2,25})([,.:!?]*)$"));
 
 /// Turn chat text into parts. `ranges` come from the Twitch `emotes` tag (code point indices),
 /// `named` resolves emotes by exact word (7TV/BTTV/FFZ, or Twitch emotes for own messages).
@@ -127,7 +135,7 @@ pub fn tokenize(text: &str, ranges: &[EmoteRange], named: &HashMap<String, Emote
             push_words(&mut parts, &chars[cursor..r.start].iter().collect::<String>(), named);
         }
         let name: String = chars[r.start..=r.end].iter().collect();
-        parts.push(twitch_emote(&r.id, &name, "global").part());
+        parts.push(twitch_emote(&r.id, &name, EmoteScope::Global).part());
         cursor = r.end + 1;
     }
     if cursor < chars.len() {
@@ -198,52 +206,66 @@ pub fn mentions(text: &str, login: &str) -> bool {
     })
 }
 
-/// Kick sends emotes inline as "[emote:37226:KEKW]".
-pub fn tokenize_kick(content: &str) -> Vec<Part> {
-    static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[emote:(\d+):([^\]]*)\]").unwrap());
-    let mut parts = vec![];
-    let mut last = 0;
-    for c in RE.captures_iter(content) {
-        let m = c.get(0).unwrap();
-        if m.start() > last {
-            parts.push(Part::text(&content[last..m.start()]));
+/// Builds message parts, joining neighbouring text.
+#[derive(Default)]
+pub struct Parts(Vec<Part>);
+
+impl Parts {
+    pub fn text(&mut self, t: &str) {
+        if t.is_empty() {
+            return;
         }
-        let name = if c[2].is_empty() { "emote".to_string() } else { c[2].to_string() };
-        parts.push(Part::Emote {
-            name,
-            url: format!("https://files.kick.com/emotes/{}/fullsize", &c[1]),
-            url2x: String::new(),
-            provider: "kick".into(),
-            zero_width: false,
-        });
+        if let Some(Part::Text { text }) = self.0.last_mut() {
+            text.push_str(t);
+        } else {
+            self.0.push(Part::text(t));
+        }
+    }
+
+    pub fn push(&mut self, p: Part) {
+        self.0.push(p);
+    }
+
+    pub fn done(self) -> Vec<Part> {
+        self.0
+    }
+}
+
+/// Walk `content` through the matches of `re`: `on_match` gets each match, the text between
+/// them goes into the parts as it is.
+pub fn split_by(content: &str, re: &Regex, mut on_match: impl FnMut(&regex::Captures, &mut Parts)) -> Vec<Part> {
+    let mut parts = Parts::default();
+    let mut last = 0;
+    for c in re.captures_iter(content) {
+        let Some(m) = c.get(0) else { continue };
+        parts.text(content.get(last..m.start()).unwrap_or_default());
+        on_match(&c, &mut parts);
         last = m.end();
     }
-    if last < content.len() {
-        parts.push(Part::text(&content[last..]));
-    }
-    parts
+    parts.text(content.get(last..).unwrap_or_default());
+    parts.done()
+}
+
+/// Kick sends emotes inline as "[emote:37226:KEKW]".
+pub fn tokenize_kick(content: &str) -> Vec<Part> {
+    static RE: LazyLock<Regex> = LazyLock::new(|| re(r"\[emote:(\d+):([^\]]*)\]"));
+    split_by(content, &RE, |c, parts| {
+        let (id, name) = (c.get(1).map_or("", |m| m.as_str()), c.get(2).map_or("", |m| m.as_str()));
+        let name = if name.is_empty() { "emote" } else { name };
+        parts.push(Part::Emote { name: name.into(), url: format!("https://files.kick.com/emotes/{id}/fullsize"), url2x: String::new(), provider: "kick".into(), zero_width: false });
+    })
 }
 
 /// Split `content` at the matches of `re` that `emote` knows: it gets the matched text
 /// and returns the emote's name and image URL. Unknown matches stay text.
 pub fn tokenize_by(content: &str, re: &Regex, provider: &str, emote: impl Fn(&str) -> Option<(String, String)>) -> Vec<Part> {
-    let mut parts: Vec<Part> = vec![];
-    let mut text = String::new();
-    let mut last = 0;
-    for m in re.find_iter(content) {
-        let Some((name, url)) = emote(m.as_str()) else { continue };
-        text.push_str(&content[last..m.start()]);
-        if !text.is_empty() {
-            parts.push(Part::text(std::mem::take(&mut text)));
+    split_by(content, re, |c, parts| {
+        let whole = c.get(0).map_or("", |m| m.as_str());
+        match emote(whole) {
+            Some((name, url)) => parts.push(Part::Emote { name, url, url2x: String::new(), provider: provider.into(), zero_width: false }),
+            None => parts.text(whole),
         }
-        parts.push(Part::Emote { name, url, url2x: String::new(), provider: provider.into(), zero_width: false });
-        last = m.end();
-    }
-    text.push_str(&content[last..]);
-    if !text.is_empty() {
-        parts.push(Part::text(text));
-    }
-    parts
+    })
 }
 
 /// 12345 → "12,345".
@@ -263,7 +285,7 @@ pub fn group_digits(n: i64) -> String {
 }
 
 pub fn strip_kick_emotes(content: &str) -> String {
-    static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[emote:\d+:([^\]]*)\]").unwrap());
+    static RE: LazyLock<Regex> = LazyLock::new(|| re(r"\[emote:\d+:([^\]]*)\]"));
     RE.replace_all(content, "$1").into_owned()
 }
 
@@ -292,7 +314,7 @@ mod tests {
     #[test]
     fn named_mentions_spacing() {
         let mut named = HashMap::new();
-        named.insert("KEKW".to_string(), Emote { name: "KEKW".into(), id: "1".into(), url: "u".into(), url2x: "u2".into(), provider: "7tv".into(), zero_width: false, scope: "global".into() });
+        named.insert("KEKW".to_string(), Emote { name: "KEKW".into(), id: "1".into(), url: "u".into(), url2x: "u2".into(), provider: "7tv".into(), zero_width: false, scope: EmoteScope::Global });
         let parts = tokenize("@Snake_1, KEKW  lol", &[], &named);
         assert_eq!(kinds(&parts), vec!["mention", "text", "emote", "text"]);
         assert_eq!(parts[1], Part::text(", "));
@@ -321,7 +343,7 @@ mod tests {
 
     #[test]
     fn emotes_by_name() {
-        let re = Regex::new(r"\{:[^:{}]+:\}").unwrap();
+        let re = re(r"\{:[^:{}]+:\}");
         let p = tokenize_by("a {:smile:} b {:nope:} c", &re, "chzzk", |m| (m == "{:smile:}").then(|| ("smile".into(), "u".into())));
         assert_eq!(kinds(&p), vec!["text", "emote", "text"]);
         assert_eq!(p[2], Part::text(" b {:nope:} c"));

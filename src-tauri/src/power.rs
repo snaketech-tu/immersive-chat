@@ -37,7 +37,7 @@ pub fn spawn_watchdog(on_wake: impl Fn() + Send + 'static) {
             tokio::time::sleep(TICK).await;
             let now = SystemTime::now();
             if woke_up(last, now, TICK) {
-                log::info!("PC woke up after {} s, chats reconnect", now.duration_since(last).map(|d| d.as_secs()).unwrap_or(0));
+                log::info!("PC woke up after {} s, chats reconnect", now.duration_since(last).map_or(0, |d| d.as_secs()));
                 // Give Wi-Fi/LAN a moment to come back before everyone reconnects.
                 tokio::time::sleep(Duration::from_secs(2)).await;
                 let _ = channel().send(());

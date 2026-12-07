@@ -8,7 +8,7 @@ use super::api::Helix;
 use super::Twitch;
 use crate::hub::{Ctx, Ev};
 use crate::i18n::t;
-use crate::model::{held_id, Held, HeldUpdate, Kind, Message, Part, Platform};
+use crate::model::{held_id, EmoteScope, Held, HeldState, HeldUpdate, Kind, Message, Part, Platform};
 use crate::text::{readable, twitch_emote};
 use futures_util::StreamExt;
 use serde_json::{json, Value};
@@ -61,13 +61,34 @@ pub async fn run(ctx: Ctx, helix: Helix, broadcaster_id: String, tw: Arc<Twitch>
         let delay = Duration::from_millis((2000u64 << retries.min(5)).min(60_000));
         retries += 1;
         tokio::select! {
-            _ = tokio::time::sleep(delay) => {}
+            () = tokio::time::sleep(delay) => {}
             Ok(()) = wake.recv() => retries = 0,
         }
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+/// What Twitch refuses is dropped, so a reconnect does not ask (and complain) again.
+async fn subscribe_all(ctx: &Ctx, helix: &Helix, session: &str, broadcaster_id: &str, subs: &mut Subs) {
+    if subs.redemptions {
+        let cond = json!({ "broadcaster_user_id": broadcaster_id });
+        if let Err(e) = helix.subscribe(session, "channel.channel_points_custom_reward_redemption.add", "1", cond).await {
+            ctx.system(Platform::Twitch, format!("Twitch: {}", t("twitch.redemptionsUnavailable", &[("detail", &e)])));
+            subs.redemptions = false;
+        }
+    }
+    let Some(moderator) = subs.automod.clone() else { return };
+    let cond = json!({ "broadcaster_user_id": broadcaster_id, "moderator_user_id": moderator });
+    for kind in ["automod.message.hold", "automod.message.update"] {
+        if let Err(e) = helix.subscribe(session, kind, "2", cond.clone()).await {
+            log::warn!("EventSub {kind}: {e}");
+            ctx.system(Platform::Twitch, format!("Twitch: {}", t("twitch.automodUnavailable", &[("detail", &e)])));
+            subs.automod = None;
+            return;
+        }
+    }
+}
+
+#[expect(clippy::too_many_arguments, reason = "folded into the shared source runner in the sources PR")]
 async fn session(
     ctx: &Ctx,
     helix: &Helix,
@@ -88,9 +109,9 @@ async fn session(
             Ok(()) = wake.recv() => return End::Retry,
         };
         let text = match frame {
-            Err(_) => return End::Retry, // no keepalive in time
             Ok(Some(Ok(WsMessage::Text(t)))) => t,
-            Ok(Some(Ok(WsMessage::Close(_)))) | Ok(None) | Ok(Some(Err(_))) => return End::Retry,
+            // No keepalive in time, closed or broken.
+            Err(_) | Ok(Some(Ok(WsMessage::Close(_)) | Err(_)) | None) => return End::Retry,
             Ok(Some(Ok(_))) => continue,
         };
         let Ok(msg) = serde_json::from_str::<Value>(text.as_str()) else { continue };
@@ -100,26 +121,7 @@ async fn session(
                 let s = &msg["payload"]["session"];
                 keepalive = Duration::from_secs(s["keepalive_timeout_seconds"].as_u64().unwrap_or(10).min(600) + 5);
                 if subscribe {
-                    // What Twitch refuses is dropped, so a reconnect does not ask (and complain) again.
-                    let session = s["id"].as_str().unwrap_or_default();
-                    if subs.redemptions {
-                        let cond = json!({ "broadcaster_user_id": broadcaster_id });
-                        if let Err(e) = helix.subscribe(session, "channel.channel_points_custom_reward_redemption.add", "1", cond).await {
-                            ctx.system(Platform::Twitch, format!("Twitch: {}", t("twitch.redemptionsUnavailable", &[("detail", &e)])));
-                            subs.redemptions = false;
-                        }
-                    }
-                    if let Some(moderator) = subs.automod.clone() {
-                        let cond = json!({ "broadcaster_user_id": broadcaster_id, "moderator_user_id": moderator });
-                        for kind in ["automod.message.hold", "automod.message.update"] {
-                            if let Err(e) = helix.subscribe(session, kind, "2", cond.clone()).await {
-                                log::warn!("EventSub {kind}: {e}");
-                                ctx.system(Platform::Twitch, format!("Twitch: {}", t("twitch.automodUnavailable", &[("detail", &e)])));
-                                subs.automod = None;
-                                break;
-                            }
-                        }
-                    }
+                    subscribe_all(ctx, helix, s["id"].as_str().unwrap_or_default(), broadcaster_id, subs).await;
                     if !subs.any() {
                         return End::Stop;
                     }
@@ -163,13 +165,13 @@ pub fn redemption(e: &Value, tw: &Twitch) -> Message {
     let mut m = Message::new(Platform::Twitch, Kind::Redemption, s("id"));
     m.color = readable("", &login);
     m.parts = if input.is_empty() { vec![] } else { tw.tokenize_plain(&input) };
-    let sep = crate::i18n::t("thousands", &[]);
-    m.system = crate::i18n::t(
+    let sep = t("thousands", &[]);
+    m.system = t(
         "twitch.redeemed",
         &[("name", &name), ("reward", e["reward"]["title"].as_str().unwrap_or_default()), ("cost", &thousands(e["reward"]["cost"].as_u64().unwrap_or(0), &sep))],
     );
-    m.timestamp = chrono::DateTime::parse_from_rfc3339(&s("redeemed_at")).map(|t| t.timestamp_millis()).unwrap_or(m.timestamp);
-    m.avatar = tw.data.lock().unwrap().avatars.get(&login).cloned().unwrap_or_default();
+    m.timestamp = chrono::DateTime::parse_from_rfc3339(&s("redeemed_at")).map_or(m.timestamp, |t| t.timestamp_millis());
+    m.avatar = tw.data.lock().avatars.get(&login).cloned().unwrap_or_default();
     m.display_name = name;
     m.login = login;
     m.text = input;
@@ -188,7 +190,7 @@ pub fn held(e: &Value, tw: &Twitch) -> Message {
     for f in e["message"]["fragments"].as_array().into_iter().flatten() {
         let text = f["text"].as_str().unwrap_or_default();
         match f["emote"]["id"].as_str() {
-            Some(id) if f["type"] == "emote" => parts.push(twitch_emote(id, text, "other").part()),
+            Some(id) if f["type"] == "emote" => parts.push(twitch_emote(id, text, EmoteScope::Other).part()),
             _ => parts.extend(tw.tokenize_plain(text)),
         }
     }
@@ -208,10 +210,10 @@ pub fn held(e: &Value, tw: &Twitch) -> Message {
             }
         }
     };
-    m.held = Some(Held { msg_id, reason, state: "pending".into(), by: None });
+    m.held = Some(Held { msg_id, reason, state: HeldState::Pending, by: None });
     m.color = readable("", &login);
-    m.timestamp = chrono::DateTime::parse_from_rfc3339(&s("held_at")).map(|t| t.timestamp_millis()).unwrap_or(m.timestamp);
-    m.avatar = tw.data.lock().unwrap().avatars.get(&login).cloned().unwrap_or_default();
+    m.timestamp = chrono::DateTime::parse_from_rfc3339(&s("held_at")).map_or(m.timestamp, |t| t.timestamp_millis());
+    m.avatar = tw.data.lock().avatars.get(&login).cloned().unwrap_or_default();
     m.display_name = name;
     m.login = login;
     m
@@ -219,7 +221,12 @@ pub fn held(e: &Value, tw: &Twitch) -> Message {
 
 pub fn held_update(e: &Value) -> HeldUpdate {
     let by = e["moderator_user_name"].as_str().or(e["moderator_user_login"].as_str()).filter(|x| !x.is_empty()).map(String::from);
-    HeldUpdate { id: held_id(e["message_id"].as_str().unwrap_or_default()), state: e["status"].as_str().unwrap_or_default().to_lowercase(), by }
+    let state = match e["status"].as_str().map(str::to_lowercase).as_deref() {
+        Some("approved") => HeldState::Approved,
+        Some("denied") => HeldState::Denied,
+        _ => HeldState::Expired,
+    };
+    HeldUpdate { id: held_id(e["message_id"].as_str().unwrap_or_default()), state, by }
 }
 
 /// 12345 → "12.345" (German) or "12,345" (English).
@@ -248,7 +255,7 @@ mod tests {
             &tw,
         );
         assert_eq!(m.system, "Bob redeemed “Hydrate” (12,500)");
-        assert_eq!(m.timestamp, 1704067200000);
+        assert_eq!(m.timestamp, 1_704_067_200_000);
         assert_eq!(m.kind, Kind::Redemption);
         assert_eq!(thousands(999, "."), "999");
         assert_eq!(thousands(1_000_000, "."), "1.000.000");
@@ -270,13 +277,13 @@ mod tests {
         assert_eq!(m.id, "held-m1");
         assert!(!m.can_reply);
         let h = m.held.unwrap();
-        assert_eq!((h.msg_id.as_str(), h.state.as_str()), ("m1", "pending"));
+        assert_eq!((h.msg_id.as_str(), h.state), ("m1", HeldState::Pending));
         assert_eq!(h.reason, "AutoMod: swearing, level 4");
         assert!(matches!(&m.parts[1], Part::Emote { name, .. } if name == "Kappa"));
         let term = held(&json!({ "message_id": "m2", "user_login": "x", "message": { "text": "hi" }, "reason": "blocked_term" }), &tw);
         assert_eq!(term.held.unwrap().reason, "Blocked term");
         assert_eq!(term.parts, vec![Part::text("hi")]);
         let u = held_update(&json!({ "message_id": "m1", "status": "Approved", "moderator_user_name": "Mod" }));
-        assert_eq!((u.id.as_str(), u.state.as_str(), u.by.as_deref()), ("held-m1", "approved", Some("Mod")));
+        assert_eq!((u.id.as_str(), u.state, u.by.as_deref()), ("held-m1", HeldState::Approved, Some("Mod")));
     }
 }

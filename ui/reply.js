@@ -729,7 +729,7 @@
   });
   api.on('chat:remove', (r) => {
     // Only this platform's messages: clearing YouTube or Kick must not empty the Twitch targets.
-    const keep = (t) => (r.platform && t.platform !== r.platform) || !(r.all || (r.login && t.login === r.login) || (r.ids && r.ids.includes(t.id)));
+    const keep = (t) => (r.platform && t.platform !== r.platform) || !(r.what === 'all' || (r.login && t.login === r.login) || (r.ids && r.ids.includes(t.id)));
     const current = targets[replyIndex];
     targets = targets.filter(keep);
     const heldBefore = held.length;

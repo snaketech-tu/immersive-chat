@@ -9,13 +9,15 @@
 //! Each test finds a popular live channel itself. To test a given channel instead, set
 //! `LIVE_CHZZK` (channel id), `LIVE_SOOP` (streamer id) or `LIVE_BILIBILI` (room number).
 //! `LIVE_SECONDS` sets how long to listen (default 60, Bilibili 120).
+#![expect(clippy::print_stdout, reason = "the report is the point of these tests")]
 
 use super::{bilibili::Bilibili, chzzk::Chzzk, fetch_json, soop::Soop, End, Source};
 use crate::hub::{Ctx, Ev};
 use crate::model::Kind;
 use crate::settings::Settings;
 use serde_json::Value;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
+use parking_lot::RwLock;
 use std::time::Duration;
 
 fn listen_for(default_secs: u64) -> Duration {

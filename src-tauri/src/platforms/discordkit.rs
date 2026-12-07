@@ -6,13 +6,14 @@
 //! collects what is new about once a second. Streamkit's markup is Discord's to change, so this
 //! may need an update now and then (class names start with "Chat_<part>__").
 
+use std::sync::Arc;
 use crate::hub::Ctx;
 use crate::i18n::t;
-use crate::model::{unique_id, Kind, Message, Part, Platform};
+use crate::model::{SourceState, unique_id, Kind, Message, Part, Platform};
 use crate::text::readable;
 use serde_json::Value;
-use std::path::PathBuf;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use parking_lot::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tokio::task::JoinHandle;
@@ -36,12 +37,12 @@ pub struct DiscordKit {
 }
 
 impl DiscordKit {
-    pub fn new(handle: AppHandle, data_dir: PathBuf) -> DiscordKit {
-        DiscordKit { handle, profile: data_dir.join("discord-streamkit"), task: Mutex::new(None) }
+    pub fn new(handle: &AppHandle, data_dir: &Path) -> DiscordKit {
+        DiscordKit { handle: handle.clone(), profile: data_dir.join("discord-streamkit"), task: Mutex::new(None) }
     }
 
     pub fn stop(&self) {
-        if let Some(t) = self.task.lock().unwrap().take() {
+        if let Some(t) = self.task.lock().take() {
             t.abort();
         }
         if let Some(w) = self.handle.get_webview_window(WIN) {
@@ -49,9 +50,9 @@ impl DiscordKit {
         }
     }
 
-    pub fn start(self: &std::sync::Arc<Self>, ctx: Ctx, guild: String, channel: String, label: String, can_reply: bool) {
+    pub fn start(self: &Arc<Self>, ctx: Ctx, guild: String, channel: String, label: String, can_reply: bool) {
         self.stop();
-        let me = self.clone();
+        let me = Arc::clone(self);
         let t = tokio::spawn(async move {
             let p = Platform::Discord;
             let mut wake = crate::power::subscribe();
@@ -59,7 +60,7 @@ impl DiscordKit {
             let mut failures = 0u32;
             loop {
                 if shown.is_empty() {
-                    ctx.status(p, "connecting", "", label.clone());
+                    ctx.status(p, SourceState::Connecting, "", label.clone());
                 }
                 let mut connected = false;
                 let end = me.session(&ctx, &guild, &channel, &label, can_reply, &mut connected).await;
@@ -72,11 +73,11 @@ impl DiscordKit {
                 }
                 let delay = match end {
                     Ok(()) => {
-                        ctx.status(p, "disconnected", "", label.clone());
+                        ctx.status(p, SourceState::Disconnected, "", label.clone());
                         Duration::from_secs(5)
                     }
                     Err(e) => {
-                        ctx.status(p, "error", e.clone(), label.clone());
+                        ctx.status(p, SourceState::Error, e.clone(), label.clone());
                         if shown != e {
                             ctx.system(p, t("source.error", &[("platform", "Discord"), ("error", &e)]));
                             shown = e;
@@ -87,12 +88,12 @@ impl DiscordKit {
                     }
                 };
                 tokio::select! {
-                    _ = tokio::time::sleep(delay) => {}
+                    () = tokio::time::sleep(delay) => {}
                     Ok(()) = wake.recv() => failures = 0,
                 }
             }
         });
-        *self.task.lock().unwrap() = Some(t);
+        *self.task.lock() = Some(t);
     }
 
     fn open(&self, url: &str) -> Result<WebviewWindow, String> {
@@ -140,7 +141,7 @@ impl DiscordKit {
                 last_ready = Instant::now();
                 if !*connected {
                     *connected = true;
-                    ctx.status(Platform::Discord, "connected", "", label);
+                    ctx.status(Platform::Discord, SourceState::Connected, "", label);
                     ctx.system(Platform::Discord, t("source.connected", &[("platform", "Discord"), ("channel", label)]));
                 }
                 for row in r["rows"].as_array().into_iter().flatten() {
@@ -202,14 +203,7 @@ pub fn render(row: &Value, can_reply: bool) -> Option<Message> {
     if let Some(a) = row["avatar"].as_str().filter(|a| a.starts_with("https://cdn.discordapp.com/")) {
         m.avatar = a.into();
     }
-    m.text = parts
-        .iter()
-        .map(|p| match p {
-            Part::Text { text } => text.as_str(),
-            Part::Emote { name, .. } => name.as_str(),
-            Part::Mention { text, .. } => text.as_str(),
-        })
-        .collect();
+    m.text = parts.iter().map(Part::plain).collect();
     m.parts = parts;
     m.can_reply = can_reply;
     Some(m)
@@ -218,7 +212,7 @@ pub fn render(row: &Value, can_reply: bool) -> Option<Message> {
 /// "rgb(250, 166, 26)" or "#faa61a" → "#faa61a"; anything else → "".
 pub fn css_color(c: &str) -> String {
     let c = c.trim();
-    if c.starts_with('#') && c.len() == 7 && c[1..].chars().all(|x| x.is_ascii_hexdigit()) {
+    if c.strip_prefix('#').is_some_and(|h| h.len() == 6 && h.chars().all(|x| x.is_ascii_hexdigit())) {
         return c.to_lowercase();
     }
     let inner = c.strip_prefix("rgb(").or_else(|| c.strip_prefix("rgba(")).and_then(|r| r.strip_suffix(')'));

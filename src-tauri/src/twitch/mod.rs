@@ -12,14 +12,15 @@ use crate::filters::twitch_event_category;
 use crate::hub::{Ctx, Ev};
 use crate::i18n::t;
 use crate::irc::{self, IrcMessage};
-use crate::model::{now_ms, unique_id, Badge, Delivery, Emote, Kind, Message, Platform, ReplyInfo};
+use crate::model::{SourceState, EmoteScope, Delivery, now_ms, unique_id, Badge, DeliveryUpdate, Emote, Kind, Message, Platform, Removal, ReplyInfo};
 use crate::text::{mentions, readable, tokenize};
 use api::Helix;
 use auth::User;
 use futures_util::{SinkExt, StreamExt};
 use safety::{Answer, Safety};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use parking_lot::Mutex;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -38,7 +39,7 @@ pub struct Data {
     pub channel: String,
     pub login: String, // empty = anonymous (read-only)
     pub user: Option<User>,
-    pub state: String,
+    pub state: SourceState,
     pub userstate: HashMap<String, String>,
     pub room_id: String,
     pub third_party: HashMap<String, Emote>,
@@ -83,25 +84,25 @@ impl Twitch {
     /// Stops everything. Returns the own messages Twitch has not answered yet: nobody will
     /// answer them now.
     fn halt(&self) -> Vec<Answer> {
-        for t in self.tasks.lock().unwrap().drain(..) {
+        for t in self.tasks.lock().drain(..) {
             t.abort();
         }
-        *self.outgoing.lock().unwrap() = None;
+        *self.outgoing.lock() = None;
         {
-            let mut d = self.data.lock().unwrap();
-            d.state = "off".into();
+            let mut d = self.data.lock();
+            d.state = SourceState::Off;
             d.room_id.clear();
         }
-        self.safety.lock().unwrap().reset_pending()
+        self.safety.lock().reset_pending()
     }
 
     pub fn can_send(&self) -> bool {
-        let d = self.data.lock().unwrap();
-        d.state == "connected" && !d.login.is_empty()
+        let d = self.data.lock();
+        d.state == SourceState::Connected && !d.login.is_empty()
     }
 
     pub fn channel(&self) -> String {
-        self.data.lock().unwrap().channel.clone()
+        self.data.lock().channel.clone()
     }
 
     pub fn start(self: &Arc<Self>, ctx: Ctx, login: Option<Login>) {
@@ -111,44 +112,45 @@ impl Twitch {
         let s = ctx.settings();
         let channel = if s.twitch.channel.is_empty() { login.as_ref().map(|l| l.user.login.clone()).unwrap_or_default() } else { s.twitch.channel.clone() };
         {
-            let mut d = self.data.lock().unwrap();
-            d.channel = channel.clone();
+            let mut d = self.data.lock();
+            d.channel.clone_from(&channel);
             d.login = login.as_ref().filter(|l| !l.read_only).map(|l| l.user.login.to_lowercase()).unwrap_or_default();
             d.user = login.as_ref().map(|l| l.user.clone());
             d.helix = login.as_ref().filter(|l| !l.client_id.is_empty()).map(|l| Helix { client_id: l.client_id.clone(), token: l.token.clone() });
             d.userstate.clear();
         }
         if channel.is_empty() {
-            ctx.status(Platform::Twitch, "off", "", "");
+            ctx.status(Platform::Twitch, SourceState::Off, "", "");
             return;
         }
-        let me = self.clone();
+        let me = Arc::clone(self);
         let token = login.filter(|l| !l.read_only).map(|l| l.token).unwrap_or_default();
         let task = tokio::spawn(async move { me.run(ctx, channel, token).await });
-        self.tasks.lock().unwrap().push(task);
+        self.tasks.lock().push(task);
     }
 
-    fn set_state(&self, ctx: &Ctx, state: &str) {
+    fn set_state(&self, ctx: &Ctx, state: SourceState) {
         let channel = {
-            let mut d = self.data.lock().unwrap();
-            d.state = state.into();
+            let mut d = self.data.lock();
+            d.state = state;
             d.channel.clone()
         };
         ctx.status(Platform::Twitch, state, "", channel);
     }
 
+    #[expect(clippy::too_many_lines, reason = "moves onto the shared source runner in the sources PR")]
     async fn run(self: Arc<Self>, ctx: Ctx, channel: String, token: String) {
         let mut retries: u32 = 0;
         let mut wake = crate::power::subscribe();
         // The "does this channel exist?" notice is shown once, not after every reconnect.
         let mut told_no_join = false;
         loop {
-            self.set_state(&ctx, "connecting");
+            self.set_state(&ctx, SourceState::Connecting);
             let mut auth_failed = false;
             match crate::http::ws_connect(IRC_URL).await {
                 Ok(ws) => {
                     let (mut write, mut read) = ws.split();
-                    let login = self.data.lock().unwrap().login.clone();
+                    let login = self.data.lock().login.clone();
                     let mut hello = vec!["CAP REQ :twitch.tv/tags twitch.tv/commands".to_string()];
                     if !login.is_empty() && !token.is_empty() {
                         hello.push(format!("PASS oauth:{token}"));
@@ -164,7 +166,7 @@ impl Twitch {
                         }
                     }
                     let (otx, mut orx) = mpsc::unbounded_channel::<String>();
-                    *self.outgoing.lock().unwrap() = Some(otx);
+                    *self.outgoing.lock() = Some(otx);
                     let mut ping = tokio::time::interval(Duration::from_secs(30));
                     ping.tick().await;
                     let mut sweep = tokio::time::interval(Duration::from_secs(2));
@@ -178,11 +180,11 @@ impl Twitch {
                     let mut join_checked = false;
                     while ok && !orx.is_closed() {
                         tokio::select! {
-                            _ = &mut join_deadline, if !join_checked => {
+                            () = &mut join_deadline, if !join_checked => {
                                 join_checked = true;
-                                if self.data.lock().unwrap().state != "connected" {
+                                if self.data.lock().state != SourceState::Connected {
                                     log::warn!("Twitch: no answer to JOIN #{channel}");
-                                    ctx.status(Platform::Twitch, "error", t("twitch.noJoinShort", &[("channel", &channel)]), channel.clone());
+                                    ctx.status(Platform::Twitch, SourceState::Error, t("twitch.noJoinShort", &[("channel", &channel)]), channel.clone());
                                     if !told_no_join {
                                         told_no_join = true;
                                         ctx.system(Platform::Twitch, t("twitch.noJoin", &[("channel", &channel)]));
@@ -200,11 +202,11 @@ impl Twitch {
                                             Action::AuthFailed => { auth_failed = true; reconnect = true; }
                                             Action::None => {}
                                         }
-                                        if self.data.lock().unwrap().state == "connected" { retries = 0; }
+                                        if self.data.lock().state == SourceState::Connected { retries = 0; }
                                     }
                                     if reconnect { break; }
                                 }
-                                Some(Ok(WsMessage::Close(_))) | None | Some(Err(_)) => break,
+                                Some(Ok(WsMessage::Close(_)) | Err(_)) | None => break,
                                 _ => {}
                             },
                             Some(out) = orx.recv() => {
@@ -216,7 +218,7 @@ impl Twitch {
                                 let _ = write.send(WsMessage::Text("PING :keepalive\r\n".into())).await;
                             }
                             _ = sweep.tick() => {
-                                let answers = self.safety.lock().unwrap().sweep(Instant::now());
+                                let answers = self.safety.lock().sweep(Instant::now());
                                 for a in answers { deliver(&ctx, a); }
                             }
                             Ok(()) = wake.recv() => {
@@ -226,22 +228,22 @@ impl Twitch {
                             }
                         }
                     }
-                    *self.outgoing.lock().unwrap() = None;
-                    let lost = self.safety.lock().unwrap().reset_pending();
+                    *self.outgoing.lock() = None;
+                    let lost = self.safety.lock().reset_pending();
                     for a in lost { deliver(&ctx, a); }
                 }
                 Err(e) => log::warn!("Twitch: {e}"),
             }
             if auth_failed {
-                self.set_state(&ctx, "error");
+                self.set_state(&ctx, SourceState::Error);
                 ctx.emit(Ev::TwitchAuthFailed);
                 return;
             }
-            self.set_state(&ctx, "disconnected");
+            self.set_state(&ctx, SourceState::Disconnected);
             let delay = Duration::from_millis((1000u64 << retries.min(5)).min(30_000) + fastrand::u64(0..500));
             retries += 1;
             tokio::select! {
-                _ = tokio::time::sleep(delay) => {}
+                () = tokio::time::sleep(delay) => {}
                 Ok(()) = wake.recv() => { retries = 0; }
             }
         }
@@ -255,12 +257,12 @@ impl Twitch {
             "JOIN" => {
                 let nick = m.nick.clone().unwrap_or_default();
                 let (login, channel, was) = {
-                    let d = self.data.lock().unwrap();
-                    (d.login.clone(), d.channel.clone(), d.state.clone())
+                    let d = self.data.lock();
+                    (d.login.clone(), d.channel.clone(), d.state)
                 };
                 if nick == login || nick.starts_with("justinfan") {
-                    self.set_state(ctx, "connected");
-                    if was != "connected" {
+                    self.set_state(ctx, SourceState::Connected);
+                    if was != SourceState::Connected {
                         let key = if login.is_empty() { "twitch.connectedReadOnly" } else { "twitch.connected" };
                         ctx.system(Platform::Twitch, t(key, &[("channel", &channel)]));
                     }
@@ -269,9 +271,9 @@ impl Twitch {
             "ROOMSTATE" => {
                 let rid = m.tag("room-id").to_string();
                 let changed = {
-                    let mut d = self.data.lock().unwrap();
+                    let mut d = self.data.lock();
                     if !rid.is_empty() && d.room_id != rid {
-                        d.room_id = rid.clone();
+                        d.room_id.clone_from(&rid);
                         true
                     } else {
                         false
@@ -283,7 +285,7 @@ impl Twitch {
             }
             "USERSTATE" | "GLOBALUSERSTATE" => {
                 {
-                    let mut d = self.data.lock().unwrap();
+                    let mut d = self.data.lock();
                     for (k, v) in &m.tags {
                         if k != "id" {
                             d.userstate.insert(k.clone(), v.clone());
@@ -291,7 +293,7 @@ impl Twitch {
                     }
                 }
                 if m.command == "USERSTATE" {
-                    let answer = self.safety.lock().unwrap().on_userstate(m.tag("id"), Instant::now());
+                    let answer = self.safety.lock().on_userstate(m.tag("id"), Instant::now());
                     if let Some(a) = answer {
                         deliver(ctx, a);
                     }
@@ -302,31 +304,22 @@ impl Twitch {
                 ctx.msg(msg);
             }
             "USERNOTICE" => {
-                let mut msg = self.render_irc(&m, Kind::Event);
+                let mut msg = self.render_irc(&m, Kind::Event { event_category: twitch_event_category(m.tag("msg-id")) });
                 msg.system = m.tag("system-msg").to_string();
-                msg.event_category = Some(twitch_event_category(m.tag("msg-id")).into());
                 ctx.msg(msg);
             }
             "CLEARCHAT" => {
                 let login = m.param(1).to_lowercase();
-                ctx.emit(Ev::Remove(crate::model::Removal {
-                    platform: Some(Platform::Twitch),
-                    all: login.is_empty(),
-                    login: Some(login).filter(|l| !l.is_empty()),
-                    ids: None,
-                }));
+                let platform = Platform::Twitch;
+                ctx.emit(Ev::Remove(if login.is_empty() { Removal::All { platform } } else { Removal::User { platform, login } }));
             }
-            "CLEARMSG" => ctx.emit(Ev::Remove(crate::model::Removal {
-                platform: Some(Platform::Twitch),
-                ids: Some(vec![m.tag("target-msg-id").to_string()]),
-                ..Default::default()
-            })),
+            "CLEARMSG" => ctx.emit(Ev::Remove(Removal::Ids { platform: Platform::Twitch, ids: vec![m.tag("target-msg-id").to_string()] })),
             "NOTICE" => {
                 let text = m.param(1);
                 if text.to_lowercase().contains("login authentication failed") || text.to_lowercase().contains("improperly formatted auth") {
                     return Action::AuthFailed;
                 }
-                let answer = self.safety.lock().unwrap().on_notice(m.tag("msg-id"), text, Instant::now());
+                let answer = self.safety.lock().on_notice(m.tag("msg-id"), text, Instant::now());
                 if let Some(a) = answer {
                     deliver(ctx, a); // shown on the message itself
                 } else if !text.is_empty() {
@@ -338,7 +331,7 @@ impl Twitch {
         Action::None
     }
 
-    fn badge_list(&self, d: &Data, raw: &[(String, String)], hide: bool) -> Vec<Badge> {
+    fn badge_list(d: &Data, raw: &[(String, String)], hide: bool) -> Vec<Badge> {
         if hide {
             return vec![];
         }
@@ -369,7 +362,7 @@ impl Twitch {
             d.avatar_queue.push(login.to_string());
             if !d.avatar_flush_scheduled {
                 d.avatar_flush_scheduled = true;
-                let me = self.clone();
+                let me = Arc::clone(self);
                 tokio::spawn(async move { me.flush_avatars().await });
             }
         }
@@ -379,7 +372,7 @@ impl Twitch {
     async fn flush_avatars(self: Arc<Self>) {
         tokio::time::sleep(Duration::from_millis(400)).await;
         let (logins, helix) = {
-            let mut d = self.data.lock().unwrap();
+            let mut d = self.data.lock();
             d.avatar_flush_scheduled = false;
             let n = d.avatar_queue.len().min(100);
             (d.avatar_queue.drain(..n).collect::<Vec<_>>(), d.helix.clone())
@@ -387,8 +380,8 @@ impl Twitch {
         let (Some(helix), false) = (helix, logins.is_empty()) else { return };
         match helix.avatars(&logins).await {
             Ok(found) => {
-                let ctx_tx = AVATAR_SINK.lock().unwrap().clone();
-                let mut d = self.data.lock().unwrap();
+                let ctx_tx = AVATAR_SINK.lock().clone();
+                let mut d = self.data.lock();
                 for (login, url) in found {
                     d.avatars.insert(login.clone(), url.clone());
                     if let Some(tx) = &ctx_tx {
@@ -405,12 +398,12 @@ impl Twitch {
         let login = if m.tag("login").is_empty() { m.nick.clone().unwrap_or_default() } else { m.tag("login").to_string() }.to_lowercase();
         let ranges = irc::parse_emotes_tag(m.tag("emotes"));
         let badges_raw = irc::parse_badges_tag(m.tag("badges"));
-        let settings = *SETTINGS_VIEW.lock().unwrap();
-        let mut d = self.data.lock().unwrap();
+        let settings = *SETTINGS_VIEW.lock();
+        let mut d = self.data.lock();
         let mut msg = Message::new(Platform::Twitch, kind, if m.tag("id").is_empty() { unique_id("tw") } else { m.tag("id").to_string() });
         msg.display_name = if m.tag("display-name").is_empty() { login.clone() } else { m.tag("display-name").to_string() };
         msg.color = readable(m.tag("color"), &login);
-        msg.badges = self.badge_list(&d, &badges_raw, settings.as_ref().is_some_and(|s| s.0));
+        msg.badges = Self::badge_list(&d, &badges_raw, settings.as_ref().is_some_and(|s| s.0));
         msg.parts = if text.is_empty() { vec![] } else { tokenize(&text, &ranges, &d.third_party) };
         msg.action = action;
         msg.timestamp = m.tag("tmi-sent-ts").parse().unwrap_or_else(|_| now_ms());
@@ -429,16 +422,16 @@ impl Twitch {
         msg.avatar = self.avatar(&mut d, &login);
         msg.login = login;
         msg.text = text;
-        msg.can_reply = kind == Kind::Chat;
+        msg.can_reply = msg.kind == Kind::Chat;
         msg
     }
 
     fn load_room(self: &Arc<Self>, ctx: Ctx, room_id: String) {
-        let me = self.clone();
+        let me = Arc::clone(self);
         let task = tokio::spawn(async move {
             let s = ctx.settings();
             let (helix, user) = {
-                let d = me.data.lock().unwrap();
+                let d = me.data.lock();
                 (d.helix.clone(), d.user.clone())
             };
             let third = emote_sources::load(&room_id, &s.providers);
@@ -456,7 +449,7 @@ impl Twitch {
                 log::warn!("emote sources: {}", errors.join("; "));
             }
             {
-                let mut d = me.data.lock().unwrap();
+                let mut d = me.data.lock();
                 if d.room_id != room_id {
                     return;
                 }
@@ -490,24 +483,24 @@ impl Twitch {
                 }
             }
             if subs.any() {
-                let t = tokio::spawn(eventsub::run(ctx.clone(), h, room_id.clone(), me.clone(), subs));
-                me.tasks.lock().unwrap().push(t);
+                let t = tokio::spawn(eventsub::run(ctx.clone(), h, room_id.clone(), Arc::clone(&me), subs));
+                me.tasks.lock().push(t);
             }
         });
-        self.tasks.lock().unwrap().push(task);
+        self.tasks.lock().push(task);
     }
 
     /// The logged-in user moderates this channel (as Twitch said when joining).
     fn is_moderator(&self) -> bool {
-        let d = self.data.lock().unwrap();
-        let badges = d.userstate.get("badges").map(String::as_str).unwrap_or("");
+        let d = self.data.lock();
+        let badges = d.userstate.get("badges").map_or("", String::as_str);
         d.userstate.get("mod").is_some_and(|m| m == "1") || irc::parse_badges_tag(badges).iter().any(|(set, _)| matches!(set.as_str(), "broadcaster" | "moderator"))
     }
 
     /// Allow or deny a message AutoMod holds back.
     pub async fn automod_decide(&self, msg_id: &str, allow: bool) -> Result<(), String> {
         let (helix, user) = {
-            let d = self.data.lock().unwrap();
+            let d = self.data.lock();
             (d.helix.clone(), d.user.clone())
         };
         let (Some(helix), Some(user)) = (helix, user) else { return Err(t("send.notLoggedIn", &[])) };
@@ -525,69 +518,68 @@ impl Twitch {
 
     /// Broadcaster, moderators and VIPs get Twitch's higher limit (100 per 30 s).
     fn privileged(&self) -> bool {
-        let d = self.data.lock().unwrap();
-        let badges = d.userstate.get("badges").map(String::as_str).unwrap_or("");
+        let d = self.data.lock();
+        let badges = d.userstate.get("badges").map_or("", String::as_str);
         d.userstate.get("mod").is_some_and(|m| m == "1")
             || irc::parse_badges_tag(badges).iter().any(|(set, _)| matches!(set.as_str(), "broadcaster" | "moderator" | "vip"))
     }
 
     /// Emotes for the picker / autocomplete: channel first, then the user's Twitch emotes, then globals.
     pub fn emote_list(&self) -> Vec<Emote> {
-        let d = self.data.lock().unwrap();
+        let d = self.data.lock();
         let mut seen = std::collections::HashSet::new();
         let mut list: Vec<Emote> = d.user_emotes.iter().chain(d.third_party.values()).filter(|e| seen.insert(e.name.clone())).cloned().collect();
-        let rank = |s: &str| match s {
-            "channel" => 0,
-            "other" => 1,
-            _ => 2,
-        };
-        list.sort_by_key(|e| rank(&e.scope));
+        list.sort_by_key(|e| match e.scope {
+            EmoteScope::Channel => 0,
+            EmoteScope::Other => 1,
+            EmoteScope::Global => 2,
+        });
         list
     }
 
     /// Third-party emote by name, used to render redemption texts.
     pub fn tokenize_plain(&self, text: &str) -> Vec<crate::model::Part> {
-        tokenize(text, &[], &self.data.lock().unwrap().third_party)
+        tokenize(text, &[], &self.data.lock().third_party)
     }
 
     /// Send a chat message and show it right away (Twitch does not echo own messages).
     pub fn send(&self, ctx: &Ctx, text: &str, parent: Option<Message>) -> Result<(), String> {
         let (login, state) = {
-            let d = self.data.lock().unwrap();
-            (d.login.clone(), d.state.clone())
+            let d = self.data.lock();
+            (d.login.clone(), d.state)
         };
         if login.is_empty() {
             return Err(t("send.notLoggedIn", &[]));
         }
-        if state != "connected" {
+        if state != SourceState::Connected {
             return Err(t("send.noConnection", &[]));
         }
         let (action, body) = validate_outgoing(&crate::emoji::replace_shortcodes(text))?;
         let privileged = self.privileged();
-        self.safety.lock().unwrap().check(&format!("{action}{body}"), privileged, Instant::now())?;
+        self.safety.lock().check(&format!("{action}{body}"), privileged, Instant::now())?;
         let payload = if action { format!("\u{1}ACTION {body}\u{1}") } else { body.clone() };
         let channel = self.channel();
         let tags = parent.as_ref().map(|p| format!("@reply-parent-msg-id={} ", irc::escape_tag(&p.id))).unwrap_or_default();
         let line = format!("{tags}PRIVMSG #{channel} :{payload}");
-        let tx = self.outgoing.lock().unwrap().clone().ok_or_else(|| t("send.noConnection", &[]))?;
+        let tx = self.outgoing.lock().clone().ok_or_else(|| t("send.noConnection", &[]))?;
         tx.send(line).map_err(|_| t("send.noConnection", &[]))?;
         let local_id = unique_id("self");
-        self.safety.lock().unwrap().sent(&local_id, Instant::now());
+        self.safety.lock().sent(&local_id, Instant::now());
 
         // local echo
         let s = ctx.settings();
-        let d = self.data.lock().unwrap();
+        let d = self.data.lock();
         let mut named = d.third_party.clone();
         for e in &d.user_emotes {
             named.insert(e.name.clone(), e.clone());
         }
         let us = &d.userstate;
         let mut msg = Message::new(Platform::Twitch, Kind::Chat, local_id);
-        msg.delivery = Some("pending".into());
-        msg.login = login.clone();
+        msg.delivery = Some(Delivery::Pending);
+        msg.login.clone_from(&login);
         msg.display_name = us.get("display-name").cloned().filter(|x| !x.is_empty()).unwrap_or(login.clone());
-        msg.color = readable(us.get("color").map(String::as_str).unwrap_or(""), &login);
-        msg.badges = self.badge_list(&d, &irc::parse_badges_tag(us.get("badges").map(String::as_str).unwrap_or("")), s.twitch.hide_badges);
+        msg.color = readable(us.get("color").map_or("", String::as_str), &login);
+        msg.badges = Self::badge_list(&d, &irc::parse_badges_tag(us.get("badges").map_or("", String::as_str)), s.twitch.hide_badges);
         msg.parts = tokenize(&body, &[], &named);
         msg.text = body;
         msg.action = action;
@@ -602,8 +594,8 @@ impl Twitch {
 
 fn deliver(ctx: &Ctx, a: Answer) {
     ctx.emit(Ev::Delivery(match a {
-        Answer::Accepted(id, new_id) => Delivery { id, new_id, state: "sent".into(), reason: None },
-        Answer::Refused(id, reason) => Delivery { id, new_id: None, state: "rejected".into(), reason: Some(reason) },
+        Answer::Accepted(id, new_id) => DeliveryUpdate::Sent { id, new_id },
+        Answer::Refused(id, reason) => DeliveryUpdate::Rejected { id, reason: Some(reason) },
     }));
 }
 
@@ -615,10 +607,9 @@ pub fn validate_outgoing(text: &str) -> Result<(bool, String), String> {
         return Err(t("send.empty", &[]));
     }
     let mut action = false;
-    let lower = body.to_lowercase();
-    if lower.starts_with("/me ") {
+    if let Some(rest) = body.get(..4).filter(|p| p.eq_ignore_ascii_case("/me ")).and(body.get(4..)) {
         action = true;
-        body = body[4..].trim().to_string();
+        body = rest.trim().to_string();
         if body.is_empty() {
             return Err(t("send.empty", &[]));
         }
@@ -657,7 +648,7 @@ mod tests {
     #[test]
     fn renders_privmsg() {
         let tw = Arc::new(Twitch::default());
-        tw.data.lock().unwrap().login = "me".into();
+        tw.data.lock().login = "me".into();
         let m = irc::parse_line("@display-name=Foo;color=#123456;emotes=25:0-4;id=m1;tmi-sent-ts=1000;badges=subscriber/6;reply-parent-msg-id=p1;reply-parent-user-login=me :foo!foo@foo.tmi.twitch.tv PRIVMSG #c :Kappa hi @me").unwrap();
         let r = tw.render_irc(&m, Kind::Chat);
         assert_eq!(r.display_name, "Foo");

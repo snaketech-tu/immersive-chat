@@ -11,12 +11,13 @@
 
 use crate::hub::{Ctx, Ev};
 use crate::i18n::t;
-use crate::model::{unique_id, Delivery, Kind, Message, Part, Platform, Removal, ReplyInfo};
+use crate::model::{unique_id, Delivery, DeliveryUpdate, Kind, Message, Part, Platform, Removal, ReplyInfo};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock};
+use parking_lot::Mutex;
 use std::time::{Duration, Instant};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -65,7 +66,7 @@ pub enum Echo {
     /// Not ours (or nothing pending).
     None,
     /// Our message came back: confirm the local copy and drop this one.
-    Confirmed(Delivery),
+    Confirmed(DeliveryUpdate),
     /// It came back after we said it was not shown: remove the local copy and show this one.
     Late(String),
 }
@@ -90,7 +91,7 @@ pub struct YtWeb {
 static RESULTS: LazyLock<Mutex<HashMap<String, oneshot::Sender<String>>>> = LazyLock::new(Default::default);
 
 impl YtWeb {
-    pub fn new(handle: AppHandle, config_dir: PathBuf, data_dir: PathBuf) -> Arc<Self> {
+    pub fn new(handle: &AppHandle, config_dir: &Path, data_dir: &Path) -> Arc<Self> {
         let file = config_dir.join("youtube-login.json");
         let profile = data_dir.join("youtube-profile");
         let mut account: Account = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -102,7 +103,7 @@ impl YtWeb {
             }
         }
         let me = Arc::new(YtWeb {
-            handle,
+            handle: handle.clone(),
             file,
             profile,
             account: Mutex::new(account),
@@ -119,29 +120,31 @@ impl YtWeb {
 
     /// Called whenever the login state changes (the app refreshes the pages and the tray).
     pub fn on_change(&self, f: Notify) {
-        *self.notify.lock().unwrap() = Some(f);
+        *self.notify.lock() = Some(f);
     }
 
     fn changed(&self) {
-        let f = self.notify.lock().unwrap().clone();
+        let f = self.notify.lock().clone();
         if let Some(f) = f {
             f();
         }
     }
 
     pub fn account(&self) -> Account {
-        self.account.lock().unwrap().clone()
+        self.account.lock().clone()
     }
 
     fn set_account(&self, a: Account) {
-        {
-            let mut cur = self.account.lock().unwrap();
+        let bytes = {
+            let mut cur = self.account.lock();
             if *cur == a {
                 return;
             }
-            *cur = a.clone();
-        }
-        if let Err(e) = std::fs::write(&self.file, serde_json::to_vec_pretty(&a).unwrap_or_default()) {
+            let bytes = serde_json::to_vec_pretty(&a).unwrap_or_default();
+            *cur = a;
+            bytes
+        };
+        if let Err(e) = std::fs::write(&self.file, bytes) {
             log::warn!("youtube login file: {e}");
         }
         crate::secret::owner_only(&self.file);
@@ -171,7 +174,7 @@ impl YtWeb {
             }
             self.set_account(Account::default());
         }
-        let me = self.clone();
+        let me = Arc::clone(self);
         let w = self
             .window(LOGIN_WIN, LOGIN_URL)?
             .title(t("ytsend.loginTitle", &[]))
@@ -181,7 +184,7 @@ impl YtWeb {
                 if p.event() != PageLoadEvent::Finished || p.url().host_str() != Some("www.youtube.com") {
                     return;
                 }
-                let me = me.clone();
+                let me = Arc::clone(&me);
                 tauri::async_runtime::spawn(async move {
                     let check = "return { loggedIn: !!(window.ytcfg && ytcfg.data_ && ytcfg.data_.LOGGED_IN) };";
                     match run_js(&me.handle, LOGIN_WIN, check, Duration::from_secs(10)).await {
@@ -216,9 +219,9 @@ impl YtWeb {
                 let _ = w.destroy();
             }
         }
-        *self.loaded.lock().unwrap() = None;
+        *self.loaded.lock() = None;
         self.set_account(Account { logged_in: false, handle: String::new(), wipe: true });
-        let me = self.clone();
+        let me = Arc::clone(self);
         tauri::async_runtime::spawn(async move {
             // WebView2 lets go of the folder a moment after its windows are gone.
             for _ in 0..10 {
@@ -258,12 +261,12 @@ impl YtWeb {
 
     async fn load_chat(self: &Arc<Self>, video: &str) -> Result<Value, String> {
         let url = format!("https://www.youtube.com/live_chat?is_popout=1&v={video}");
-        let current = self.loaded.lock().unwrap().clone();
+        let current = self.loaded.lock().clone();
         match self.handle.get_webview_window(CHAT_WIN) {
             Some(_) if current.as_deref() == Some(video) => {}
             Some(w) => {
                 w.navigate(url.parse().map_err(|e: url::ParseError| e.to_string())?).map_err(|e| e.to_string())?;
-                *self.loaded.lock().unwrap() = Some(video.to_string());
+                *self.loaded.lock() = Some(video.to_string());
             }
             None => {
                 let w = self
@@ -277,10 +280,10 @@ impl YtWeb {
                     .build()
                     .map_err(|e| e.to_string())?;
                 crate::focus::hide_from_alt_tab(crate::focus::hwnd_of(&w));
-                *self.loaded.lock().unwrap() = Some(video.to_string());
+                *self.loaded.lock() = Some(video.to_string());
             }
         }
-        *self.last_used.lock().unwrap() = Instant::now();
+        *self.last_used.lock() = Instant::now();
         let started = Instant::now();
         loop {
             // (Right after a new stream was opened, the old page may still answer: wait for the new one.)
@@ -311,7 +314,7 @@ impl YtWeb {
         if let Some(w) = self.handle.get_webview_window(CHAT_WIN) {
             let _ = w.destroy();
         }
-        *self.loaded.lock().unwrap() = None;
+        *self.loaded.lock() = None;
     }
 
     /// Load the chat page ahead of time (when the reply box opens), so sending is quick.
@@ -319,7 +322,7 @@ impl YtWeb {
         if !self.can_send() {
             return;
         }
-        let me = self.clone();
+        let me = Arc::clone(self);
         tauri::async_runtime::spawn(async move {
             let Some(video) = crate::platforms::youtube::current_video() else { return };
             let _busy = me.busy.lock().await;
@@ -335,10 +338,10 @@ impl YtWeb {
             loop {
                 tokio::time::sleep(Duration::from_secs(60)).await;
                 let Some(me) = weak.upgrade() else { return };
-                let idle = me.last_used.lock().unwrap().elapsed() > IDLE_CLOSE;
+                let idle = me.last_used.lock().elapsed() > IDLE_CLOSE;
                 let video = crate::platforms::youtube::current_video();
-                let stale = me.loaded.lock().unwrap().clone() != video;
-                if (idle || stale) && me.loaded.lock().unwrap().is_some() {
+                let stale = me.loaded.lock().clone() != video;
+                if (idle || stale) && me.loaded.lock().is_some() {
                     if let Ok(_busy) = me.busy.try_lock() {
                         me.close_chat();
                     }
@@ -351,7 +354,7 @@ impl YtWeb {
 
     fn check_rate(&self) -> Result<(), String> {
         let now = Instant::now();
-        let mut sent = self.sent.lock().unwrap();
+        let mut sent = self.sent.lock();
         while sent.front().is_some_and(|t| now.duration_since(*t) >= RATE_WINDOW) {
             sent.pop_front();
         }
@@ -383,33 +386,33 @@ impl YtWeb {
         m.parts = vec![Part::text(body.clone())];
         m.text = body.clone();
         m.is_self = true;
-        m.delivery = Some("pending".into());
+        m.delivery = Some(Delivery::Pending);
         m.reply = parent.map(|p| ReplyInfo { parent_id: p.id, parent_login: p.login, parent_display_name: p.display_name, parent_body: p.text });
-        self.pending.lock().unwrap().push(Pending { id: id.clone(), key: echo_key(&body), at: Instant::now(), timed_out: false });
+        self.pending.lock().push(Pending { id: id.clone(), key: echo_key(&body), at: Instant::now(), timed_out: false });
         ctx.msg(m);
 
         if let Err(e) = self.deliver(&video, &body).await {
             let waiting = {
-                let mut p = self.pending.lock().unwrap();
+                let mut p = self.pending.lock();
                 let before = p.len();
                 p.retain(|x| x.id != id);
                 p.len() != before
             };
             // Unless it came back through the chat after all: then it was sent.
             if waiting {
-                ctx.emit(Ev::Remove(Removal { platform: Some(Platform::Youtube), ids: Some(vec![id]), ..Default::default() }));
+                ctx.emit(Ev::Remove(Removal::Ids { platform: Platform::Youtube, ids: vec![id] }));
                 return Err(e);
             }
             log::warn!("youtube send reported \"{e}\", but the message is in the chat");
             return Ok(());
         }
 
-        let me = self.clone();
+        let me = Arc::clone(self);
         let ctx = ctx.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(ECHO_TIMEOUT).await;
             let expired = {
-                let mut p = me.pending.lock().unwrap();
+                let mut p = me.pending.lock();
                 match p.iter_mut().find(|x| x.id == id && !x.timed_out) {
                     Some(x) => {
                         x.timed_out = true;
@@ -419,7 +422,7 @@ impl YtWeb {
                 }
             };
             if expired {
-                ctx.emit(Ev::Delivery(Delivery { id, new_id: None, state: "rejected".into(), reason: Some(t("ytsend.notShown", &[])) }));
+                ctx.emit(Ev::Delivery(DeliveryUpdate::Rejected { id, reason: Some(t("ytsend.notShown", &[])) }));
             }
         });
         Ok(())
@@ -433,7 +436,7 @@ impl YtWeb {
             return Err(if r.is_empty() { t("ytsend.restricted", &[]) } else { r.to_string() });
         }
         let r = run_js(&self.handle, CHAT_WIN, &with_helpers(body, SEND), Duration::from_secs(15)).await?;
-        *self.last_used.lock().unwrap() = Instant::now();
+        *self.last_used.lock() = Instant::now();
         if r["error"].is_string() || r["boxAfter"].as_str().is_some_and(|b| !b.trim().is_empty()) {
             log::warn!("youtube send: {r}");
             let page = r["pageError"].as_str().unwrap_or_default();
@@ -448,7 +451,7 @@ impl YtWeb {
             return Echo::None;
         }
         let handle = self.account().handle.trim_start_matches('@').to_lowercase();
-        let mut pending = self.pending.lock().unwrap();
+        let mut pending = self.pending.lock();
         pending.retain(|p| p.at.elapsed() < ECHO_FORGET);
         let (ours, pos) = pick_echo(&pending, &handle, m);
         if ours || pos.is_some() {
@@ -461,7 +464,7 @@ impl YtWeb {
         if p.timed_out {
             Echo::Late(p.id)
         } else {
-            Echo::Confirmed(Delivery { id: p.id, new_id: Some(m.id.clone()), state: "sent".into(), reason: None })
+            Echo::Confirmed(DeliveryUpdate::Sent { id: p.id, new_id: Some(m.id.clone()) })
         }
     }
 }
@@ -511,22 +514,8 @@ pub fn compose(text: &str, parent: Option<&Message>) -> Result<String, String> {
 /// What an own message is recognised by when it comes back: its letters and digits, lower
 /// case, without emoji and without `:shortcut:` words (the form YouTube may give emoji back in).
 fn echo_key(s: &str) -> String {
-    let mut out = String::new();
-    let mut rest = s;
-    while let Some(i) = rest.find(':') {
-        out.push_str(&rest[..i]);
-        let after = &rest[i + 1..];
-        let word = after.find(':').filter(|&j| j > 0 && after[..j].chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-'));
-        match word {
-            Some(j) => rest = &after[j + 1..],
-            None => {
-                out.push(':');
-                rest = after;
-            }
-        }
-    }
-    out.push_str(rest);
-    out.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    static SHORTCUT: LazyLock<regex::Regex> = LazyLock::new(|| crate::text::re(r":[\p{Alphabetic}\p{N}_-]+:"));
+    SHORTCUT.replace_all(s, "").chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
 /// The text of a message as it was written (emoji as emoji, not as :shortcut:).
@@ -544,7 +533,7 @@ fn parts_text(parts: &[Part]) -> String {
 pub(crate) fn on_result_title(title: &str) {
     if let Some(rest) = title.strip_prefix("ic-result:") {
         if let Some((id, payload)) = rest.split_once(':') {
-            if let Some(tx) = RESULTS.lock().unwrap().remove(id) {
+            if let Some(tx) = RESULTS.lock().remove(id) {
                 let _ = tx.send(payload.to_string());
             }
         }
@@ -557,22 +546,19 @@ pub(crate) async fn run_js(handle: &AppHandle, label: &str, body: &str, wait: Du
     let w = handle.get_webview_window(label).ok_or("window closed")?;
     let id = format!("{:08x}", fastrand::u32(..));
     let (tx, rx) = oneshot::channel();
-    RESULTS.lock().unwrap().insert(id.clone(), tx);
+    RESULTS.lock().insert(id.clone(), tx);
     let js = format!(
         "(async () => {{ let r; try {{ r = await (async () => {{\n{body}\n}})(); }} catch (e) {{ r = {{ error: String((e && e.message) || e) }}; }}\n\
          let t = JSON.stringify(r === undefined ? null : r); if (t.length > 4000) t = JSON.stringify({{ error: 'answer too long' }});\n\
          document.title = 'ic-result:' + {id:?} + ':' + t; }})();"
     );
     if let Err(e) = w.eval(js) {
-        RESULTS.lock().unwrap().remove(&id);
+        RESULTS.lock().remove(&id);
         return Err(e.to_string());
     }
-    match tokio::time::timeout(wait, rx).await {
-        Ok(Ok(text)) => serde_json::from_str(&text).map_err(|e| { log::warn!("run_js answer {}: {e}", text.len()); e.to_string() }),
-        _ => {
-            RESULTS.lock().unwrap().remove(&id);
-            Err(t("ytsend.pageTimeout", &[]))
-        }
+    if let Ok(Ok(text)) = tokio::time::timeout(wait, rx).await { serde_json::from_str(&text).map_err(|e| { log::warn!("run_js answer {}: {e}", text.len()); e.to_string() }) } else {
+        RESULTS.lock().remove(&id);
+        Err(t("ytsend.pageTimeout", &[]))
     }
 }
 
@@ -581,7 +567,7 @@ fn with_helpers(text: &str, script: &str) -> String {
     format!("const TEXT = {};\n{HELPERS}\n{script}", json!(text))
 }
 
-const HELPERS: &str = r#"
+const HELPERS: &str = r"
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cfg = (window.ytcfg && ytcfg.data_) || {};
 const inputRenderer = document.querySelector('yt-live-chat-message-input-renderer');
@@ -591,9 +577,9 @@ const panel = (initial && initial.actionPanel) || null;
 const msgInput = inputData || (panel && panel.liveChatMessageInputRenderer) || null;
 const editable = document.querySelector('yt-live-chat-text-input-field-renderer div#input[contenteditable]') || document.querySelector('div#input[contenteditable]');
 const textOf = (r) => r ? (r.simpleText || (r.runs || []).map((x) => x.text || '').join('')) : '';
-"#;
+";
 
-const CHAT_INFO: &str = r#"
+const CHAT_INFO: &str = r"
 const ready = document.readyState === 'complete' && !!window.ytcfg;
 const restricted = panel && !panel.liveChatMessageInputRenderer ? (Object.values(panel)[0] || {}) : null;
 return {
@@ -604,9 +590,9 @@ return {
   author: msgInput ? textOf(msgInput.authorName) : '',
   restriction: restricted ? textOf(restricted.message) : null,
 };
-"#;
+";
 
-const SEND: &str = r#"
+const SEND: &str = r"
 if (!editable) return { error: 'no chat box' };
 editable.focus();
 document.execCommand('selectAll', false);
@@ -620,7 +606,7 @@ for (let i = 0; i < 12 && editable.textContent.trim(); i++) await sleep(100);
 await sleep(300);
 const err = document.querySelector('yt-live-chat-message-input-renderer #error-message, yt-live-chat-message-input-renderer .error, tp-yt-paper-toast#toast[opened]');
 return { boxAfter: editable.textContent, pageError: err ? err.textContent.trim().slice(0, 200) : '' };
-"#;
+";
 
 #[cfg(test)]
 mod tests {
@@ -662,7 +648,7 @@ mod tests {
         assert_eq!(pick_echo(&[wait("c", "😂")], "", &msg("x", "👍")), (false, None));
         // Our own local copy is never its own echo.
         let mut local = msg("me", "first");
-        local.delivery = Some("pending".into());
+        local.delivery = Some(Delivery::Pending);
         assert_eq!(pick_echo(&pending, "me", &local), (false, None));
     }
 

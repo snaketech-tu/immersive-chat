@@ -1,6 +1,7 @@
 //! Windows focus helpers: remember the window (the game) that was in front when the reply
 //! hotkey was pressed, bring the reply box to the front, and hand the focus back after
 //! sending. On other systems these are no-ops and the normal window focus is used.
+#![allow(unsafe_code, reason = "Win32 calls; every unsafe block is a single FFI call")]
 
 /// A window handle as a plain number (0 = none).
 pub type Hwnd = isize;

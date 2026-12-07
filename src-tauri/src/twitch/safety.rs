@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 pub const LIMIT_NORMAL: usize = 20;
 pub const LIMIT_PRIVILEGED: usize = 100;
 /// Slightly longer than Twitch's 30 s so clock differences never push us over.
-const WINDOW: Duration = Duration::from_millis(31_000);
+const WINDOW: Duration = Duration::from_secs(31);
 const DUPLICATE_WINDOW: Duration = Duration::from_secs(30);
 /// No answer from Twitch after this long: stop waiting and treat the message as sent.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(8);
@@ -83,7 +83,7 @@ impl Safety {
     pub fn sweep(&mut self, now: Instant) -> Vec<Answer> {
         let mut out = vec![];
         while self.pending.front().is_some_and(|(_, t)| now.duration_since(*t) >= ANSWER_TIMEOUT) {
-            let (id, _) = self.pending.pop_front().unwrap();
+            let Some((id, _)) = self.pending.pop_front() else { break };
             out.push(Answer::Accepted(id, None));
         }
         out

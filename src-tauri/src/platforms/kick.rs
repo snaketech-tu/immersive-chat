@@ -3,13 +3,14 @@
 use crate::http::client;
 use crate::hub::{Ctx, Ev};
 use crate::i18n::t;
-use crate::model::{now_ms, unique_id, Badge, Kind, Message, Platform, Removal, ReplyInfo};
+use crate::model::{SourceState, now_ms, unique_id, Badge, Kind, Message, Platform, Removal, ReplyInfo};
 use crate::text::{readable, strip_kick_emotes, tokenize_kick};
 use futures_util::future::BoxFuture;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use parking_lot::Mutex;
 use std::time::Duration;
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
@@ -63,9 +64,9 @@ pub fn badges(identity: &Value, info: &Info) -> Vec<Badge> {
     for b in identity["badges"].as_array().into_iter().flatten() {
         let t = b["type"].as_str().unwrap_or_default();
         let title = b["text"].as_str().unwrap_or(t);
-        if t == "subscriber" && !info.sub_badges.is_empty() {
-            let months = b["count"].as_u64().unwrap_or(1);
-            let (_, url) = info.sub_badges.iter().find(|(m, _)| months >= *m).unwrap_or(info.sub_badges.last().unwrap());
+        let months = b["count"].as_u64().unwrap_or(1);
+        let sub = info.sub_badges.iter().find(|(m, _)| months >= *m).or(info.sub_badges.last()).filter(|_| t == "subscriber");
+        if let Some((_, url)) = sub {
             out.push(Badge { set: "subscriber".into(), url: Some(url.clone()), url2x: None, title: Some(title.into()) });
         } else if let Some(set) = badge_set(t) {
             out.push(Badge::text_only(set, title));
@@ -79,12 +80,12 @@ pub fn render(d: &Value, info: &Info, hide_badges: bool) -> Message {
     let login = sender["slug"].as_str().or_else(|| sender["username"].as_str()).unwrap_or_default().to_lowercase();
     let content = d["content"].as_str().unwrap_or_default();
     let mut m = Message::new(Platform::Kick, Kind::Chat, d["id"].as_str().unwrap_or_default());
-    m.display_name = sender["username"].as_str().map(String::from).unwrap_or_else(|| login.clone());
+    m.display_name = sender["username"].as_str().map_or_else(|| login.clone(), String::from);
     m.color = readable(sender["identity"]["color"].as_str().unwrap_or_default(), &login);
     m.badges = if hide_badges { vec![] } else { badges(&sender["identity"], info) };
     m.parts = tokenize_kick(content);
     m.text = content.into();
-    m.timestamp = d["created_at"].as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map(|t| t.timestamp_millis()).unwrap_or_else(now_ms);
+    m.timestamp = d["created_at"].as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map_or_else(now_ms, |t| t.timestamp_millis());
     let orig = &d["metadata"]["original_sender"];
     if d["type"] == "reply" && orig.is_object() {
         let name = orig["username"].as_str().unwrap_or_default();
@@ -100,7 +101,7 @@ pub fn render(d: &Value, info: &Info, hide_badges: bool) -> Message {
 }
 
 fn event(login: &str, text: String) -> Message {
-    let mut m = Message::new(Platform::Kick, Kind::Event, unique_id("kick-ev"));
+    let mut m = Message::new(Platform::Kick, Kind::EVENT, unique_id("kick-ev"));
     m.login = login.to_lowercase();
     m.display_name = login.into();
     m.system = text;
@@ -112,15 +113,15 @@ pub fn handle_event(event_name: &str, data: &Value, info: &Info, hide_badges: bo
     let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
     Some(match event_name {
         "App\\Events\\ChatMessageEvent" => Ev::Msg(render(data, info, hide_badges)),
-        "App\\Events\\MessageDeletedEvent" => Ev::Remove(Removal { platform: Some(Platform::Kick), ids: Some(vec![data["message"]["id"].as_str()?.into()]), ..Default::default() }),
+        "App\\Events\\MessageDeletedEvent" => Ev::Remove(Removal::Ids { platform: Platform::Kick, ids: vec![data["message"]["id"].as_str()?.into()] }),
         // Messages are keyed by the slug ("some-one"), which differs from the lower-cased
         // username ("some_one") for names with an underscore.
         "App\\Events\\UserBannedEvent" => {
             let user = &data["user"];
             let login = user["slug"].as_str().or_else(|| user["username"].as_str())?.to_lowercase();
-            Ev::Remove(Removal { platform: Some(Platform::Kick), login: Some(login), ..Default::default() })
+            Ev::Remove(Removal::User { platform: Platform::Kick, login })
         }
-        "App\\Events\\ChatroomClearEvent" => Ev::Remove(Removal { platform: Some(Platform::Kick), all: true, ..Default::default() }),
+        "App\\Events\\ChatroomClearEvent" => Ev::Remove(Removal::All { platform: Platform::Kick }),
         "App\\Events\\SubscriptionEvent" => {
             let u = s(&data["username"]);
             let months = data["months"].as_u64().unwrap_or(1);
@@ -150,7 +151,7 @@ pub struct Kick {
 
 impl Kick {
     pub fn stop(&self) {
-        if let Some(t) = self.task.lock().unwrap().take() {
+        if let Some(t) = self.task.lock().take() {
             t.abort();
         }
     }
@@ -159,10 +160,10 @@ impl Kick {
         self.stop();
         let channel = ctx.settings().kick.channel;
         if channel.is_empty() {
-            ctx.status(Platform::Kick, "off", "", "");
+            ctx.status(Platform::Kick, SourceState::Off, "", "");
             return;
         }
-        let fallback = self.browser_json.lock().unwrap().clone();
+        let fallback = self.browser_json.lock().clone();
         let t = tokio::spawn(async move {
             let mut retries = 0u32;
             let mut wake = crate::power::subscribe();
@@ -171,7 +172,7 @@ impl Kick {
             let mut shown = String::new();
             loop {
                 if shown.is_empty() {
-                    ctx.status(Platform::Kick, "connecting", "", channel.clone());
+                    ctx.status(Platform::Kick, SourceState::Connecting, "", channel.clone());
                 }
                 if info.is_none() {
                     match lookup(&channel, fallback.as_ref()).await {
@@ -179,13 +180,7 @@ impl Kick {
                             info = Some(i);
                             shown.clear();
                         }
-                        Err(e) => {
-                            ctx.status(Platform::Kick, "error", e.clone(), channel.clone());
-                            if shown != e {
-                                ctx.system(Platform::Kick, t("kick.error", &[("error", &e)]));
-                                shown = e;
-                            }
-                        }
+                        Err(e) => report(&ctx, &channel, e, &mut shown),
                     }
                 }
                 if let Some(i) = &info {
@@ -193,17 +188,26 @@ impl Kick {
                         retries = 0;
                         continue; // woke from sleep: reconnect right away
                     }
-                    ctx.status(Platform::Kick, "disconnected", "", channel.clone());
+                    ctx.status(Platform::Kick, SourceState::Disconnected, "", channel.clone());
                 }
                 let delay = Duration::from_millis((2000u64 << retries.min(5)).min(60_000));
                 retries += 1;
                 tokio::select! {
-                    _ = tokio::time::sleep(delay) => {}
+                    () = tokio::time::sleep(delay) => {}
                     Ok(()) = wake.recv() => retries = 0,
                 }
             }
         });
-        *self.task.lock().unwrap() = Some(t);
+        *self.task.lock() = Some(t);
+    }
+}
+
+/// Show a lookup problem in the status line, and once in the overlay.
+fn report(ctx: &Ctx, channel: &str, e: String, shown: &mut String) {
+    ctx.status(Platform::Kick, SourceState::Error, e.clone(), channel);
+    if *shown != e {
+        ctx.system(Platform::Kick, t("kick.error", &[("error", &e)]));
+        *shown = e;
     }
 }
 
@@ -218,11 +222,11 @@ pub async fn lookup(slug: &str, fallback: Option<&BrowserJson>) -> Result<Info, 
         let url = format!("https://kick.com/api/v2/channels/{}", url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>());
         let res = client().get(&url).header("Accept", "application/json").send().await.map_err(crate::http::describe)?;
         let status = res.status().as_u16();
-        let j = match status {
-            404 if i + 1 < tries.len() => continue,
-            404 => return Err(t("kick.notFound", &[("channel", slug)])),
-            200..=299 => res.json::<Value>().await.map_err(|e| e.to_string())?,
-            403 | 429 if fallback.is_some() => (fallback.unwrap())(url).await?,
+        let j = match (status, fallback) {
+            (404, _) if i + 1 < tries.len() => continue,
+            (404, _) => return Err(t("kick.notFound", &[("channel", slug)])),
+            (200..=299, _) => res.json::<Value>().await.map_err(|e| e.to_string())?,
+            (403 | 429, Some(f)) => f(url).await?,
             _ => return Err(t("kick.loadFailed", &[("status", &status.to_string())])),
         };
         return parse_channel(&j);
@@ -258,7 +262,7 @@ async fn session(ctx: &Ctx, channel: &str, info: &Info, retries: &mut u32, wake:
         };
         let text = match frame {
             Some(Ok(WsMessage::Text(t))) => t,
-            Some(Ok(WsMessage::Close(_))) | None | Some(Err(_)) => return false,
+            Some(Ok(WsMessage::Close(_)) | Err(_)) | None => return false,
             _ => continue,
         };
         ping_open = false;
@@ -279,7 +283,7 @@ async fn session(ctx: &Ctx, channel: &str, info: &Info, retries: &mut u32, wake:
                 if !connected {
                     connected = true;
                     *retries = 0;
-                    ctx.status(Platform::Kick, "connected", "", channel);
+                    ctx.status(Platform::Kick, SourceState::Connected, "", channel);
                     ctx.system(Platform::Kick, t("kick.connected", &[("channel", channel)]));
                 }
             }
@@ -323,7 +327,7 @@ mod tests {
         });
         let Some(Ev::Msg(m)) = handle_event("App\\Events\\ChatMessageEvent", &d, &info, false) else { panic!() };
         assert_eq!(m.login, "ann");
-        assert_eq!(m.timestamp, 1704067200000);
+        assert_eq!(m.timestamp, 1_704_067_200_000);
         assert_eq!(m.badges[0].url.as_deref(), Some("b6"));
         assert_eq!(m.badges[1].set, "vip");
         assert_eq!(m.reply.as_ref().unwrap().parent_body, "yo Hey");
@@ -331,12 +335,12 @@ mod tests {
 
         let Some(Ev::Msg(g)) = handle_event("App\\Events\\GiftedSubscriptionsEvent", &json!({ "gifter_username": "Zed", "gifted_usernames": ["a", "b"] }), &info, false) else { panic!() };
         assert_eq!(g.system, "Zed gifted 2 subs");
-        assert!(matches!(handle_event("App\\Events\\ChatroomClearEvent", &json!({}), &info, false), Some(Ev::Remove(r)) if r.all));
+        assert!(matches!(handle_event("App\\Events\\ChatroomClearEvent", &json!({}), &info, false), Some(Ev::Remove(Removal::All { .. }))));
         // A ban removes the user's messages: they are stored under the slug, not the username.
         let ban = json!({ "user": { "username": "Some_One", "slug": "some-one" } });
-        assert!(matches!(handle_event("App\\Events\\UserBannedEvent", &ban, &info, false), Some(Ev::Remove(r)) if r.login.as_deref() == Some("some-one")));
+        assert!(matches!(handle_event("App\\Events\\UserBannedEvent", &ban, &info, false), Some(Ev::Remove(Removal::User { login, .. })) if login == "some-one"));
         let ban = json!({ "user": { "username": "Ann" } });
-        assert!(matches!(handle_event("App\\Events\\UserBannedEvent", &ban, &info, false), Some(Ev::Remove(r)) if r.login.as_deref() == Some("ann")));
+        assert!(matches!(handle_event("App\\Events\\UserBannedEvent", &ban, &info, false), Some(Ev::Remove(Removal::User { login, .. })) if login == "ann"));
         assert!(handle_event("App\\Events\\Other", &json!({}), &info, false).is_none());
     }
 }

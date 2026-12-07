@@ -1,7 +1,7 @@
 //! Logger that prints to stderr and keeps the last lines for the diagnostics page.
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use parking_lot::Mutex;
 
 static LINES: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
 const KEEP: usize = 300;
@@ -17,8 +17,11 @@ impl log::Log for Logger {
             return;
         }
         let line = format!("{} {:<5} {}", chrono::Local::now().format("%H:%M:%S"), r.level(), r.args());
-        eprintln!("{line}");
-        let mut l = LINES.lock().unwrap();
+        #[expect(clippy::print_stderr, reason = "the log goes to the terminal too")]
+        {
+            eprintln!("{line}");
+        }
+        let mut l = LINES.lock();
         l.push_back(line);
         while l.len() > KEEP {
             l.pop_front();
@@ -34,6 +37,6 @@ pub fn install() {
 }
 
 pub fn lines(n: usize) -> Vec<String> {
-    let l = LINES.lock().unwrap();
+    let l = LINES.lock();
     l.iter().skip(l.len().saturating_sub(n)).cloned().collect()
 }

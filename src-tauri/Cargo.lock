@@ -1968,10 +1968,12 @@ dependencies = [
  "flate2",
  "futures-util",
  "log",
+ "parking_lot",
  "regex",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
+ "smart-default",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
@@ -4134,6 +4136,17 @@ dependencies = [
  "objc2-foundation",
  "objc2-service-management",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "smart-default"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0eb01866308440fc64d6c44d9e86c5cc17adfe33c4d6eed55da9145044d0ffc1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
