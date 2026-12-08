@@ -5,22 +5,21 @@
 //! Reading goes through the Gateway (a websocket) with the GUILDS, GUILD_MESSAGES and
 //! MESSAGE_CONTENT intents; sending and the server/channel list through the REST API.
 
-use std::sync::Arc;
 use crate::hub::{Ctx, Ev};
 use crate::i18n::t;
-use crate::model::{SourceState, Badge, Kind, Message, Part, Platform, Removal, ReplyInfo};
+use super::{report_connected, End, Session, Source, Target};
+use crate::model::{Badge, Kind, Message, Part, Platform, Removal, ReplyInfo};
 use crate::text::readable;
-use futures_util::{SinkExt, StreamExt};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 use parking_lot::Mutex;
 use std::time::Duration;
-use tokio::task::JoinHandle;
-use tokio_tungstenite::tungstenite::Message as WsMessage;
+use crate::ws::{Data, Socket};
 
 const API: &str = "https://discord.com/api/v10";
 const GATEWAY: &str = "wss://gateway.discord.gg/?v=10&encoding=json";
@@ -126,7 +125,6 @@ impl Guild {
 pub struct Discord {
     file: PathBuf,
     bot: Mutex<Option<Bot>>,
-    task: Mutex<Option<JoinHandle<()>>>,
     /// The bot's user id once the Gateway said hello, to tell its own messages apart.
     me: Mutex<String>,
 }
@@ -134,7 +132,7 @@ pub struct Discord {
 impl Discord {
     pub fn new(file: PathBuf) -> Discord {
         let bot = std::fs::read(&file).ok().and_then(|d| crate::secret::unprotect(&d)).and_then(|p| serde_json::from_slice(&p).ok());
-        Discord { file, bot: Mutex::new(bot), task: Mutex::new(None), me: Mutex::new(String::new()) }
+        Discord { file, bot: Mutex::new(bot), me: Mutex::new(String::new()) }
     }
 
     pub fn bot(&self) -> Option<Bot> {
@@ -161,184 +159,6 @@ impl Discord {
             },
         }
         *self.bot.lock() = bot;
-    }
-
-    pub fn stop(&self) {
-        if let Some(t) = self.task.lock().take() {
-            t.abort();
-        }
-    }
-
-    pub fn start(self: &Arc<Self>, ctx: Ctx) {
-        self.stop();
-        let p = Platform::Discord;
-        let channel = ctx.read(|s| s.discord.base.channel.clone());
-        let Some(bot) = self.bot().filter(|_| !channel.is_empty()) else {
-            ctx.status(p, SourceState::Off, "", "");
-            return;
-        };
-        let label = ctx.read(|s| s.discord.label());
-        let me = Arc::clone(self);
-        let t = tokio::spawn(async move {
-            let mut retries = 0u32;
-            let mut wake = crate::power::subscribe();
-            let mut shown = String::new();
-            loop {
-                if shown.is_empty() {
-                    ctx.status(p, SourceState::Connecting, "", label.clone());
-                }
-                let mut connected = false;
-                let end = me.session(&ctx, &bot, &channel, &label, &mut connected, &mut wake).await;
-                if connected {
-                    retries = 0;
-                    shown.clear();
-                }
-                let delay = match end {
-                    Ok(Again::Now) => {
-                        retries = 0;
-                        continue;
-                    }
-                    Ok(Again::Later) => {
-                        ctx.status(p, SourceState::Disconnected, "", label.clone());
-                        Duration::from_millis((2000u64 << retries.min(5)).min(60_000))
-                    }
-                    // Wrong token, intent off, no access: say it once, then look again now and then
-                    // (the user may fix it in the developer portal without touching the app).
-                    Err(e) => {
-                        ctx.status(p, SourceState::Error, e.clone(), label.clone());
-                        if shown != e {
-                            ctx.system(p, t("source.error", &[("platform", "Discord"), ("error", &e)]));
-                            shown = e;
-                        }
-                        Duration::from_secs(120)
-                    }
-                };
-                retries += 1;
-                tokio::select! {
-                    () = tokio::time::sleep(delay) => {}
-                    Ok(()) = wake.recv() => retries = 0,
-                }
-            }
-        });
-        *self.task.lock() = Some(t);
-    }
-
-    /// One Gateway connection. Err is a problem the user has to fix, with the sentence for it.
-    #[expect(clippy::too_many_lines, reason = "moves onto the shared source runner in the sources PR")]
-    async fn session(&self, ctx: &Ctx, bot: &Bot, channel: &str, label: &str, connected: &mut bool, wake: &mut tokio::sync::broadcast::Receiver<()>) -> Result<Again, String> {
-        let ws = match crate::http::ws_connect(&endpoint(GATEWAY, "IMMERSIVE_CHAT_DISCORD_GATEWAY")).await {
-            Ok(ws) => ws,
-            Err(e) => {
-                log::warn!("Discord: {e}");
-                return Ok(Again::Later);
-            }
-        };
-        let (mut write, mut read) = ws.split();
-        let guild_id = ctx.read(|s| s.discord.guild.clone());
-        let mut guild = Guild::default();
-        let mut seq: Option<u64> = None;
-        let mut beat = tokio::time::interval(Duration::from_secs(3600));
-        let mut acked = true;
-        loop {
-            let frame = tokio::select! {
-                f = read.next() => f,
-                _ = beat.tick() => {
-                    if !acked {
-                        return Ok(Again::Now); // a "zombied" connection: Discord says reconnect
-                    }
-                    acked = false;
-                    if write.send(WsMessage::Text(json!({ "op": 1, "d": seq }).to_string().into())).await.is_err() {
-                        return Ok(Again::Later);
-                    }
-                    continue;
-                }
-                Ok(()) = wake.recv() => return Ok(Again::Now),
-            };
-            let text = match frame {
-                Some(Ok(WsMessage::Text(t))) => t.to_string(),
-                Some(Ok(WsMessage::Close(Some(c)))) => return close_reason(u16::from(c.code)),
-                Some(Ok(WsMessage::Close(None)) | Err(_)) | None => return Ok(Again::Later),
-                _ => continue,
-            };
-            let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
-            if let Some(s) = v["s"].as_u64() {
-                seq = Some(s);
-            }
-            let d = &v["d"];
-            match v["op"].as_u64().unwrap_or(99) {
-                // Hello: heartbeat as asked, then log in.
-                10 => {
-                    let every = Duration::from_millis(d["heartbeat_interval"].as_u64().unwrap_or(41_250).max(1000));
-                    // The first beat comes after a random part of the interval, as Discord asks.
-                    let first = every.mul_f64(fastrand::f64());
-                    beat = tokio::time::interval_at(tokio::time::Instant::now() + first, every);
-                    let identify = json!({ "op": 2, "d": {
-                        "token": bot.token,
-                        "intents": INTENTS,
-                        "properties": { "os": std::env::consts::OS, "browser": "immersive-chat", "device": "immersive-chat" },
-                    }});
-                    if write.send(WsMessage::Text(identify.to_string().into())).await.is_err() {
-                        return Ok(Again::Later);
-                    }
-                }
-                1 => {
-                    let _ = write.send(WsMessage::Text(json!({ "op": 1, "d": seq }).to_string().into())).await;
-                }
-                11 => acked = true,
-                7 => return Ok(Again::Now),
-                // Invalid session: wait a moment and log in again.
-                9 => {
-                    tokio::time::sleep(Duration::from_millis(1000 + fastrand::u64(..4000))).await;
-                    return Ok(Again::Now);
-                }
-                0 => match v["t"].as_str().unwrap_or_default() {
-                    "READY" => {
-                        *self.me.lock() = d["user"]["id"].as_str().unwrap_or_default().to_string();
-                        let in_guild = d["guilds"].as_array().into_iter().flatten().any(|g| g["id"].as_str() == Some(guild_id.as_str()));
-                        if !in_guild {
-                            return Err(t("discord.notInServer", &[("bot", &bot.name)]));
-                        }
-                    }
-                    "GUILD_CREATE" if d["id"].as_str() == Some(guild_id.as_str()) => {
-                        guild = Guild::from(d);
-                        if !guild.channels.contains_key(channel) {
-                            return Err(t("discord.noChannel", &[("bot", &bot.name)]));
-                        }
-                        if !*connected {
-                            *connected = true;
-                            ctx.status(Platform::Discord, SourceState::Connected, "", label);
-                            ctx.system(Platform::Discord, t("source.connected", &[("platform", "Discord"), ("channel", label)]));
-                        }
-                    }
-                    "GUILD_ROLE_CREATE" | "GUILD_ROLE_UPDATE" if d["guild_id"].as_str() == Some(guild_id.as_str()) => {
-                        guild.update_roles(std::slice::from_ref(&d["role"]));
-                    }
-                    "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "THREAD_CREATE" | "THREAD_UPDATE" => {
-                        if let (Some(id), Some(name)) = (d["id"].as_str(), d["name"].as_str()) {
-                            guild.channels.insert(id.into(), name.into());
-                        }
-                    }
-                    "MESSAGE_CREATE" if d["channel_id"].as_str() == Some(channel) => {
-                        let me = self.me.lock().clone();
-                        let hide_badges = ctx.read(|s| s.discord.base.hide_badges);
-                        if let Some(m) = render(d, &guild, &me, hide_badges) {
-                            ctx.msg(m);
-                        }
-                    }
-                    "MESSAGE_DELETE" if d["channel_id"].as_str() == Some(channel) => {
-                        if let Some(id) = d["id"].as_str() {
-                            ctx.emit(Ev::Remove(Removal::Ids { platform: Platform::Discord, ids: vec![id.into()] }));
-                        }
-                    }
-                    "MESSAGE_DELETE_BULK" if d["channel_id"].as_str() == Some(channel) => {
-                        let ids: Vec<String> = d["ids"].as_array().into_iter().flatten().filter_map(|i| i.as_str().map(String::from)).collect();
-                        ctx.emit(Ev::Remove(Removal::Ids { platform: Platform::Discord, ids }));
-                    }
-                    _ => {}
-                },
-                _ => {}
-            }
-        }
     }
 
     /// Post a message to the channel, as a reply when `parent` is given.
@@ -381,20 +201,134 @@ impl Discord {
     }
 }
 
-/// What to do after a connection ended without a problem for the user.
-#[derive(Debug, PartialEq)]
-enum Again {
-    Now,
-    Later,
+impl Source for Discord {
+    const PLATFORM: Platform = Platform::Discord;
+    const NAME: &'static str = "Discord";
+    type Info = Bot;
+
+    fn target(&self, ctx: &Ctx) -> Option<Target> {
+        let (id, label) = ctx.read(|s| (s.discord.base.channel.clone(), s.discord.label()));
+        (self.bot().is_some() && !id.is_empty()).then_some(Target { id, label })
+    }
+
+    fn lookup(&self, _: &str) -> impl Future<Output = Result<Bot, String>> + Send {
+        std::future::ready(self.bot().ok_or_else(|| t("discord.noBot", &[])))
+    }
+
+    /// One Gateway connection.
+    async fn session(&self, ctx: &Ctx, target: &Target, bot: &Bot, connected: &mut bool) -> Session {
+        let mut ws = Socket::open("Discord", &endpoint(GATEWAY, "IMMERSIVE_CHAT_DISCORD_GATEWAY"), &[]).await?;
+        let mut room = Room { guild_id: ctx.read(|s| s.discord.guild.clone()), guild: Guild::default() };
+        let mut seq: Option<u64> = None;
+        let mut beat = tokio::time::interval(Duration::from_secs(3600));
+        let mut acked = true;
+        loop {
+            let data = tokio::select! {
+                d = ws.next() => d,
+                _ = beat.tick() => {
+                    if !acked {
+                        return Err(End::Now); // a "zombied" connection: Discord says reconnect
+                    }
+                    acked = false;
+                    ws.text(json!({ "op": 1, "d": seq }).to_string()).await?;
+                    continue;
+                }
+            };
+            let text = match data {
+                Ok(Data::Text(t)) => t,
+                Ok(Data::Binary(_)) => continue,
+                Err(End::Lost) => return Err(ws.close_code.map_or(End::Lost, close_reason)),
+                Err(e) => return Err(e),
+            };
+            let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
+            if let Some(s) = v["s"].as_u64() {
+                seq = Some(s);
+            }
+            let d = &v["d"];
+            match v["op"].as_u64().unwrap_or(99) {
+                // Hello: heartbeat as asked, then log in.
+                10 => {
+                    let every = Duration::from_millis(d["heartbeat_interval"].as_u64().unwrap_or(41_250).max(1000));
+                    // The first beat comes after a random part of the interval, as Discord asks.
+                    beat = tokio::time::interval_at(tokio::time::Instant::now() + every.mul_f64(fastrand::f64()), every);
+                    let properties = json!({ "os": std::env::consts::OS, "browser": "immersive-chat", "device": "immersive-chat" });
+                    ws.text(json!({ "op": 2, "d": { "token": bot.token, "intents": INTENTS, "properties": properties } }).to_string()).await?;
+                }
+                1 => ws.text(json!({ "op": 1, "d": seq }).to_string()).await?,
+                11 => acked = true,
+                7 => return Err(End::Now),
+                // Invalid session: wait a moment and log in again.
+                9 => {
+                    tokio::time::sleep(Duration::from_millis(1000 + fastrand::u64(..4000))).await;
+                    return Err(End::Now);
+                }
+                0 => self.dispatch(ctx, target, bot, &mut room, v["t"].as_str().unwrap_or_default(), d, connected)?,
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The server being read, as the Gateway described it.
+struct Room {
+    guild_id: String,
+    guild: Guild,
+}
+
+impl Discord {
+    /// One Gateway event. Ends the session when the bot cannot read the channel.
+    #[expect(clippy::too_many_arguments, reason = "the session's state, passed down to keep the session short")]
+    fn dispatch(&self, ctx: &Ctx, target: &Target, bot: &Bot, room: &mut Room, event: &str, d: &Value, connected: &mut bool) -> Result<(), End> {
+        let here = d["channel_id"].as_str() == Some(target.id.as_str());
+        let guild_id = Some(room.guild_id.as_str());
+        match event {
+            "READY" => {
+                *self.me.lock() = d["user"]["id"].as_str().unwrap_or_default().to_string();
+                if !d["guilds"].as_array().into_iter().flatten().any(|g| g["id"].as_str() == guild_id) {
+                    return Err(End::Fatal(t("discord.notInServer", &[("bot", &bot.name)])));
+                }
+            }
+            "GUILD_CREATE" if d["id"].as_str() == guild_id => {
+                room.guild = Guild::from(d);
+                if !room.guild.channels.contains_key(&target.id) {
+                    return Err(End::Fatal(t("discord.noChannel", &[("bot", &bot.name)])));
+                }
+                report_connected(ctx, Platform::Discord, "Discord", &target.label, connected);
+            }
+            "GUILD_ROLE_CREATE" | "GUILD_ROLE_UPDATE" if d["guild_id"].as_str() == guild_id => room.guild.update_roles(std::slice::from_ref(&d["role"])),
+            "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "THREAD_CREATE" | "THREAD_UPDATE" => {
+                if let (Some(id), Some(name)) = (d["id"].as_str(), d["name"].as_str()) {
+                    room.guild.channels.insert(id.into(), name.into());
+                }
+            }
+            "MESSAGE_CREATE" if here => {
+                let me = self.me.lock().clone();
+                if let Some(m) = render(d, &room.guild, &me, ctx.read(|s| s.discord.base.hide_badges)) {
+                    ctx.msg(m);
+                }
+            }
+            "MESSAGE_DELETE" if here => {
+                if let Some(id) = d["id"].as_str() {
+                    ctx.emit(Ev::Remove(Removal::Ids { platform: Platform::Discord, ids: vec![id.into()] }));
+                }
+            }
+            "MESSAGE_DELETE_BULK" if here => {
+                let ids = d["ids"].as_array().into_iter().flatten().filter_map(|i| i.as_str().map(String::from)).collect();
+                ctx.emit(Ev::Remove(Removal::Ids { platform: Platform::Discord, ids }));
+            }
+            _ => {}
+        }
+        Ok(())
+    }
 }
 
 /// The Gateway's close codes: some mean the user has to change something.
-fn close_reason(code: u16) -> Result<Again, String> {
+fn close_reason(code: u16) -> End {
     match code {
-        4004 => Err(t("discord.badToken", &[])),
-        4014 => Err(t("discord.intentOff", &[])),
+        4004 => End::Fatal(t("discord.badToken", &[])),
+        4014 => End::Fatal(t("discord.intentOff", &[])),
         // Rate limited or a session problem: start over in a while.
-        _ => Ok(Again::Later),
+        _ => End::Lost,
     }
 }
 
@@ -657,7 +591,7 @@ mod tests {
         let names: Vec<String> = text_channels(&list, "g", "Guild").into_iter().map(|c| c.name).collect();
         assert_eq!(names, ["news", "rules", "Voice", "chat"]);
         assert!(invite_url("123").contains("client_id=123") && invite_url("123").contains("permissions=68608"));
-        assert_eq!(close_reason(4014), Err(t("discord.intentOff", &[])));
-        assert_eq!(close_reason(1001), Ok(Again::Later));
+        assert_eq!(close_reason(4014), End::Fatal(t("discord.intentOff", &[])));
+        assert_eq!(close_reason(1001), End::Lost);
     }
 }

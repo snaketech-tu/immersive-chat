@@ -11,7 +11,7 @@
 //! `LIVE_SECONDS` sets how long to listen (default 60, Bilibili 120).
 #![expect(clippy::print_stdout, reason = "the report is the point of these tests")]
 
-use super::{bilibili::Bilibili, chzzk::Chzzk, fetch_json, soop::Soop, End, Source};
+use super::{bilibili::Bilibili, chzzk::Chzzk, fetch_json, soop::Soop, End, Source, Target};
 use crate::hub::{Ctx, Ev};
 use crate::model::Kind;
 use crate::settings::Settings;
@@ -26,14 +26,14 @@ fn listen_for(default_secs: u64) -> Duration {
 
 /// The channel from the environment, or else the first of `found` that the lookup accepts
 /// (popular channels can be limited to their country, for example).
-async fn pick<S: Source>(var: &str, found: Option<Vec<String>>) -> String {
+async fn pick<S: Source>(source: &S, var: &str, found: Option<Vec<String>>) -> String {
     if let Ok(c) = std::env::var(var) {
         if !c.trim().is_empty() {
             return c.trim().to_string();
         }
     }
     for c in found.unwrap_or_default().into_iter().take(10) {
-        match S::lookup(&c).await {
+        match source.lookup(&c).await {
             Ok(_) => return c,
             Err(e) => println!("  skipping {c}: {e}"),
         }
@@ -43,14 +43,14 @@ async fn pick<S: Source>(var: &str, found: Option<Vec<String>>) -> String {
 
 /// Look up `channel`, connect, and listen. Fails unless the chat accepted the connection
 /// and at least one chat message arrived.
-async fn run<S: Source>(channel: &str, listen: Duration) {
+async fn run<S: Source>(source: &S, channel: &str, listen: Duration) {
     println!("{}: channel {channel}", S::NAME);
-    let info = S::lookup(channel).await.unwrap_or_else(|e| panic!("{}: lookup failed: {e}", S::NAME));
+    let info = source.lookup(channel).await.unwrap_or_else(|e| panic!("{}: lookup failed: {e}", S::NAME));
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let ctx = Ctx { tx, settings: Arc::new(RwLock::new(Settings::default())) };
-    let mut wake = crate::power::subscribe();
     let mut connected = false;
-    let end = tokio::time::timeout(listen, S::session(&ctx, channel, &info, &mut connected, &mut wake)).await;
+    let target = Target::same(channel.to_string());
+    let end = tokio::time::timeout(listen, source.session(&ctx, &target, &info, &mut connected)).await;
     let (mut chat, mut events, mut system) = (0, 0, 0);
     while let Ok(ev) = rx.try_recv() {
         if let Ev::Msg(m) = ev {
@@ -71,12 +71,13 @@ async fn run<S: Source>(channel: &str, listen: Duration) {
     }
     let ended = match &end {
         Err(_) => "still connected".to_string(),
-        Ok(e) => format!("ended early: {e:?}"),
+        Ok(Err(e)) => format!("ended early: {e:?}"),
+        Ok(Ok(never)) => match *never {},
     };
     println!("{}: connected={connected}, {chat} chat messages, {events} other events, {system} notices, {ended}", S::NAME);
     assert!(connected, "{}: the chat never accepted the connection", S::NAME);
     assert!(chat > 0, "{}: connected, but no chat message arrived", S::NAME);
-    assert!(matches!(end, Err(_) | Ok(End::Moved)), "{}: the connection dropped", S::NAME);
+    assert!(matches!(end, Err(_) | Ok(Err(End::Now))), "{}: the connection dropped", S::NAME);
 }
 
 async fn json(url: &str) -> Option<Value> {
@@ -96,14 +97,14 @@ fn strings(v: &Value, path: &[&str]) -> Vec<String> {
 #[ignore = "needs the network and a live CHZZK channel"]
 async fn live_chzzk() {
     let found = json("https://api.chzzk.naver.com/service/v1/lives?size=10&sortType=POPULAR").await.map(|j| strings(&j["content"]["data"], &["channel", "channelId"]));
-    run::<Chzzk>(&pick::<Chzzk>("LIVE_CHZZK", found).await, listen_for(60)).await;
+    run(&Chzzk, &pick(&Chzzk, "LIVE_CHZZK", found).await, listen_for(60)).await;
 }
 
 #[tokio::test]
 #[ignore = "needs the network and a live SOOP channel"]
 async fn live_soop() {
     let found = json("https://live.sooplive.co.kr/api/main_broad_list_api.php?selectType=action&orderType=view_cnt&pageNo=1&lang=ko_KR").await.map(|j| strings(&j["broad"], &["user_id"]));
-    run::<Soop>(&pick::<Soop>("LIVE_SOOP", found).await, listen_for(60)).await;
+    run(&Soop, &pick(&Soop, "LIVE_SOOP", found).await, listen_for(60)).await;
 }
 
 #[tokio::test]
@@ -118,7 +119,7 @@ async fn live_bilibili() {
             found.extend(strings(&j["data"], &["roomid"]));
         }
     }
-    run::<Bilibili>(&pick::<Bilibili>("LIVE_BILIBILI", Some(found)).await, listen_for(120)).await;
+    run(&Bilibili, &pick(&Bilibili, "LIVE_BILIBILI", Some(found)).await, listen_for(120)).await;
 }
 
 /// The viewer counter against popular live channels: every source that offers a count must
@@ -134,7 +135,9 @@ async fn live_viewers() {
     for c in first(json("https://api.chzzk.naver.com/service/v1/lives?size=10&sortType=POPULAR").await.map(|j| strings(&j["content"]["data"], &["channel", "channelId"]))) {
         let r = viewers::chzzk(&c).await;
         println!("CHZZK {c}: {r:?}");
-        if !matches!(r, Ok(Some(_))) {
+        // Streams limited to Korea give no count abroad either (live_chzzk skips them too).
+        let korea_only = r.as_ref().is_err_and(|e| *e == crate::i18n::t("source.krOnly", &[]));
+        if !korea_only && !matches!(r, Ok(Some(_))) {
             missing.push(format!("CHZZK {c}"));
         }
     }
