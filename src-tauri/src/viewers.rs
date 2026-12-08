@@ -5,10 +5,10 @@
 //! Bilibili is left out: it only publishes a "popularity" score, not people watching.
 
 use crate::http::client;
+use crate::model::{PerPlatform, Platform};
 use crate::platforms::kick::BrowserJson;
 use crate::twitch::api::Helix;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
 use parking_lot::Mutex;
 use std::time::{Duration, Instant};
 
@@ -28,8 +28,8 @@ pub struct Targets {
     pub soop: Option<String>,
 }
 
-/// Viewer counts by platform key ("twitch", "youtube" …), only for channels that are live.
-pub type Counts = BTreeMap<&'static str, u64>;
+/// Viewer counts, only for channels that are live.
+pub type Counts = PerPlatform<Option<u64>>;
 
 /// What one source answered: a count, offline (None), or a failed request.
 type Answer = Option<Result<Option<u64>, String>>;
@@ -58,23 +58,20 @@ pub async fn fetch(t: Targets, before: &Counts) -> Counts {
         Some(get(&format!("https://chapi.sooplive.co.kr/api/{channel}/station")).await.map(|j| soop_count(&j)))
     };
     let (tw, yt, ki, ch, so) = tokio::join!(twitch, youtube, kick, chzzk, soop);
-    merge([("twitch", tw), ("youtube", yt), ("kick", ki), ("chzzk", ch), ("soop", so)], before)
+    merge([(Platform::Twitch, tw), (Platform::Youtube, yt), (Platform::Kick, ki), (Platform::Chzzk, ch), (Platform::Soop, so)], before)
 }
 
-fn merge(answers: [(&'static str, Answer); 5], before: &Counts) -> Counts {
-    let mut out = Counts::new();
-    for (k, a) in answers {
-        let n = match a {
+fn merge(answers: [(Platform, Answer); 5], before: &Counts) -> Counts {
+    let mut out = Counts::default();
+    for (p, a) in answers {
+        out[p] = match a {
             None | Some(Ok(None)) => None,
             Some(Ok(Some(n))) => Some(n),
             Some(Err(e)) => {
-                log::debug!("viewers, {k}: {e}");
-                before.get(k).copied()
+                log::debug!("viewers, {}: {e}", p.name());
+                before[p]
             }
         };
-        if let Some(n) = n {
-            out.insert(k, n);
-        }
     }
     out
 }
@@ -210,11 +207,11 @@ mod tests {
 
     #[test]
     fn failed_requests_keep_the_last_count() {
-        let before: Counts = [("twitch", 10), ("youtube", 20), ("kick", 30)].into_iter().collect();
+        let before = Counts { twitch: Some(10), youtube: Some(20), kick: Some(30), ..Counts::default() };
         let now = merge(
-            [("twitch", Some(Ok(Some(11)))), ("youtube", Some(Err("timeout".into()))), ("kick", Some(Ok(None))), ("chzzk", Some(Err("x".into()))), ("soop", None)],
+            [(Platform::Twitch, Some(Ok(Some(11)))), (Platform::Youtube, Some(Err("timeout".into()))), (Platform::Kick, Some(Ok(None))), (Platform::Chzzk, Some(Err("x".into()))), (Platform::Soop, None)],
             &before,
         );
-        assert_eq!(now, [("twitch", 11), ("youtube", 20)].into_iter().collect::<Counts>());
+        assert_eq!(now, Counts { twitch: Some(11), youtube: Some(20), ..Counts::default() });
     }
 }

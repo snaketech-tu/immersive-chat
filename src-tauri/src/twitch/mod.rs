@@ -575,7 +575,7 @@ impl Twitch {
         }
         let us = &d.userstate;
         let mut msg = Message::new(Platform::Twitch, Kind::Chat, local_id);
-        msg.delivery = Some(Delivery::Pending);
+        msg.delivery = Delivery::Pending;
         msg.login.clone_from(&login);
         msg.display_name = us.get("display-name").cloned().filter(|x| !x.is_empty()).unwrap_or(login.clone());
         msg.color = readable(us.get("color").map_or("", String::as_str), &login);

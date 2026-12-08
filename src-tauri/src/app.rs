@@ -2,6 +2,8 @@
 //! channels the pages use, Twitch login, and wiring the chat sources to the UI.
 
 use crate::focus::{self, Hwnd};
+use crate::ipc::{Scroll, ScrollEnd};
+use crate::pages::{Avatar, BusyHotkey, ChatState, DiscordBot, DiscordState, Event, History, MaxLength, ReplyOpen, User as PageUser, View, YoutubeState};
 use crate::hub::{Ctx, Ev, Hub};
 use crate::i18n::{self, t};
 use crate::model::{Platform, Removal, SourceState};
@@ -155,41 +157,39 @@ impl App {
         self.handle.get_webview_window(label)
     }
 
-    pub(crate) fn emit(&self, ev: &str, payload: impl serde::Serialize + Clone) {
-        let _ = self.handle.emit(ev, payload);
+    pub(crate) fn emit(&self, ev: &Event) {
+        let (name, payload) = ev.split();
+        let _ = self.handle.emit(&name, payload);
     }
 
-    pub(crate) fn view(&self) -> Value {
+    pub(crate) fn view(&self) -> View {
         let s = self.settings();
         let theme = themes::find_theme(&s.theme, &s.themes);
-        json!({ "settings": s, "themeCss": themes::theme_css(&theme), "theme": theme })
+        View { settings: s, theme }
     }
 
-    pub(crate) fn state(&self) -> Value {
-        let p = self.hub.status.lock().clone();
-        let active = p.iter().filter(|(_, s)| s.state != SourceState::Off).count();
-        let user = self.login.lock().as_ref().map(|(_, u)| json!({ "login": u.login }));
+    pub(crate) fn state(&self) -> ChatState {
+        let platforms = self.hub.status.lock().clone();
         let yt = self.ytweb.account();
-        json!({
-            "platforms": p,
-            "user": user,
-            "canSend": self.twitch.can_send(),
-            "twitchChannel": self.twitch.channel(),
-            "anyActive": active > 0,
-            "activeCount": active,
-            "youtube": { "loggedIn": yt.logged_in, "account": yt.handle, "canSend": self.ytweb.can_send() },
-            "discord": self.discord_state(),
-            "maxLength": { "twitch": MAX_MESSAGE_LENGTH, "youtube": crate::ytweb::MAX_LENGTH, "discord": discord::MAX_LENGTH },
-            "viewers": *self.hub.viewers.lock(),
-        })
+        ChatState {
+            active_count: platforms.iter().filter(|(_, s)| s.state != SourceState::Off).count() as u32,
+            platforms,
+            user: self.login.lock().as_ref().map(|(_, u)| PageUser { login: u.login.clone() }),
+            can_send: self.twitch.can_send(),
+            twitch_channel: self.twitch.channel(),
+            youtube: YoutubeState { logged_in: yt.logged_in, account: yt.handle, can_send: self.ytweb.can_send() },
+            discord: self.discord_state(),
+            max_length: MaxLength { twitch: MAX_MESSAGE_LENGTH as u32, youtube: crate::ytweb::MAX_LENGTH as u32, discord: discord::MAX_LENGTH as u32 },
+            viewers: self.hub.viewers.lock().clone(),
+        }
     }
 
-    /// The Discord bot as the pages see it: never the token itself.
-    pub(crate) fn discord_state(&self) -> Value {
-        let connected = self.hub.state(Platform::Discord) == SourceState::Connected;
-        match self.discord.bot() {
-            Some(b) => json!({ "bot": b.name, "appId": b.app_id, "intent": b.intent, "inviteUrl": b.invite_url(), "canSend": connected, "channel": self.settings().discord.channel_name }),
-            None => json!({ "bot": null, "canSend": false }),
+    pub(crate) fn discord_state(&self) -> DiscordState {
+        let bot = self.discord.bot().map(|b| DiscordBot { invite_url: b.invite_url(), name: b.name, app_id: b.app_id, intent: b.intent });
+        DiscordState {
+            can_send: bot.is_some() && self.hub.state(Platform::Discord) == SourceState::Connected,
+            bot,
+            channel: self.settings().discord.channel_name,
         }
     }
 
@@ -235,7 +235,7 @@ impl App {
     fn clear_chat(&self, platform: Platform) {
         let r = Removal::All { platform };
         self.hub.remove(&r);
-        self.emit("chat:remove", r);
+        self.emit(&Event::Remove(r));
     }
 
     fn start(&self, p: Platform) {
@@ -321,7 +321,7 @@ impl App {
             changed
         };
         if changed {
-            self.emit("chat:state", self.state());
+            self.emit(&Event::State(self.state()));
         }
     }
 
@@ -344,7 +344,7 @@ impl App {
         if changed {
             self.auth_failures.store(0, Ordering::Relaxed);
             self.restart(Platform::Twitch);
-            self.emit("chat:state", self.state());
+            self.emit(&Event::State(self.state()));
             self.update_tray();
         }
     }
@@ -402,7 +402,7 @@ impl App {
         if failures >= 3 {
             self.system(&t("twitch.chatRefused", &[]));
             self.start_twitch_as(true);
-            self.emit("chat:state", self.state());
+            self.emit(&Event::State(self.state()));
             return;
         }
         if failures == 1 {
@@ -570,7 +570,7 @@ impl App {
                 focus::restore(back_to, false);
             }
         }
-        self.emit("overlay:edit-mode", on);
+        self.emit(&Event::EditMode(on));
         self.update_tray();
     }
 
@@ -619,11 +619,11 @@ impl App {
             ui.reply_height
         };
         self.place_reply(if height > 0.0 { height } else { 120.0 });
-        self.emit("reply:open", json!({ "targets": self.hub.reply_targets(), "held": self.hub.held_pending(), "state": self.state() }));
+        self.emit(&Event::ReplyOpen(ReplyOpen { targets: self.hub.reply_targets(), held: self.hub.held_pending(), state: self.state() }));
         let _ = w.show();
         let _ = w.set_focus();
         focus::bring_to_front(own);
-        self.emit("overlay:reply-mode", json!({ "active": true }));
+        self.emit(&Event::ReplyMode(true));
     }
 
     pub(crate) fn close_reply(&self, restore_focus: bool) {
@@ -635,8 +635,8 @@ impl App {
             ui.reply_open = false;
             std::mem::take(&mut ui.game_hwnd)
         };
-        self.emit("overlay:reply-mode", json!({ "active": false }));
-        self.emit("reply:closed", ());
+        self.emit(&Event::ReplyMode(false));
+        self.emit(&Event::ReplyClosed);
         // Hand the focus back while the reply box still has it: Windows only lets the
         // foreground program choose the next foreground window.
         if restore_focus && self.settings().general.restore_focus && game != 0 {
@@ -655,7 +655,7 @@ impl App {
             let _ = w.show();
             let _ = w.set_focus();
             if let Some(tab) = tab {
-                self.emit("settings:tab", tab);
+                self.emit(&Event::SettingsTab(tab.into()));
             }
             return;
         }
@@ -723,7 +723,7 @@ impl App {
         let _ = self.handle.global_shortcut().unregister_all();
     }
 
-    pub(crate) fn register_hotkeys(&self) -> Vec<Value> {
+    pub(crate) fn register_hotkeys(&self) -> Vec<BusyHotkey> {
         self.end_history(false);
         let gs = self.handle.global_shortcut();
         let _ = gs.unregister_all();
@@ -736,7 +736,7 @@ impl App {
             }
             match to_shortcut(accel) {
                 Some(sc) if gs.register(sc).is_ok() => list.push((sc, name)),
-                _ => failed.push(json!({ "name": name, "accel": accel })),
+                _ => failed.push(BusyHotkey { name: name.into(), accel: accel.clone() }),
             }
         }
         *self.shortcuts.lock() = list;
@@ -744,12 +744,12 @@ impl App {
     }
 
     /// Tell the user in the overlay when a hotkey could not be registered.
-    fn report_hotkeys(&self, failed: &[Value]) {
+    fn report_hotkeys(&self, failed: &[BusyHotkey]) {
         if failed.is_empty() {
             return;
         }
         log::warn!("hotkeys already in use: {failed:?}");
-        let keys: Vec<&str> = failed.iter().filter_map(|f| f["accel"].as_str()).collect();
+        let keys: Vec<&str> = failed.iter().map(|f| f.accel.as_str()).collect();
         self.system(&t("hotkeys.busy", &[("keys", &keys.join(", "))]));
     }
 
@@ -771,13 +771,13 @@ impl App {
             }
             Some(key) if key.starts_with("history:") => {
                 let p = match key {
-                    "history:older" => json!({ "page": -1 }),
-                    "history:newer" => json!({ "page": 1 }),
-                    "history:oldest" => json!({ "to": "oldest" }),
-                    "history:newest" => json!({ "to": "newest" }),
+                    "history:older" => Scroll::Page { page: -1 },
+                    "history:newer" => Scroll::Page { page: 1 },
+                    "history:oldest" => Scroll::To { to: ScrollEnd::Oldest },
+                    "history:newest" => Scroll::To { to: ScrollEnd::Newest },
                     _ => return self.end_history(false),
                 };
-                self.emit("overlay:scroll", p);
+                self.emit(&Event::Scroll(p));
                 self.arm_history_timer();
             }
             _ => {}
@@ -800,7 +800,7 @@ impl App {
         }
         self.ui.lock().history = true;
         self.sync_history_keys();
-        self.emit("overlay:history", json!({ "active": true }));
+        self.emit(&Event::History(History { active: true, keep_view: false }));
         self.arm_history_timer();
     }
 
@@ -815,7 +815,7 @@ impl App {
             ui.history_gen += 1;
         }
         self.sync_history_keys();
-        self.emit("overlay:history", json!({ "active": false, "keepView": keep_view }));
+        self.emit(&Event::History(History { active: false, keep_view }));
     }
 
     /// Register the scroll keys while the history is open, and only then. This runs apart
@@ -917,7 +917,7 @@ impl App {
 
     fn set_update(&self, u: Option<Update>) {
         (*self.update.lock()).clone_from(&u);
-        self.emit("app:update", u);
+        self.emit(&Event::Update(u));
         self.update_tray();
     }
 
@@ -1282,7 +1282,7 @@ fn spawn_event_loop(app: Shared, mut rx: mpsc::UnboundedReceiver<Ev>) {
                         app.auth_failures.store(0, Ordering::Relaxed);
                     }
                     app.hub.set_status(p, s);
-                    app.emit("chat:state", app.state());
+                    app.emit(&Event::State(app.state()));
                     let me = Arc::clone(&app);
                     let _ = app.handle.run_on_main_thread(move || me.update_tray());
                 }
@@ -1291,38 +1291,38 @@ fn spawn_event_loop(app: Shared, mut rx: mpsc::UnboundedReceiver<Ev>) {
                     match app.ytweb.match_echo(&mut m) {
                         crate::ytweb::Echo::Confirmed(d) => {
                             app.hub.delivery(&d);
-                            app.emit("chat:delivery", d);
+                            app.emit(&Event::Delivery(d));
                             continue;
                         }
                         crate::ytweb::Echo::Late(local) => {
                             let r = Removal::Ids { platform: Platform::Youtube, ids: vec![local] };
                             app.hub.remove(&r);
-                            app.emit("chat:remove", r);
+                            app.emit(&Event::Remove(r));
                         }
                         crate::ytweb::Echo::None => {}
                     }
                     // (Bound first, so the settings are not locked while the pages are told.)
                     let shown = { let s = app.settings.read(); app.hub.accept(m, &s) };
                     if let Some(m) = shown {
-                        app.emit("chat:message", m);
+                        app.emit(&Event::Message(m));
                     }
                 }
                 Ev::Remove(r) => {
                     app.hub.remove(&r);
-                    app.emit("chat:remove", r);
+                    app.emit(&Event::Remove(r));
                 }
                 Ev::Delivery(d) => {
                     app.hub.delivery(&d);
-                    app.emit("chat:delivery", d);
+                    app.emit(&Event::Delivery(d));
                 }
                 Ev::Held(u) => {
                     // Shown once: our own decision and Twitch's report of it both arrive.
                     if app.hub.held(&u) {
-                        app.emit("chat:held", u);
+                        app.emit(&Event::Held(u));
                     }
                 }
-                Ev::Avatar { platform, login, url } => app.emit("chat:avatar", json!({ "platform": platform, "login": login, "url": url })),
-                Ev::Emotes => app.emit("chat:emotes", ()),
+                Ev::Avatar { platform, login, url } => app.emit(&Event::Avatar(Avatar { platform, login, url })),
+                Ev::Emotes => app.emit(&Event::Emotes),
                 Ev::TwitchAuthFailed => {
                     let me = Arc::clone(&app);
                     tokio::spawn(async move { me.on_twitch_auth_failed().await });
@@ -1470,7 +1470,7 @@ fn setup(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let weak = Arc::downgrade(&app);
     app.ytweb.on_change(Arc::new(move || {
         if let Some(me) = weak.upgrade() {
-            me.emit("chat:state", me.state());
+            me.emit(&Event::State(me.state()));
         }
     }));
     handle.manage(Arc::clone(&app));

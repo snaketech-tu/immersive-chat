@@ -1,0 +1,25 @@
+{
+  "path": [
+    "src-ui",
+    "ui",
+    "src-tauri/src"
+  ],
+  "ignore": [
+    "**/bindings/**",
+    "**/ui/js/**",
+    "**/*.json",
+    "**/node_modules/**"
+  ],
+  "format": [
+    "typescript",
+    "rust",
+    "markup",
+    "css"
+  ],
+  "minTokens": 60,
+  "threshold": 1,
+  "reporters": [
+    "console",
+    "threshold"
+  ]
+}

@@ -117,7 +117,7 @@ pub fn refusal_reason(msg_id: &str, text: &str) -> String {
         other => other,
     };
     let key = format!("refusal.{key}");
-    if crate::i18n::strings()["de"].get(&key).is_some() {
+    if crate::i18n::strings()["de"].contains_key(&key) {
         t(&key, &[])
     } else if text.is_empty() {
         t("refusal.generic", &[])

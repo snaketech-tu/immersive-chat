@@ -1,0 +1,6 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["src-ui/overlay.ts", "src-ui/reply.ts", "src-ui/settings.ts", "src-ui/setup.ts"],
+  "project": ["src-ui/**/*.ts"],
+  "ignore": ["src-ui/bindings/**"]
+}
