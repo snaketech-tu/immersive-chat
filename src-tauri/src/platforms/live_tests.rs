@@ -135,7 +135,9 @@ async fn live_viewers() {
     for c in first(json("https://api.chzzk.naver.com/service/v1/lives?size=10&sortType=POPULAR").await.map(|j| strings(&j["content"]["data"], &["channel", "channelId"]))) {
         let r = viewers::chzzk(&c).await;
         println!("CHZZK {c}: {r:?}");
-        if !matches!(r, Ok(Some(_))) {
+        // Streams limited to Korea give no count abroad either (live_chzzk skips them too).
+        let korea_only = r.as_ref().is_err_and(|e| *e == crate::i18n::t("source.krOnly", &[]));
+        if !korea_only && !matches!(r, Ok(Some(_))) {
             missing.push(format!("CHZZK {c}"));
         }
     }
