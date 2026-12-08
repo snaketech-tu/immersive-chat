@@ -3,16 +3,16 @@
 use crate::http::client;
 use crate::hub::{Ctx, Ev};
 use crate::i18n::t;
-use crate::model::{SourceState, now_ms, unique_id, Badge, Kind, Message, Platform, Removal, ReplyInfo};
+use super::{report_connected, End, Session, Source, Target};
+use crate::model::{now_ms, unique_id, Badge, Kind, Message, Platform, Removal, ReplyInfo};
 use crate::text::{readable, strip_kick_emotes, tokenize_kick};
 use futures_util::future::BoxFuture;
-use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use parking_lot::Mutex;
 use std::time::Duration;
-use tokio::task::JoinHandle;
+use crate::ws::{Data, Socket};
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 
 /// Kick's public Pusher app keys, the one in use first. Kick switched off 32cbd69e4b950bf97679 in
@@ -145,70 +145,58 @@ pub fn handle_event(event_name: &str, data: &Value, info: &Info, hide_badges: bo
 
 #[derive(Default)]
 pub struct Kick {
-    task: Mutex<Option<JoinHandle<()>>>,
     pub browser_json: Mutex<Option<BrowserJson>>,
 }
 
-impl Kick {
-    pub fn stop(&self) {
-        if let Some(t) = self.task.lock().take() {
-            t.abort();
-        }
+impl Source for Kick {
+    const PLATFORM: Platform = Platform::Kick;
+    const NAME: &'static str = "Kick";
+    type Info = Info;
+
+    async fn lookup(&self, channel: &str) -> Result<Info, String> {
+        let fallback = self.browser_json.lock().clone();
+        lookup(channel, fallback.as_ref()).await
     }
 
-    pub fn start(self: &Arc<Self>, ctx: Ctx) {
-        self.stop();
-        let channel = ctx.settings().kick.channel;
-        if channel.is_empty() {
-            ctx.status(Platform::Kick, SourceState::Off, "", "");
-            return;
-        }
-        let fallback = self.browser_json.lock().clone();
-        let t = tokio::spawn(async move {
-            let mut retries = 0u32;
-            let mut wake = crate::power::subscribe();
-            let mut info: Option<Info> = None;
-            // The last lookup problem shown in the overlay, so it appears once and not on every retry.
-            let mut shown = String::new();
-            loop {
-                if shown.is_empty() {
-                    ctx.status(Platform::Kick, SourceState::Connecting, "", channel.clone());
-                }
-                if info.is_none() {
-                    match lookup(&channel, fallback.as_ref()).await {
-                        Ok(i) => {
-                            info = Some(i);
-                            shown.clear();
-                        }
-                        Err(e) => report(&ctx, &channel, e, &mut shown),
+    async fn session(&self, ctx: &Ctx, target: &Target, info: &Info, connected: &mut bool) -> Session {
+        let mut ws = Socket::open("Kick", &pusher_url(), &[]).await?;
+        // Pusher's activity timeout is 120 s; it pings us, and we ping every minute.
+        ws.keepalive(Duration::from_secs(60), pusher("pusher:ping", &json!({})), 1);
+        loop {
+            let Data::Text(text) = ws.next().await? else { continue };
+            let Ok(msg) = serde_json::from_str::<Value>(&text) else { continue };
+            let name = msg["event"].as_str().unwrap_or_default();
+            let data = match &msg["data"] {
+                Value::String(s) => serde_json::from_str(s).unwrap_or(Value::String(s.clone())),
+                v => v.clone(),
+            };
+            match name {
+                "pusher:connection_established" => {
+                    for ch in [format!("chatrooms.{}.v2", info.chatroom_id), format!("channel.{}", info.channel_id)] {
+                        ws.send(pusher("pusher:subscribe", &json!({ "auth": "", "channel": ch }))).await?;
                     }
                 }
-                if let Some(i) = &info {
-                    if session(&ctx, &channel, i, &mut retries, &mut wake).await {
-                        retries = 0;
-                        continue; // woke from sleep: reconnect right away
+                "pusher_internal:subscription_succeeded" => report_connected(ctx, Platform::Kick, "Kick", &target.label, connected),
+                "pusher:ping" => ws.send(pusher("pusher:pong", &json!({}))).await?,
+                "pusher:error" => {
+                    log::warn!("Kick: {}", data["message"]);
+                    if data["code"].as_u64() == Some(PUSHER_UNKNOWN_KEY) {
+                        PUSHER_KEY.fetch_add(1, Ordering::Relaxed);
+                        return Err(End::Lost); // reconnect with the next key
                     }
-                    ctx.status(Platform::Kick, SourceState::Disconnected, "", channel.clone());
                 }
-                let delay = Duration::from_millis((2000u64 << retries.min(5)).min(60_000));
-                retries += 1;
-                tokio::select! {
-                    () = tokio::time::sleep(delay) => {}
-                    Ok(()) = wake.recv() => retries = 0,
+                _ => {
+                    if let Some(ev) = handle_event(name, &data, info, ctx.read(|s| s.kick.hide_badges)) {
+                        ctx.emit(ev);
+                    }
                 }
             }
-        });
-        *self.task.lock() = Some(t);
+        }
     }
 }
 
-/// Show a lookup problem in the status line, and once in the overlay.
-fn report(ctx: &Ctx, channel: &str, e: String, shown: &mut String) {
-    ctx.status(Platform::Kick, SourceState::Error, e.clone(), channel);
-    if *shown != e {
-        ctx.system(Platform::Kick, t("kick.error", &[("error", &e)]));
-        *shown = e;
-    }
+fn pusher(event: &str, data: &Value) -> WsMessage {
+    WsMessage::Text(json!({ "event": event, "data": data }).to_string().into())
 }
 
 pub async fn lookup(slug: &str, fallback: Option<&BrowserJson>) -> Result<Info, String> {
@@ -232,80 +220,6 @@ pub async fn lookup(slug: &str, fallback: Option<&BrowserJson>) -> Result<Info, 
         return parse_channel(&j);
     }
     Err(t("kick.notFound", &[("channel", slug)]))
-}
-
-/// Runs one socket. Returns true when it ended because the PC woke up.
-async fn session(ctx: &Ctx, channel: &str, info: &Info, retries: &mut u32, wake: &mut tokio::sync::broadcast::Receiver<()>) -> bool {
-    let ws = match crate::http::ws_connect(&pusher_url()).await {
-        Ok(ws) => ws,
-        Err(e) => {
-            log::warn!("Kick: {e}");
-            return false;
-        }
-    };
-    let (mut write, mut read) = ws.split();
-    let mut connected = false;
-    // Pusher's activity timeout is 120 s; it pings us, and we ping when it's quiet.
-    let mut ping = tokio::time::interval(Duration::from_secs(60));
-    ping.tick().await;
-    let mut ping_open = false;
-    loop {
-        let frame = tokio::select! {
-            f = read.next() => f,
-            _ = ping.tick() => {
-                if ping_open { return false; }
-                ping_open = true;
-                let _ = write.send(WsMessage::Text(json!({ "event": "pusher:ping", "data": {} }).to_string().into())).await;
-                continue;
-            }
-            Ok(()) = wake.recv() => return true,
-        };
-        let text = match frame {
-            Some(Ok(WsMessage::Text(t))) => t,
-            Some(Ok(WsMessage::Close(_)) | Err(_)) | None => return false,
-            _ => continue,
-        };
-        ping_open = false;
-        let Ok(msg) = serde_json::from_str::<Value>(text.as_str()) else { continue };
-        let name = msg["event"].as_str().unwrap_or_default();
-        let data = match &msg["data"] {
-            Value::String(s) => serde_json::from_str(s).unwrap_or(Value::String(s.clone())),
-            v => v.clone(),
-        };
-        match name {
-            "pusher:connection_established" => {
-                for ch in [format!("chatrooms.{}.v2", info.chatroom_id), format!("channel.{}", info.channel_id)] {
-                    let sub = json!({ "event": "pusher:subscribe", "data": { "auth": "", "channel": ch } });
-                    let _ = write.send(WsMessage::Text(sub.to_string().into())).await;
-                }
-            }
-            "pusher_internal:subscription_succeeded" => {
-                if !connected {
-                    connected = true;
-                    *retries = 0;
-                    ctx.status(Platform::Kick, SourceState::Connected, "", channel);
-                    ctx.system(Platform::Kick, t("kick.connected", &[("channel", channel)]));
-                }
-            }
-            "pusher:ping" => {
-                let _ = write.send(WsMessage::Text(json!({ "event": "pusher:pong", "data": {} }).to_string().into())).await;
-            }
-            "pusher:pong" => {}
-            "pusher:error" => {
-                log::warn!("Kick: {}", data["message"]);
-                if data["code"].as_u64() == Some(PUSHER_UNKNOWN_KEY) {
-                    PUSHER_KEY.fetch_add(1, Ordering::Relaxed);
-                    return false; // reconnect with the next key
-                }
-            }
-            _ => {
-                let hide = ctx.read(|s| s.kick.hide_badges);
-                if let Some(ev) = handle_event(name, &data, info, hide) {
-                    ctx.emit(ev);
-                }
-            }
-        }
-    }
 }
 
 #[cfg(test)]

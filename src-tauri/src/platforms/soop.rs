@@ -4,15 +4,14 @@
 //! Packets: ESC TAB, a 4-digit service code, the 6-digit body length, "00", then the body:
 //! fields that each start with a form feed (0x0c).
 
-use super::{report_connected, End, Source};
+use super::{report_connected, Session, Source, Target};
 use crate::hub::Ctx;
 use crate::i18n::t;
 use crate::model::{unique_id, Badge, Kind, Message, Platform};
 use crate::text::{group_digits, readable};
-use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use std::time::Duration;
-use tokio::sync::broadcast::Receiver;
+use crate::ws::{Data, Socket};
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 
 pub struct Soop;
@@ -68,7 +67,7 @@ impl Source for Soop {
     const NAME: &'static str = "SOOP";
     type Info = Info;
 
-    async fn lookup(channel: &str) -> Result<Info, String> {
+    async fn lookup(&self, channel: &str) -> Result<Info, String> {
         let url = format!("https://live.sooplive.co.kr/afreeca/player_live_api.php?bjid={channel}");
         let body = format!("bid={channel}&type=live&pwd=&player_type=html5&stream_type=common&quality=HD&mode=landing&from_api=0&is_revive=false");
         let res = crate::http::client()
@@ -85,53 +84,22 @@ impl Source for Soop {
         parse_channel(&res.json::<Value>().await.map_err(|e| e.to_string())?, channel)
     }
 
-    async fn session(ctx: &Ctx, channel: &str, info: &Info, connected: &mut bool, wake: &mut Receiver<()>) -> End {
-        let ws = match crate::http::ws_connect_with(&info.url, &[("Sec-WebSocket-Protocol", "chat"), ("Origin", "https://play.sooplive.co.kr")]).await {
-            Ok(ws) => ws,
-            Err(e) => {
-                log::warn!("SOOP: {e}");
-                return End::Lost;
-            }
-        };
-        let (mut write, mut read) = ws.split();
+    async fn session(&self, ctx: &Ctx, target: &Target, info: &Info, connected: &mut bool) -> Session {
+        let mut ws = Socket::open("SOOP", &info.url, &[("Sec-WebSocket-Protocol", "chat"), ("Origin", "https://play.sooplive.co.kr")]).await?;
+        ws.keepalive(Duration::from_secs(60), WsMessage::Binary(packet(0, &[""]).into()), 3);
         // Log in as a guest, then join the chat room.
-        if write.send(WsMessage::Binary(packet(1, &["", "", "16", ""]).into())).await.is_err() {
-            return End::Lost;
-        }
-        let mut ping = tokio::time::interval(Duration::from_secs(60));
-        ping.tick().await;
-        let mut quiet_pings = 0;
+        ws.binary(packet(1, &["", "", "16", ""])).await?;
         loop {
-            let frame = tokio::select! {
-                f = read.next() => f,
-                _ = ping.tick() => {
-                    quiet_pings += 1;
-                    if quiet_pings > 3 { return End::Lost; }
-                    let _ = write.send(WsMessage::Binary(packet(0, &[""]).into())).await;
-                    continue;
-                }
-                Ok(()) = wake.recv() => return End::Woke,
+            let data = match ws.next().await? {
+                Data::Binary(b) => b,
+                Data::Text(t) => t.into_bytes(),
             };
-            let data = match frame {
-                Some(Ok(WsMessage::Binary(b))) => b.to_vec(),
-                Some(Ok(WsMessage::Text(t))) => t.as_bytes().to_vec(),
-                Some(Ok(WsMessage::Close(_)) | Err(_)) | None => return End::Lost,
-                _ => continue,
-            };
-            quiet_pings = 0;
             let Some((service, fields)) = parse(&data) else { continue };
             match service {
-                // Logged in: join the room.
-                1 => {
-                    let join = packet(2, &[&info.chat_no, "", "", "", "", ""]);
-                    if write.send(WsMessage::Binary(join.into())).await.is_err() {
-                        return End::Lost;
-                    }
-                }
-                2 => report_connected::<Soop>(ctx, channel, connected),
+                1 => ws.binary(packet(2, &[&info.chat_no, "", "", "", "", ""])).await?,
+                2 => report_connected(ctx, Platform::Soop, "SOOP", &target.label, connected),
                 _ => {
-                    let hide = ctx.read(|s| s.soop.hide_badges);
-                    if let Some(m) = handle(service, &fields, hide) {
+                    if let Some(m) = handle(service, &fields, ctx.read(|s| s.soop.hide_badges)) {
                         ctx.msg(m);
                     }
                 }

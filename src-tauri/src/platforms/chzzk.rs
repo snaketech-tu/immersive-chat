@@ -1,17 +1,16 @@
 //! CHZZK chat (Naver, Korea; read-only, anonymous) through the chat websocket that the
 //! CHZZK website uses. Not an official API, so a site change may need an update here.
 
-use super::{fetch_json, report_connected, End, Source};
+use super::{fetch_json, report_connected, End, Session, Source, Target};
 use crate::hub::{Ctx, Ev};
 use crate::i18n::t;
 use crate::model::{now_ms, Badge, Kind, Message, Platform, Removal};
 use crate::text::{readable, tokenize_by};
-use futures_util::{SinkExt, StreamExt};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::sync::LazyLock;
 use std::time::Duration;
-use tokio::sync::broadcast::Receiver;
+use crate::ws::{Data, Socket};
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 
 pub struct Chzzk;
@@ -62,7 +61,7 @@ impl Source for Chzzk {
     const NAME: &'static str = "CHZZK";
     type Info = Info;
 
-    async fn lookup(channel: &str) -> Result<Info, String> {
+    async fn lookup(&self, channel: &str) -> Result<Info, String> {
         let chat_channel_id = chat_channel(channel).await?;
         let url = format!("https://comm-api.game.naver.com/nng_main/v1/chats/access-token?channelId={chat_channel_id}&chatType=STREAMING");
         let j = fetch_json(&url, "CHZZK").await?;
@@ -70,71 +69,39 @@ impl Source for Chzzk {
         Ok(Info { chat_channel_id, token })
     }
 
-    async fn session(ctx: &Ctx, channel: &str, info: &Info, connected: &mut bool, wake: &mut Receiver<()>) -> End {
-        let ws = match crate::http::ws_connect_with(&server(&info.chat_channel_id), &[("Origin", "https://chzzk.naver.com")]).await {
-            Ok(ws) => ws,
-            Err(e) => {
-                log::warn!("CHZZK: {e}");
-                return End::Lost;
-            }
-        };
-        let (mut write, mut read) = ws.split();
+    async fn session(&self, ctx: &Ctx, target: &Target, info: &Info, connected: &mut bool) -> Session {
+        let mut ws = Socket::open("CHZZK", &server(&info.chat_channel_id), &[("Origin", "https://chzzk.naver.com")]).await?;
+        // The server pings every 20 s; we ping every minute too, and give up when that gets no answer.
+        ws.keepalive(Duration::from_secs(60), WsMessage::Text(json!({ "ver": "2", "cmd": 0 }).to_string().into()), 1);
         let hello = json!({
             "ver": "2", "cmd": 100, "svcid": "game", "cid": info.chat_channel_id, "tid": 1,
             "bdy": { "uid": null, "devType": 2001, "accTkn": info.token, "auth": "READ" },
         });
-        if write.send(WsMessage::Text(hello.to_string().into())).await.is_err() {
-            return End::Lost;
-        }
-        // The server pings every 20 s; when it is quiet for a minute we ping, and give up
-        // if that gets no answer either.
-        let mut quiet = tokio::time::interval(Duration::from_secs(60));
-        quiet.tick().await;
-        let mut ping_open = false;
+        ws.text(hello.to_string()).await?;
         // A new broadcast can get a new chat: check now and then whether it moved.
-        let mut recheck = tokio::time::interval(Duration::from_secs(180));
-        recheck.tick().await;
+        let mut recheck = tokio::time::interval_at(tokio::time::Instant::now() + MOVE_CHECK, MOVE_CHECK);
         loop {
-            let frame = tokio::select! {
-                f = read.next() => f,
-                _ = quiet.tick() => {
-                    if ping_open { return End::Lost; }
-                    ping_open = true;
-                    let _ = write.send(WsMessage::Text(json!({ "ver": "2", "cmd": 0 }).to_string().into())).await;
+            let data = tokio::select! {
+                d = ws.next() => d?,
+                _ = recheck.tick() => {
+                    if chat_channel(&target.id).await.is_ok_and(|id| id != info.chat_channel_id) {
+                        return Err(End::Now);
+                    }
                     continue;
                 }
-                _ = recheck.tick() => {
-                    match chat_channel(channel).await {
-                        Ok(id) if id != info.chat_channel_id => return End::Moved,
-                        _ => continue,
-                    }
-                }
-                Ok(()) = wake.recv() => return End::Woke,
             };
-            let text = match frame {
-                Some(Ok(WsMessage::Text(t))) => t,
-                Some(Ok(WsMessage::Close(_)) | Err(_)) | None => return End::Lost,
-                _ => continue,
-            };
-            ping_open = false;
-            quiet.reset();
-            let Ok(msg) = serde_json::from_str::<Value>(text.as_str()) else { continue };
+            let Data::Text(text) = data else { continue };
+            let Ok(msg) = serde_json::from_str::<Value>(&text) else { continue };
             match msg["cmd"].as_i64().unwrap_or(-1) {
                 // Server ping.
-                0 => {
-                    let _ = write.send(WsMessage::Text(json!({ "ver": "2", "cmd": 10000 }).to_string().into())).await;
+                0 => ws.text(json!({ "ver": "2", "cmd": 10000 }).to_string()).await?,
+                10100 if msg["retCode"].as_i64().unwrap_or(0) != 0 => {
+                    log::warn!("CHZZK: connect refused: {}", msg["retMsg"]);
+                    return Err(End::Lost);
                 }
-                // Connected.
-                10100 => {
-                    if msg["retCode"].as_i64().unwrap_or(0) != 0 {
-                        log::warn!("CHZZK: connect refused: {}", msg["retMsg"]);
-                        return End::Lost;
-                    }
-                    report_connected::<Chzzk>(ctx, channel, connected);
-                }
+                10100 => report_connected(ctx, Platform::Chzzk, "CHZZK", &target.label, connected),
                 cmd => {
-                    let hide = ctx.read(|s| s.chzzk.hide_badges);
-                    for ev in handle(cmd, &msg["bdy"], hide) {
+                    for ev in handle(cmd, &msg["bdy"], ctx.read(|s| s.chzzk.hide_badges)) {
                         ctx.emit(ev);
                     }
                 }
@@ -142,6 +109,8 @@ impl Source for Chzzk {
         }
     }
 }
+
+const MOVE_CHECK: Duration = Duration::from_secs(180);
 
 /// Profile and extras come as JSON inside a string.
 fn inner(v: &Value) -> Value {

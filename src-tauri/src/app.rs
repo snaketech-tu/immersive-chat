@@ -10,6 +10,7 @@ use crate::model::{Platform, Removal, SourceState};
 use crate::platforms::bilibili::Bilibili;
 use crate::platforms::chzzk::Chzzk;
 use crate::platforms::discord::{self, Discord};
+use crate::platforms::discordkit::DiscordKit;
 use crate::platforms::kick::{BrowserJson, Kick};
 use crate::platforms::soop::Soop;
 use crate::platforms::Runner;
@@ -104,15 +105,15 @@ pub struct App {
     pub(crate) hub: Hub,
     pub(crate) ctx: Ctx,
     pub(crate) twitch: Arc<Twitch>,
-    pub(crate) youtube: Arc<YouTube>,
-    pub(crate) kick: Arc<Kick>,
+    pub(crate) youtube: Runner<YouTube>,
+    pub(crate) kick: Runner<Kick>,
     pub(crate) chzzk: Runner<Chzzk>,
     pub(crate) soop: Runner<Soop>,
     pub(crate) bilibili: Runner<Bilibili>,
     /// Discord through the user's own bot (reads and replies), when there is one.
-    pub(crate) discord: Arc<Discord>,
+    pub(crate) discord: Runner<Discord>,
     /// Discord without a bot: Discord's Streamkit overlay in a hidden window (read-only).
-    pub(crate) discord_kit: Arc<crate::platforms::discordkit::DiscordKit>,
+    pub(crate) discord_kit: Runner<DiscordKit>,
     pub(crate) ui: Mutex<Ui>,
     /// Ask for the viewer counts now (the counter was turned on, a source connected).
     pub(crate) viewers_now: tokio::sync::Notify,
@@ -204,7 +205,7 @@ impl App {
         if self.discord.bot().is_some() || s.base.channel.is_empty() || s.guild.is_empty() {
             self.discord.start(self.ctx.clone());
         } else {
-            self.discord_kit.start(self.ctx.clone(), s.guild.clone(), s.base.channel.clone(), s.label(), false);
+            self.discord_kit.start(self.ctx.clone());
         }
     }
 
@@ -1436,8 +1437,7 @@ fn setup(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let (tx, rx) = mpsc::unbounded_channel();
     *crate::twitch::AVATAR_SINK.lock() = Some(tx.clone());
     let (save_tx, save_rx) = mpsc::unbounded_channel();
-    let kick = Arc::new(Kick::default());
-    *kick.browser_json.lock() = Some(browser_json(handle.clone()));
+    let kick = Runner::new(Kick { browser_json: Mutex::new(Some(browser_json(handle.clone()))) });
     let app: Shared = Arc::new(App {
         handle: handle.clone(),
         ctx: Ctx { tx, settings: Arc::clone(&settings) },
@@ -1447,13 +1447,13 @@ fn setup(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         login: Mutex::new(None),
         hub: Hub::default(),
         twitch: Arc::new(Twitch::default()),
-        youtube: Arc::new(YouTube::default()),
+        youtube: Runner::new(YouTube),
         kick,
-        chzzk: Runner::default(),
-        soop: Runner::default(),
-        bilibili: Runner::default(),
-        discord: Arc::new(Discord::new(dir.join("discord-bot.bin"))),
-        discord_kit: Arc::new(crate::platforms::discordkit::DiscordKit::new(handle, &local)),
+        chzzk: Runner::new(Chzzk),
+        soop: Runner::new(Soop),
+        bilibili: Runner::new(Bilibili),
+        discord: Runner::new(Discord::new(dir.join("discord-bot.bin"))),
+        discord_kit: Runner::new(DiscordKit::new(handle, &local)),
         ui: Mutex::new(Ui::default()),
         viewers_now: tokio::sync::Notify::new(),
         update: Mutex::new(None),

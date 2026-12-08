@@ -10,11 +10,10 @@ use crate::hub::{Ctx, Ev};
 use crate::i18n::t;
 use crate::model::{held_id, EmoteScope, Held, HeldState, HeldUpdate, Kind, Message, Part, Platform};
 use crate::text::{readable, twitch_emote};
-use futures_util::StreamExt;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio_tungstenite::tungstenite::Message as WsMessage;
+use crate::ws::{Data, Socket};
 
 const EVENTSUB_URL: &str = "wss://eventsub.wss.twitch.tv/ws";
 
@@ -40,31 +39,36 @@ impl Subs {
     }
 }
 
-pub async fn run(ctx: Ctx, helix: Helix, broadcaster_id: String, tw: Arc<Twitch>, mut subs: Subs) {
-    let mut retries: u32 = 0;
-    let mut url = EVENTSUB_URL.to_string();
-    let mut subscribe = true;
+pub async fn run(ctx: Ctx, helix: Helix, broadcaster_id: String, tw: Arc<Twitch>, subs: Subs) {
+    let mut feed = Feed { ctx: &ctx, helix: &helix, broadcaster_id: &broadcaster_id, tw: &tw, subs, retries: 0 };
     let mut wake = crate::power::subscribe();
+    let mut moved = None;
     loop {
-        match session(&ctx, &helix, &broadcaster_id, &tw, &mut subs, &url, subscribe, &mut retries, &mut wake).await {
+        match feed.session(moved.take()).await {
             End::Stop => return,
             End::MoveTo(u) => {
-                url = u;
-                subscribe = false;
+                moved = Some(u);
                 continue;
             }
-            End::Retry => {
-                url = EVENTSUB_URL.into();
-                subscribe = true;
-            }
+            End::Retry => {}
         }
-        let delay = Duration::from_millis((2000u64 << retries.min(5)).min(60_000));
-        retries += 1;
+        let delay = Duration::from_millis((2000u64 << feed.retries.min(5)).min(60_000));
+        feed.retries += 1;
         tokio::select! {
             () = tokio::time::sleep(delay) => {}
-            Ok(()) = wake.recv() => retries = 0,
+            Ok(()) = wake.recv() => feed.retries = 0,
         }
     }
+}
+
+/// The EventSub connection of one channel.
+struct Feed<'a> {
+    ctx: &'a Ctx,
+    helix: &'a Helix,
+    broadcaster_id: &'a str,
+    tw: &'a Twitch,
+    subs: Subs,
+    retries: u32,
 }
 
 /// What Twitch refuses is dropped, so a reconnect does not ask (and complain) again.
@@ -88,70 +92,56 @@ async fn subscribe_all(ctx: &Ctx, helix: &Helix, session: &str, broadcaster_id: 
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "folded into the shared source runner in the sources PR")]
-async fn session(
-    ctx: &Ctx,
-    helix: &Helix,
-    broadcaster_id: &str,
-    tw: &Arc<Twitch>,
-    subs: &mut Subs,
-    url: &str,
-    subscribe: bool,
-    retries: &mut u32,
-    wake: &mut tokio::sync::broadcast::Receiver<()>,
-) -> End {
-    let Ok(ws) = crate::http::ws_connect(url).await else { return End::Retry };
-    let (_write, mut read) = ws.split();
-    let mut keepalive = Duration::from_secs(15);
-    loop {
-        let frame = tokio::select! {
-            f = tokio::time::timeout(keepalive, read.next()) => f,
-            Ok(()) = wake.recv() => return End::Retry,
-        };
-        let text = match frame {
-            Ok(Some(Ok(WsMessage::Text(t)))) => t,
-            // No keepalive in time, closed or broken.
-            Err(_) | Ok(Some(Ok(WsMessage::Close(_)) | Err(_)) | None) => return End::Retry,
-            Ok(Some(Ok(_))) => continue,
-        };
-        let Ok(msg) = serde_json::from_str::<Value>(text.as_str()) else { continue };
-        match msg["metadata"]["message_type"].as_str().unwrap_or_default() {
-            "session_welcome" => {
-                *retries = 0;
-                let s = &msg["payload"]["session"];
-                keepalive = Duration::from_secs(s["keepalive_timeout_seconds"].as_u64().unwrap_or(10).min(600) + 5);
-                if subscribe {
-                    subscribe_all(ctx, helix, s["id"].as_str().unwrap_or_default(), broadcaster_id, subs).await;
-                    if !subs.any() {
+impl Feed<'_> {
+    /// One socket: a new one subscribes, one Twitch `moved` us to carries the subscriptions over.
+    async fn session(&mut self, moved: Option<String>) -> End {
+        let subscribe = moved.is_none();
+        let Ok(mut ws) = Socket::open("EventSub", moved.as_deref().unwrap_or(EVENTSUB_URL), &[]).await else { return End::Retry };
+        // Twitch sends a keepalive when there is nothing else; missing it means the socket died.
+        let mut keepalive = Duration::from_secs(15);
+        loop {
+            let Ok(Ok(Data::Text(text))) = tokio::time::timeout(keepalive, ws.next()).await else { return End::Retry };
+            let Ok(msg) = serde_json::from_str::<Value>(&text) else { continue };
+            match msg["metadata"]["message_type"].as_str().unwrap_or_default() {
+                "session_welcome" => {
+                    self.retries = 0;
+                    let s = &msg["payload"]["session"];
+                    keepalive = Duration::from_secs(s["keepalive_timeout_seconds"].as_u64().unwrap_or(10).min(600) + 5);
+                    if subscribe {
+                        subscribe_all(self.ctx, self.helix, s["id"].as_str().unwrap_or_default(), self.broadcaster_id, &mut self.subs).await;
+                        if !self.subs.any() {
+                            return End::Stop;
+                        }
+                    }
+                }
+                "session_reconnect" => {
+                    if let Some(u) = msg["payload"]["session"]["reconnect_url"].as_str() {
+                        return End::MoveTo(u.to_string());
+                    }
+                }
+                "notification" => self.notify(&msg),
+                "revocation" => {
+                    let sub = &msg["payload"]["subscription"];
+                    log::warn!("EventSub {} revoked: {}", sub["type"], sub["status"]);
+                    match sub["type"].as_str().unwrap_or_default() {
+                        "channel.channel_points_custom_reward_redemption.add" => self.subs.redemptions = false,
+                        _ => self.subs.automod = None, // lost moderator rights: both AutoMod topics go
+                    }
+                    if !self.subs.any() {
                         return End::Stop;
                     }
                 }
+                _ => {}
             }
-            "session_reconnect" => {
-                if let Some(u) = msg["payload"]["session"]["reconnect_url"].as_str() {
-                    return End::MoveTo(u.to_string());
-                }
-            }
-            "notification" => {
-                let e = &msg["payload"]["event"];
-                match msg["metadata"]["subscription_type"].as_str().unwrap_or_default() {
-                    "channel.channel_points_custom_reward_redemption.add" => ctx.msg(redemption(e, tw)),
-                    "automod.message.hold" => ctx.msg(held(e, tw)),
-                    "automod.message.update" => ctx.emit(Ev::Held(held_update(e))),
-                    _ => {}
-                }
-            }
-            "revocation" => {
-                let sub = &msg["payload"]["subscription"];
-                log::warn!("EventSub {} revoked: {}", sub["type"], sub["status"]);
-                match sub["type"].as_str().unwrap_or_default() {
-                    "channel.channel_points_custom_reward_redemption.add" => subs.redemptions = false,
-                    _ => subs.automod = None, // lost moderator rights: both AutoMod topics go
-                }
-                if !subs.any() {
-                    return End::Stop;
-                }
-            }
+        }
+    }
+
+    fn notify(&self, msg: &Value) {
+        let e = &msg["payload"]["event"];
+        match msg["metadata"]["subscription_type"].as_str().unwrap_or_default() {
+            "channel.channel_points_custom_reward_redemption.add" => self.ctx.msg(redemption(e, self.tw)),
+            "automod.message.hold" => self.ctx.msg(held(e, self.tw)),
+            "automod.message.update" => self.ctx.emit(Ev::Held(held_update(e))),
             _ => {}
         }
     }

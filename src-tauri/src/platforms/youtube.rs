@@ -4,17 +4,15 @@
 use crate::http::client;
 use crate::hub::{Ctx, Ev};
 use crate::i18n::t;
-use crate::model::{SourceState, now_ms, Badge, Kind, Message, Part, Platform, Removal};
+use super::{report_connected, End, Session, Source as Chat, Target};
+use crate::model::{now_ms, Badge, Kind, Message, Part, Platform, Removal};
 use crate::text::readable_color;
 use regex::Regex;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 use parking_lot::Mutex;
 use std::time::Duration;
-use tokio::task::JoinHandle;
-
-const OFFLINE_RETRY: Duration = Duration::from_secs(60);
 
 /// The video whose chat is being read right now (None while offline or stopped).
 /// Sending (`ytweb.rs`) opens the same video's chat.
@@ -311,9 +309,7 @@ fn parse_item(item: &Value) -> Option<Item> {
 // ---------- source ----------
 
 #[derive(Default)]
-pub struct YouTube {
-    task: Mutex<Option<JoinHandle<()>>>,
-}
+pub struct YouTube;
 
 async fn page(url: &str) -> Result<String, String> {
     let res = client().get(url).header("Accept-Language", crate::i18n::lang().accept_language()).send().await.map_err(crate::http::describe)?;
@@ -331,119 +327,99 @@ pub async fn detect(input: &str) -> Result<String, String> {
     }
 }
 
-enum End {
-    Retry(String),
-    /// The PC woke up: connect again right away.
-    Woke,
+/// The live chat of a running stream, as its popout page starts it.
+pub struct Info {
+    video: String,
+    key: String,
+    version: String,
+    continuation: String,
+    actions: Vec<Value>,
 }
 
-impl YouTube {
-    pub fn stop(&self) {
-        if let Some(t) = self.task.lock().take() {
-            t.abort();
-        }
+/// While a chat is read, the video it belongs to (for replies and the viewer count).
+struct Reading;
+
+impl Reading {
+    fn start(info: &Info) -> Reading {
+        set_current_video(Some(info.video.clone()));
+        info.version.clone_into(&mut CLIENT_VERSION.lock());
+        Reading
+    }
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
         set_current_video(None);
     }
+}
 
-    pub fn start(self: &Arc<Self>, ctx: Ctx) {
-        self.stop();
-        let source = ctx.settings().youtube.channel;
-        if source.is_empty() {
-            ctx.status(Platform::Youtube, SourceState::Off, "", "");
-            return;
-        }
-        let t = tokio::spawn(async move {
-            let mut wake = crate::power::subscribe();
-            let mut authors = HashMap::new();
-            // The last problem shown in the overlay, so "no live stream" appears once and not every minute.
-            let mut shown = String::new();
-            loop {
-                if shown.is_empty() {
-                    ctx.status(Platform::Youtube, SourceState::Connecting, "", source.clone());
-                }
-                let end = session(&ctx, &source, &mut authors, &mut wake, &mut shown).await;
-                set_current_video(None);
-                match end {
-                    End::Woke => continue,
-                    End::Retry(e) => {
-                        ctx.status(Platform::Youtube, SourceState::Error, e.clone(), source.clone());
-                        if shown != e {
-                            ctx.system(Platform::Youtube, t("youtube.retry", &[("error", &e)]));
-                            shown = e;
-                        }
-                    }
-                }
-                tokio::select! {
-                    () = tokio::time::sleep(OFFLINE_RETRY) => {}
-                    Ok(()) = wake.recv() => {}
-                }
+impl Chat for YouTube {
+    const PLATFORM: Platform = Platform::Youtube;
+    const NAME: &'static str = "YouTube";
+    /// Offline channels are checked again every minute.
+    const RETRY: Duration = Duration::from_secs(60);
+    const ERROR_TEXT: &'static str = "youtube.retry";
+    type Info = Info;
+
+    async fn lookup(&self, source: &str) -> Result<Info, String> {
+        let video = detect(source).await?;
+        let html = page(&format!("https://www.youtube.com/live_chat?is_popout=1&v={video}")).await?;
+        let (key, version) = extract_config(&html);
+        let (continuation, _, actions) = initial_from_live_chat(&html).ok_or_else(|| t("youtube.chatDisabled", &[]))?;
+        Ok(Info { video, key, version, continuation, actions })
+    }
+
+    async fn session(&self, ctx: &Ctx, target: &Target, info: &Info, connected: &mut bool) -> Session {
+        let _reading = Reading::start(info);
+        report_connected(ctx, Platform::Youtube, "YouTube", &target.label, connected);
+        let mut authors = HashMap::new();
+        let first = parse_actions(&info.actions);
+        let skip = first.len().saturating_sub(10);
+        apply(ctx, first.into_iter().skip(skip).collect(), &mut authors);
+        let key = if info.key.is_empty() { String::new() } else { format!("&key={}", info.key) };
+        let url = format!("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?prettyPrint=false{key}");
+        let mut continuation = info.continuation.clone();
+        let mut wake = crate::power::subscribe();
+        let mut delay = Duration::from_secs(1);
+        let mut failures = 0u32;
+        loop {
+            tokio::select! {
+                () = tokio::time::sleep(delay) => {}
+                // After sleep the continuation token is usually stale: start over.
+                Ok(()) = wake.recv() => return Err(End::Now),
             }
-        });
-        *self.task.lock() = Some(t);
+            let body = json!({ "context": { "client": { "clientName": "WEB", "clientVersion": info.version, "hl": crate::i18n::lang() } }, "continuation": continuation });
+            let j = match poll(&url, &body).await {
+                Ok(j) => j,
+                Err(e) => {
+                    log::warn!("YouTube: {e}");
+                    failures += 1;
+                    if failures >= 6 {
+                        return Err(End::Failed(t("youtube.lost", &[])));
+                    }
+                    delay = Duration::from_secs(5);
+                    continue;
+                }
+            };
+            failures = 0;
+            let live = &j["continuationContents"]["liveChatContinuation"];
+            let Some((next, timeout)) = continuation_of(live) else {
+                ctx.system(Platform::Youtube, t("youtube.ended", &[]));
+                return Err(End::Lost);
+            };
+            apply(ctx, parse_actions(live["actions"].as_array().map_or(&[][..], Vec::as_slice)), &mut authors);
+            continuation = next;
+            delay = Duration::from_millis(timeout.clamp(1000, 8000));
+        }
     }
 }
 
-async fn session(ctx: &Ctx, source: &str, authors: &mut HashMap<String, String>, wake: &mut tokio::sync::broadcast::Receiver<()>, shown: &mut String) -> End {
-    let start = async {
-        let vid = detect(source).await?;
-        let html = page(&format!("https://www.youtube.com/live_chat?is_popout=1&v={vid}")).await?;
-        let cfg = extract_config(&html);
-        let init = initial_from_live_chat(&html).ok_or_else(|| t("youtube.chatDisabled", &[]))?;
-        Ok::<_, String>((vid, cfg, init))
-    };
-    let (vid, (key, version), (mut cont, _, actions)) = match start.await {
-        Ok(v) => v,
-        Err(e) => return End::Retry(e),
-    };
-    set_current_video(Some(vid));
-    version.clone_into(&mut CLIENT_VERSION.lock());
-    ctx.status(Platform::Youtube, SourceState::Connected, "", source);
-    shown.clear();
-    ctx.system(Platform::Youtube, t("youtube.connected", &[("source", source)]));
-    let first = parse_actions(&actions);
-    let skip = first.len().saturating_sub(10);
-    apply(ctx, first.into_iter().skip(skip).collect(), authors);
-    let url = format!("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?prettyPrint=false{}", if key.is_empty() { String::new() } else { format!("&key={key}") });
-    let mut delay = Duration::from_secs(1);
-    let mut failures = 0u32;
-    loop {
-        tokio::select! {
-            () = tokio::time::sleep(delay) => {}
-            // After sleep the continuation token is usually stale: start over.
-            Ok(()) = wake.recv() => return End::Woke,
-        }
-        let body = json!({ "context": { "client": { "clientName": "WEB", "clientVersion": version, "hl": crate::i18n::lang() } }, "continuation": cont });
-        let res = client().post(&url).json(&body).send().await;
-        let j: Result<Value, String> = match res {
-            Ok(r) if r.status().is_success() => r.json().await.map_err(|e| e.to_string()),
-            Ok(r) => Err(format!("live chat request failed ({})", r.status().as_u16())),
-            Err(e) => Err(e.to_string()),
-        };
-        let j = match j {
-            Ok(j) => j,
-            Err(e) => {
-                log::warn!("YouTube: {e}");
-                failures += 1;
-                if failures >= 6 {
-                    return End::Retry(t("youtube.lost", &[]));
-                }
-                delay = Duration::from_secs(5);
-                continue;
-            }
-        };
-        failures = 0;
-        let live = &j["continuationContents"]["liveChatContinuation"];
-        let Some((next, timeout)) = continuation_of(live) else {
-            ctx.system(Platform::Youtube, t("youtube.ended", &[]));
-            // Already announced above; the status line carries the short form.
-            let short = t("youtube.endedShort", &[]);
-            shown.clone_from(&short);
-            return End::Retry(short);
-        };
-        apply(ctx, parse_actions(live["actions"].as_array().map_or(&[][..], Vec::as_slice)), authors);
-        cont = next;
-        delay = Duration::from_millis(timeout.clamp(1000, 8000));
+async fn poll(url: &str, body: &Value) -> Result<Value, String> {
+    let r = client().post(url).json(body).send().await.map_err(|e| e.to_string())?;
+    if !r.status().is_success() {
+        return Err(format!("live chat request failed ({})", r.status().as_u16()));
     }
+    r.json().await.map_err(|e| e.to_string())
 }
 
 fn apply(ctx: &Ctx, items: Vec<Action>, authors: &mut HashMap<String, String>) {

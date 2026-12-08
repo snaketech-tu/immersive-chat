@@ -16,7 +16,6 @@ use crate::model::{SourceState, EmoteScope, Delivery, now_ms, unique_id, Badge, 
 use crate::text::{mentions, readable, tokenize};
 use api::Helix;
 use auth::User;
-use futures_util::{SinkExt, StreamExt};
 use safety::{Answer, Safety};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -24,6 +23,8 @@ use parking_lot::Mutex;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
+use crate::platforms::{End, Session};
+use crate::ws::{self, Socket};
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 
 const IRC_URL: &str = "wss://irc-ws.chat.twitch.tv:443";
@@ -138,7 +139,6 @@ impl Twitch {
         ctx.status(Platform::Twitch, state, "", channel);
     }
 
-    #[expect(clippy::too_many_lines, reason = "moves onto the shared source runner in the sources PR")]
     async fn run(self: Arc<Self>, ctx: Ctx, channel: String, token: String) {
         let mut retries: u32 = 0;
         let mut wake = crate::power::subscribe();
@@ -146,106 +146,91 @@ impl Twitch {
         let mut told_no_join = false;
         loop {
             self.set_state(&ctx, SourceState::Connecting);
-            let mut auth_failed = false;
-            match crate::http::ws_connect(IRC_URL).await {
-                Ok(ws) => {
-                    let (mut write, mut read) = ws.split();
-                    let login = self.data.lock().login.clone();
-                    let mut hello = vec!["CAP REQ :twitch.tv/tags twitch.tv/commands".to_string()];
-                    if !login.is_empty() && !token.is_empty() {
-                        hello.push(format!("PASS oauth:{token}"));
-                        hello.push(format!("NICK {login}"));
-                    } else {
-                        hello.push(format!("NICK justinfan{}", fastrand::u32(10000..90000)));
-                    }
-                    hello.push(format!("JOIN #{channel}"));
-                    let mut ok = true;
-                    for l in hello {
-                        if write.send(WsMessage::Text(format!("{l}\r\n").into())).await.is_err() {
-                            ok = false;
-                        }
-                    }
-                    let (otx, mut orx) = mpsc::unbounded_channel::<String>();
-                    *self.outgoing.lock() = Some(otx);
-                    let mut ping = tokio::time::interval(Duration::from_secs(30));
-                    ping.tick().await;
-                    let mut sweep = tokio::time::interval(Duration::from_secs(2));
-                    // Set when we pinged; any incoming data clears it. Still set at the next
-                    // tick = no answer for 30 s = dead socket (common after Wi-Fi drops).
-                    let mut ping_open = false;
-                    // Twitch does not answer a JOIN for a channel that does not exist: no
-                    // error, nothing. Without this the status would say "connecting" forever.
-                    let join_deadline = tokio::time::sleep(JOIN_TIMEOUT);
-                    tokio::pin!(join_deadline);
-                    let mut join_checked = false;
-                    while ok && !orx.is_closed() {
-                        tokio::select! {
-                            () = &mut join_deadline, if !join_checked => {
-                                join_checked = true;
-                                if self.data.lock().state != SourceState::Connected {
-                                    log::warn!("Twitch: no answer to JOIN #{channel}");
-                                    ctx.status(Platform::Twitch, SourceState::Error, t("twitch.noJoinShort", &[("channel", &channel)]), channel.clone());
-                                    if !told_no_join {
-                                        told_no_join = true;
-                                        ctx.system(Platform::Twitch, t("twitch.noJoin", &[("channel", &channel)]));
-                                    }
-                                }
-                            }
-                            frame = read.next() => match frame {
-                                Some(Ok(WsMessage::Text(t))) => {
-                                    ping_open = false;
-                                    let mut reconnect = false;
-                                    for line in t.as_str().split("\r\n").filter(|l| !l.is_empty()) {
-                                        match self.handle(&ctx, line) {
-                                            Action::Pong(p) => { let _ = write.send(WsMessage::Text(format!("PONG :{p}\r\n").into())).await; }
-                                            Action::Reconnect => { reconnect = true; retries = 0; }
-                                            Action::AuthFailed => { auth_failed = true; reconnect = true; }
-                                            Action::None => {}
-                                        }
-                                        if self.data.lock().state == SourceState::Connected { retries = 0; }
-                                    }
-                                    if reconnect { break; }
-                                }
-                                Some(Ok(WsMessage::Close(_)) | Err(_)) | None => break,
-                                _ => {}
-                            },
-                            Some(out) = orx.recv() => {
-                                if write.send(WsMessage::Text(format!("{out}\r\n").into())).await.is_err() { break; }
-                            },
-                            _ = ping.tick() => {
-                                if ping_open { log::warn!("Twitch: no answer to PING, reconnecting"); break; }
-                                ping_open = true;
-                                let _ = write.send(WsMessage::Text("PING :keepalive\r\n".into())).await;
-                            }
-                            _ = sweep.tick() => {
-                                let answers = self.safety.lock().sweep(Instant::now());
-                                for a in answers { deliver(&ctx, a); }
-                            }
-                            Ok(()) = wake.recv() => {
-                                log::info!("Twitch: reconnecting after wake-up");
-                                retries = 0;
-                                break;
-                            }
-                        }
-                    }
-                    *self.outgoing.lock() = None;
-                    let lost = self.safety.lock().reset_pending();
-                    for a in lost { deliver(&ctx, a); }
-                }
-                Err(e) => log::warn!("Twitch: {e}"),
+            let Err(end) = self.session(&ctx, &channel, &token, &mut told_no_join).await;
+            *self.outgoing.lock() = None;
+            for a in self.safety.lock().reset_pending() {
+                deliver(&ctx, a);
             }
-            if auth_failed {
-                self.set_state(&ctx, SourceState::Error);
-                ctx.emit(Ev::TwitchAuthFailed);
-                return;
+            match end {
+                End::Fatal(_) => {
+                    self.set_state(&ctx, SourceState::Error);
+                    ctx.emit(Ev::TwitchAuthFailed);
+                    return;
+                }
+                End::Now => retries = 0,
+                _ if self.data.lock().state == SourceState::Connected => retries = 0,
+                _ => {}
             }
             self.set_state(&ctx, SourceState::Disconnected);
             let delay = Duration::from_millis((1000u64 << retries.min(5)).min(30_000) + fastrand::u64(0..500));
             retries += 1;
             tokio::select! {
                 () = tokio::time::sleep(delay) => {}
-                Ok(()) = wake.recv() => { retries = 0; }
+                Ok(()) = wake.recv() => retries = 0,
             }
+        }
+    }
+
+    /// One IRC connection. A refused login ends it as `Fatal`.
+    async fn session(self: &Arc<Self>, ctx: &Ctx, channel: &str, token: &str, told_no_join: &mut bool) -> Session {
+        let mut ws = Socket::open("Twitch", IRC_URL, &[]).await?;
+        // Any data answers the PING; none for 30 s means a dead socket (common after Wi-Fi drops).
+        ws.keepalive(Duration::from_secs(30), WsMessage::Text("PING :keepalive\r\n".into()), 1);
+        let login = self.data.lock().login.clone();
+        let mut hello = vec!["CAP REQ :twitch.tv/tags twitch.tv/commands".to_string()];
+        if login.is_empty() || token.is_empty() {
+            hello.push(format!("NICK justinfan{}", fastrand::u32(10000..90000)));
+        } else {
+            hello.extend([format!("PASS oauth:{token}"), format!("NICK {login}")]);
+        }
+        hello.push(format!("JOIN #{channel}"));
+        for line in hello {
+            ws.text(format!("{line}\r\n")).await?;
+        }
+        let (otx, mut orx) = mpsc::unbounded_channel::<String>();
+        *self.outgoing.lock() = Some(otx);
+        let mut sweep = tokio::time::interval(Duration::from_secs(2));
+        // Twitch does not answer a JOIN for a channel that does not exist: no error, nothing.
+        // Without this the status would say "connecting" forever.
+        let join_deadline = tokio::time::sleep(JOIN_TIMEOUT);
+        tokio::pin!(join_deadline);
+        let mut join_checked = false;
+        loop {
+            tokio::select! {
+                () = &mut join_deadline, if !join_checked => {
+                    join_checked = true;
+                    self.check_join(ctx, channel, told_no_join);
+                }
+                d = ws.next() => {
+                    let ws::Data::Text(text) = d? else { continue };
+                    for line in text.split("\r\n").filter(|l| !l.is_empty()) {
+                        match self.handle(ctx, line) {
+                            Action::Pong(p) => ws.text(format!("PONG :{p}\r\n")).await?,
+                            Action::Reconnect => return Err(End::Now),
+                            Action::AuthFailed => return Err(End::Fatal(String::new())),
+                            Action::None => {}
+                        }
+                    }
+                }
+                out = orx.recv() => ws.text(format!("{}\r\n", out.ok_or(End::Lost)?)).await?,
+                _ = sweep.tick() => {
+                    for a in self.safety.lock().sweep(Instant::now()) {
+                        deliver(ctx, a);
+                    }
+                }
+            }
+        }
+    }
+
+    fn check_join(&self, ctx: &Ctx, channel: &str, told: &mut bool) {
+        if self.data.lock().state == SourceState::Connected {
+            return;
+        }
+        log::warn!("Twitch: no answer to JOIN #{channel}");
+        ctx.status(Platform::Twitch, SourceState::Error, t("twitch.noJoinShort", &[("channel", channel)]), channel);
+        if !*told {
+            *told = true;
+            ctx.system(Platform::Twitch, t("twitch.noJoin", &[("channel", channel)]));
         }
     }
 

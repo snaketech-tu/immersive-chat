@@ -1,5 +1,5 @@
-//! The chat sources besides Twitch: YouTube and Kick, and the read-only sources that share
-//! one reconnect loop (`Runner`): CHZZK, SOOP and Bilibili. Discord goes through the user's own bot.
+//! Every chat source but Twitch, each kept connected by one `Runner`: YouTube, Kick, CHZZK,
+//! SOOP, Bilibili, and Discord (through the user's own bot, or else Discord's Streamkit).
 
 pub mod bilibili;
 pub mod chzzk;
@@ -14,62 +14,103 @@ mod live_tests;
 
 use crate::hub::Ctx;
 use crate::i18n::t;
-use crate::model::SourceState;
-use crate::model::Platform;
-use std::future::Future;
-use std::marker::PhantomData;
+use crate::model::{Platform, SourceState};
 use parking_lot::Mutex;
+use std::convert::Infallible;
+use std::future::Future;
+use std::ops::Deref;
+use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::broadcast::Receiver;
 use tokio::task::JoinHandle;
 
-/// Why a chat connection ended.
+/// Why a chat connection ended, and so what to do next.
 #[derive(Debug, PartialEq)]
 pub enum End {
-    /// Closed or broken: try again after a pause.
+    /// Closed or broken: try again after a growing pause.
     Lost,
-    /// The PC woke from sleep: reconnect right away.
-    Woke,
-    /// The chat moved (a new broadcast got a new chat): look it up again right away.
-    Moved,
+    /// Woke from sleep, or the chat moved: connect again right away.
+    Now,
+    /// A problem to show (once): try again after a growing pause.
+    Failed(String),
+    /// A problem only the user can fix (a refused bot, a missing permission): show it, and
+    /// look again after a while, in case it was fixed elsewhere.
+    Fatal(String),
 }
 
-/// A read-only chat that `Runner` keeps connected.
+/// A session only ever ends, so it returns `Err(End)`; `?` ends it early.
+pub type Session = Result<Infallible, End>;
+
+/// What a source connects to, and the name that the status line and the notices show.
+pub struct Target {
+    pub id: String,
+    pub label: String,
+}
+
+impl Target {
+    pub fn same(id: String) -> Target {
+        Target { label: id.clone(), id }
+    }
+}
+
+/// A chat that `Runner` keeps connected.
 pub trait Source: Send + Sync + 'static {
     const PLATFORM: Platform;
     /// The name in notices, the same in every language.
     const NAME: &'static str;
-    /// What the lookup found out about the channel, needed to connect.
+    /// The first pause after a failure; it doubles up to a minute (or itself, if longer).
+    const RETRY: Duration = Duration::from_secs(2);
+    /// The notice for a problem, with `{platform}` and `{error}`.
+    const ERROR_TEXT: &'static str = "source.error";
+    /// What the lookup found out, needed to connect.
     type Info: Send + Sync + 'static;
-    /// Find the chat of `channel`. The error is a sentence for the user.
-    fn lookup(channel: &str) -> impl Future<Output = Result<Self::Info, String>> + Send;
-    /// One connection, until it ends. Sets `connected` once the chat has accepted it.
-    fn session(ctx: &Ctx, channel: &str, info: &Self::Info, connected: &mut bool, wake: &mut Receiver<()>) -> impl Future<Output = End> + Send;
+    /// What to connect to; None leaves the source off. By default the channel in the settings.
+    fn target(&self, ctx: &Ctx) -> Option<Target> {
+        let channel = ctx.read(|s| s.channel(Self::PLATFORM).to_string());
+        (!channel.is_empty()).then(|| Target::same(channel))
+    }
+    /// Find the chat. The error is a sentence for the user.
+    fn lookup(&self, id: &str) -> impl Future<Output = Result<Self::Info, String>> + Send;
+    /// One connection, until it ends. Calls `connected` once the chat has accepted it.
+    fn session(&self, ctx: &Ctx, target: &Target, info: &Self::Info, connected: &mut bool) -> impl Future<Output = Session> + Send;
 }
 
 /// Tell the UI that a source is connected (once per connection).
-pub fn report_connected<S: Source>(ctx: &Ctx, channel: &str, connected: &mut bool) {
+pub fn report_connected(ctx: &Ctx, p: Platform, name: &str, label: &str, connected: &mut bool) {
     if !*connected {
         *connected = true;
-        ctx.status(S::PLATFORM, SourceState::Connected, "", channel);
-        ctx.system(S::PLATFORM, t("source.connected", &[("platform", S::NAME), ("channel", channel)]));
+        ctx.status(p, SourceState::Connected, "", label);
+        ctx.system(p, t("source.connected", &[("platform", name), ("channel", label)]));
     }
 }
 
-/// Keeps one source connected: look up, connect, and on any problem try again with a
-/// growing pause (2 s up to a minute).
-pub struct Runner<S: Source> {
-    task: Mutex<Option<JoinHandle<()>>>,
-    _source: PhantomData<fn() -> S>,
+/// Show a problem in the status line, and once in the overlay; returns `wait`.
+fn report<S: Source>(ctx: &Ctx, label: &str, e: String, shown: &mut String, wait: Duration) -> Duration {
+    ctx.status(S::PLATFORM, SourceState::Error, e.clone(), label);
+    if *shown != e {
+        ctx.system(S::PLATFORM, t(S::ERROR_TEXT, &[("platform", S::NAME), ("error", &e)]));
+        *shown = e;
+    }
+    wait
 }
 
-impl<S: Source> Default for Runner<S> {
-    fn default() -> Self {
-        Runner { task: Mutex::new(None), _source: PhantomData }
+/// Keeps one source connected: look up, connect, and on any problem try again.
+pub struct Runner<S: Source> {
+    source: Arc<S>,
+    task: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl<S: Source> Deref for Runner<S> {
+    type Target = S;
+    fn deref(&self) -> &S {
+        &self.source
     }
 }
 
 impl<S: Source> Runner<S> {
+    pub fn new(source: S) -> Self {
+        Runner { source: Arc::new(source), task: Mutex::new(None) }
+    }
+
     pub fn stop(&self) {
         if let Some(t) = self.task.lock().take() {
             t.abort();
@@ -78,55 +119,55 @@ impl<S: Source> Runner<S> {
 
     pub fn start(&self, ctx: Ctx) {
         self.stop();
-        let p = S::PLATFORM;
-        let channel = ctx.read(|s| s.channel(p).to_string());
-        if channel.is_empty() {
-            ctx.status(p, SourceState::Off, "", "");
+        let Some(target) = self.source.target(&ctx) else {
+            ctx.status(S::PLATFORM, SourceState::Off, "", "");
             return;
+        };
+        let source = Arc::clone(&self.source);
+        *self.task.lock() = Some(tokio::spawn(run(source, ctx, target)));
+    }
+}
+
+async fn run<S: Source>(source: Arc<S>, ctx: Ctx, target: Target) {
+    let p = S::PLATFORM;
+    let label = target.label.clone();
+    let mut wake = crate::power::subscribe();
+    let mut pause = S::RETRY;
+    // The last problem shown in the overlay, so it appears once and not on every retry.
+    let mut shown = String::new();
+    loop {
+        if shown.is_empty() {
+            ctx.status(p, SourceState::Connecting, "", label.clone());
         }
-        let t = tokio::spawn(async move {
-            let mut retries = 0u32;
-            let mut wake = crate::power::subscribe();
-            // The last problem shown in the overlay, so it appears once and not on every retry.
-            let mut shown = String::new();
-            loop {
-                if shown.is_empty() {
-                    ctx.status(p, SourceState::Connecting, "", channel.clone());
+        let end = match source.lookup(&target.id).await {
+            Ok(info) => {
+                let mut connected = false;
+                let Err(end) = source.session(&ctx, &target, &info, &mut connected).await;
+                if connected {
+                    pause = S::RETRY;
+                    shown.clear();
                 }
-                let mut end = End::Lost;
-                match S::lookup(&channel).await {
-                    Ok(info) => {
-                        shown.clear();
-                        let mut connected = false;
-                        end = S::session(&ctx, &channel, &info, &mut connected, &mut wake).await;
-                        if connected {
-                            retries = 0;
-                        }
-                        if end == End::Lost {
-                            ctx.status(p, SourceState::Disconnected, "", channel.clone());
-                        }
-                    }
-                    Err(e) => {
-                        ctx.status(p, SourceState::Error, e.clone(), channel.clone());
-                        if shown != e {
-                            ctx.system(p, t("source.error", &[("platform", S::NAME), ("error", &e)]));
-                            shown = e;
-                        }
-                    }
-                }
-                if end != End::Lost {
-                    retries = 0;
-                    continue;
-                }
-                let delay = Duration::from_millis((2000u64 << retries.min(5)).min(60_000));
-                retries += 1;
-                tokio::select! {
-                    () = tokio::time::sleep(delay) => {}
-                    Ok(()) = wake.recv() => retries = 0,
-                }
+                end
             }
-        });
-        *self.task.lock() = Some(t);
+            Err(e) => End::Failed(e),
+        };
+        let wait = match end {
+            End::Now => {
+                pause = S::RETRY;
+                continue;
+            }
+            End::Lost => {
+                ctx.status(p, SourceState::Disconnected, "", label.clone());
+                pause
+            }
+            End::Failed(e) => report::<S>(&ctx, &label, e, &mut shown, pause),
+            End::Fatal(e) => report::<S>(&ctx, &label, e, &mut shown, Duration::from_secs(120)),
+        };
+        pause = (pause * 2).min(S::RETRY.max(Duration::from_secs(60)));
+        tokio::select! {
+            () = tokio::time::sleep(wait) => {}
+            Ok(()) = wake.recv() => pause = S::RETRY,
+        }
     }
 }
 

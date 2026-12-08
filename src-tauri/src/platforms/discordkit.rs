@@ -6,17 +6,15 @@
 //! collects what is new about once a second. Streamkit's markup is Discord's to change, so this
 //! may need an update now and then (class names start with "Chat_<part>__").
 
-use std::sync::Arc;
 use crate::hub::Ctx;
 use crate::i18n::t;
-use crate::model::{SourceState, unique_id, Kind, Message, Part, Platform};
+use super::{report_connected, End, Session, Source, Target};
+use crate::model::{unique_id, Kind, Message, Part, Platform};
 use crate::text::readable;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use parking_lot::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use tokio::task::JoinHandle;
 
 const WIN: &str = "discord-streamkit";
 /// How long the page may take to show the chat before it counts as a problem.
@@ -24,78 +22,94 @@ const READY_TIMEOUT: Duration = Duration::from_secs(25);
 /// How long the chat may be gone from a page that showed it before the page is opened again.
 const LOST_TIMEOUT: Duration = Duration::from_secs(10);
 
-pub fn overlay_url(guild: &str, channel: &str) -> String {
+/// `room` is "<server id>/<channel id>".
+pub fn overlay_url(room: &str) -> String {
     // Debug builds can point this at a stand-in page.
     let base = super::discord::endpoint("https://streamkit.discord.com", "IMMERSIVE_CHAT_DISCORD_STREAMKIT");
-    format!("{base}/overlay/chat/{guild}/{channel}?icon=true&online=true&logo=white&text_color=%23ffffff&text_size=14&text_outline_color=%23000000&text_outline_size=0&text_shadow_color=%23000000&text_shadow_size=0&bg_color=%231e2124&bg_opacity=0.95&bg_shadow_color=%23000000&bg_shadow_size=0&invite_code=&limit_speaking=false&small_avatars=false&hide_names=false&fade_chat=0")
+    format!("{base}/overlay/chat/{room}?icon=true&online=true&logo=white&text_color=%23ffffff&text_size=14&text_outline_color=%23000000&text_outline_size=0&text_shadow_color=%23000000&text_shadow_size=0&bg_color=%231e2124&bg_opacity=0.95&bg_shadow_color=%23000000&bg_shadow_size=0&invite_code=&limit_speaking=false&small_avatars=false&hide_names=false&fade_chat=0")
 }
 
 pub struct DiscordKit {
     handle: AppHandle,
     profile: PathBuf,
-    task: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl DiscordKit {
     pub fn new(handle: &AppHandle, data_dir: &Path) -> DiscordKit {
-        DiscordKit { handle: handle.clone(), profile: data_dir.join("discord-streamkit"), task: Mutex::new(None) }
+        DiscordKit { handle: handle.clone(), profile: data_dir.join("discord-streamkit") }
     }
+}
 
-    pub fn stop(&self) {
-        if let Some(t) = self.task.lock().take() {
-            t.abort();
-        }
-        if let Some(w) = self.handle.get_webview_window(WIN) {
+/// The hidden page, closed when the session ends (or is stopped).
+struct Page(AppHandle);
+
+impl Drop for Page {
+    fn drop(&mut self) {
+        if let Some(w) = self.0.get_webview_window(WIN) {
             let _ = w.destroy();
         }
     }
+}
 
-    pub fn start(self: &Arc<Self>, ctx: Ctx, guild: String, channel: String, label: String, can_reply: bool) {
-        self.stop();
-        let me = Arc::clone(self);
-        let t = tokio::spawn(async move {
-            let p = Platform::Discord;
-            let mut wake = crate::power::subscribe();
-            let mut shown = String::new();
-            let mut failures = 0u32;
-            loop {
-                if shown.is_empty() {
-                    ctx.status(p, SourceState::Connecting, "", label.clone());
-                }
-                let mut connected = false;
-                let end = me.session(&ctx, &guild, &channel, &label, can_reply, &mut connected).await;
-                if let Some(w) = me.handle.get_webview_window(WIN) {
-                    let _ = w.destroy();
-                }
-                if connected {
-                    failures = 0;
-                    shown.clear();
-                }
-                let delay = match end {
-                    Ok(()) => {
-                        ctx.status(p, SourceState::Disconnected, "", label.clone());
-                        Duration::from_secs(5)
-                    }
-                    Err(e) => {
-                        ctx.status(p, SourceState::Error, e.clone(), label.clone());
-                        if shown != e {
-                            ctx.system(p, t("source.error", &[("platform", "Discord"), ("error", &e)]));
-                            shown = e;
-                        }
-                        // Each try loads a page: wait longer while the Discord app stays closed.
-                        failures += 1;
-                        Duration::from_secs((30 * u64::from(failures)).min(300))
-                    }
-                };
-                tokio::select! {
-                    () = tokio::time::sleep(delay) => {}
-                    Ok(()) = wake.recv() => failures = 0,
-                }
-            }
-        });
-        *self.task.lock() = Some(t);
+impl Source for DiscordKit {
+    const PLATFORM: Platform = Platform::Discord;
+    const NAME: &'static str = "Discord";
+    type Info = ();
+
+    /// The id is the server and the channel, as in the Streamkit address.
+    fn target(&self, ctx: &Ctx) -> Option<Target> {
+        let d = ctx.settings().discord;
+        (!d.base.channel.is_empty() && !d.guild.is_empty()).then(|| Target { id: format!("{}/{}", d.guild, d.base.channel), label: d.label() })
     }
 
+    async fn lookup(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Read the chat until the page stops answering.
+    async fn session(&self, ctx: &Ctx, target: &Target, (): &(), connected: &mut bool) -> Session {
+        let _page = Page(self.handle.clone());
+        self.open(&overlay_url(&target.id)).map_err(End::Fatal)?;
+        let started = Instant::now();
+        let mut last_ready = Instant::now();
+        let mut silent = 0;
+        loop {
+            tokio::time::sleep(Duration::from_millis(if *connected { 900 } else { 1500 })).await;
+            let never_ready = !*connected && started.elapsed() > READY_TIMEOUT;
+            let r = match crate::ytweb::run_js(&self.handle, WIN, COLLECT, Duration::from_secs(5)).await {
+                Ok(r) => r,
+                Err(e) => {
+                    log::debug!("Discord Streamkit: {e}");
+                    silent += 1;
+                    // The page never answered (no connection, or it does not load).
+                    if never_ready {
+                        return Err(End::Fatal(t("discord.streamkitNotReady", &[])));
+                    }
+                    if silent >= 5 {
+                        return Err(End::Lost); // the page hangs or crashed: open it again
+                    }
+                    continue;
+                }
+            };
+            silent = 0;
+            if r["ready"] == true {
+                last_ready = Instant::now();
+                report_connected(ctx, Platform::Discord, "Discord", &target.label, connected);
+                for m in r["rows"].as_array().into_iter().flatten().filter_map(|row| render(row, false)) {
+                    ctx.msg(m);
+                }
+            } else if never_ready {
+                log::warn!("Discord Streamkit not ready: {}", r["page"].as_str().unwrap_or_default());
+                return Err(End::Fatal(t("discord.streamkitNotReady", &[])));
+            } else if *connected && last_ready.elapsed() > LOST_TIMEOUT {
+                // The list stayed away (Discord app closed?): start over.
+                return Err(End::Lost);
+            }
+        }
+    }
+}
+
+impl DiscordKit {
     fn open(&self, url: &str) -> Result<WebviewWindow, String> {
         let target: url::Url = url.parse().map_err(|e: url::ParseError| e.to_string())?;
         let w = WebviewWindowBuilder::new(&self.handle, WIN, WebviewUrl::External(target))
@@ -113,51 +127,6 @@ impl DiscordKit {
         Ok(w)
     }
 
-    /// Read the chat until the page stops answering. Err is a sentence for the user.
-    async fn session(&self, ctx: &Ctx, guild: &str, channel: &str, label: &str, can_reply: bool, connected: &mut bool) -> Result<(), String> {
-        self.open(&overlay_url(guild, channel))?;
-        let started = Instant::now();
-        let mut last_ready = Instant::now();
-        let mut silent = 0;
-        loop {
-            tokio::time::sleep(Duration::from_millis(if *connected { 900 } else { 1500 })).await;
-            let r = match crate::ytweb::run_js(&self.handle, WIN, COLLECT, Duration::from_secs(5)).await {
-                Ok(r) => r,
-                Err(e) => {
-                    log::debug!("Discord Streamkit: {e}");
-                    silent += 1;
-                    if !*connected && started.elapsed() > READY_TIMEOUT {
-                        // The page never answered (no connection, or it does not load).
-                        return Err(t("discord.streamkitNotReady", &[]));
-                    }
-                    if silent >= 5 {
-                        return Ok(()); // the page hangs or crashed: open it again
-                    }
-                    continue;
-                }
-            };
-            silent = 0;
-            if r["ready"] == true {
-                last_ready = Instant::now();
-                if !*connected {
-                    *connected = true;
-                    ctx.status(Platform::Discord, SourceState::Connected, "", label);
-                    ctx.system(Platform::Discord, t("source.connected", &[("platform", "Discord"), ("channel", label)]));
-                }
-                for row in r["rows"].as_array().into_iter().flatten() {
-                    if let Some(m) = render(row, can_reply) {
-                        ctx.msg(m);
-                    }
-                }
-            } else if !*connected && started.elapsed() > READY_TIMEOUT {
-                log::warn!("Discord Streamkit not ready: {}", r["page"].as_str().unwrap_or_default());
-                return Err(t("discord.streamkitNotReady", &[]));
-            } else if *connected && last_ready.elapsed() > LOST_TIMEOUT {
-                // The list stayed away (Discord app closed?): start over.
-                return Ok(());
-            }
-        }
-    }
 }
 
 /// One message as the page script collected it → what the overlay shows.
@@ -321,6 +290,6 @@ mod tests {
         assert_eq!(css_color("rgb(250, 166, 26)"), "#faa61a");
         assert_eq!(css_color("#FAA61A"), "#faa61a");
         assert_eq!(css_color("red"), "");
-        assert!(overlay_url("1", "2").starts_with("https://streamkit.discord.com/overlay/chat/1/2?"));
+        assert!(overlay_url("1/2").starts_with("https://streamkit.discord.com/overlay/chat/1/2?"));
     }
 }

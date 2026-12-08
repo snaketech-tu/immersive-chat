@@ -24,6 +24,7 @@ pub mod themes;
 pub mod twitch;
 pub mod updates;
 pub mod viewers;
+pub mod ws;
 pub mod ytweb;
 
 pub use app::run;

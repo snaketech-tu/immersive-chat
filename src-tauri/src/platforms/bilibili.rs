@@ -3,12 +3,11 @@
 //!
 //! Without a Bilibili login the chat hides the senders' names ("names hidden" notice).
 
-use super::{fetch_json, report_connected, End, Source};
+use super::{fetch_json, report_connected, End, Session, Source, Target};
 use crate::hub::{Ctx, Ev};
 use crate::i18n::t;
 use crate::model::{now_ms, unique_id, Badge, Kind, Message, Part, Platform, Removal};
 use crate::text::{readable, tokenize_by};
-use futures_util::{SinkExt, StreamExt};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::fmt::Write as _;
@@ -16,7 +15,7 @@ use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
 use std::time::Duration;
-use tokio::sync::broadcast::Receiver;
+use crate::ws::{Data, Socket};
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 
 pub struct Bilibili;
@@ -32,7 +31,6 @@ pub struct Info {
 }
 
 const OP_HEARTBEAT: u32 = 2;
-const OP_HEARTBEAT_REPLY: u32 = 3;
 const OP_MESSAGE: u32 = 5;
 const OP_AUTH: u32 = 7;
 const OP_AUTH_REPLY: u32 = 8;
@@ -155,7 +153,7 @@ impl Source for Bilibili {
     const NAME: &'static str = "Bilibili";
     type Info = Info;
 
-    async fn lookup(channel: &str) -> Result<Info, String> {
+    async fn lookup(&self, channel: &str) -> Result<Info, String> {
         // Short room numbers ("1") stand for a long one.
         let room_id = parse_room(&fetch_json(&format!("https://api.live.bilibili.com/room/v1/Room/room_init?id={channel}"), "Bilibili").await?)?;
         // The signing key; `nav` answers "not logged in" but still carries it.
@@ -167,57 +165,28 @@ impl Source for Bilibili {
         Ok(info)
     }
 
-    async fn session(ctx: &Ctx, channel: &str, info: &Info, connected: &mut bool, wake: &mut Receiver<()>) -> End {
+    async fn session(&self, ctx: &Ctx, target: &Target, info: &Info, connected: &mut bool) -> Session {
         let host = &info.hosts[fastrand::usize(..info.hosts.len())];
-        let ws = match crate::http::ws_connect_with(host, &[("Origin", "https://live.bilibili.com")]).await {
-            Ok(ws) => ws,
-            Err(e) => {
-                log::warn!("Bilibili: {e}");
-                return End::Lost;
-            }
-        };
-        let (mut write, mut read) = ws.split();
-        let auth = auth_body(info);
-        if write.send(WsMessage::Binary(packet(OP_AUTH, auth.to_string().as_bytes()).into())).await.is_err() {
-            return End::Lost;
-        }
-        // A heartbeat every 30 s; the server answers each one.
-        let mut beat = tokio::time::interval(Duration::from_secs(30));
-        let mut unanswered = 0;
+        let mut ws = Socket::open("Bilibili", host, &[("Origin", "https://live.bilibili.com")]).await?;
+        ws.binary(packet(OP_AUTH, auth_body(info).to_string().as_bytes())).await?;
+        // A heartbeat every 30 s (and one right away); the server answers each one.
+        let beat = packet(OP_HEARTBEAT, b"");
+        ws.binary(beat.clone()).await?;
+        ws.keepalive(Duration::from_secs(30), WsMessage::Binary(beat.into()), 2);
         loop {
-            let frame = tokio::select! {
-                f = read.next() => f,
-                _ = beat.tick() => {
-                    unanswered += 1;
-                    if unanswered > 2 { return End::Lost; }
-                    let _ = write.send(WsMessage::Binary(packet(OP_HEARTBEAT, b"").into())).await;
-                    continue;
-                }
-                Ok(()) = wake.recv() => return End::Woke,
-            };
-            let data = match frame {
-                Some(Ok(WsMessage::Binary(b))) => b,
-                Some(Ok(WsMessage::Close(_)) | Err(_)) | None => return End::Lost,
-                _ => continue,
-            };
+            let Data::Binary(data) = ws.next().await? else { continue };
             let mut packets = vec![];
             unpack(&data, &mut packets);
             for (op, body) in packets {
                 match op {
-                    OP_AUTH_REPLY => {
-                        let ok = serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["code"].as_i64()) == Some(0);
-                        if !ok {
-                            log::warn!("Bilibili: auth refused: {}", String::from_utf8_lossy(&body));
-                            return End::Lost;
-                        }
-                        report_connected::<Bilibili>(ctx, channel, connected);
+                    OP_AUTH_REPLY if serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["code"].as_i64()) != Some(0) => {
+                        log::warn!("Bilibili: auth refused: {}", String::from_utf8_lossy(&body));
+                        return Err(End::Lost);
                     }
-                    OP_HEARTBEAT_REPLY => unanswered = 0,
+                    OP_AUTH_REPLY => report_connected(ctx, Platform::Bilibili, "Bilibili", &target.label, connected),
                     OP_MESSAGE => {
-                        unanswered = 0;
                         let Ok(v) = serde_json::from_slice::<Value>(&body) else { continue };
-                        let hide = ctx.read(|s| s.bilibili.hide_badges);
-                        if let Some(ev) = handle(&v, hide) {
+                        if let Some(ev) = handle(&v, ctx.read(|s| s.bilibili.hide_badges)) {
                             ctx.emit(ev);
                         }
                     }
@@ -394,6 +363,8 @@ pub fn md5_hex(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const OP_HEARTBEAT_REPLY: u32 = 3;
     use std::io::Write;
 
     #[test]
