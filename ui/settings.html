@@ -12,17 +12,17 @@
   <header id="top">
     <div class="brand"><img class="logo" src="logo.svg" alt="" /><span class="brand-text">Immersive <b>Chat</b></span></div>
     <nav id="nav">
-      <button data-tab="general"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span data-t="nav.general">Allgemein</span></button>
-      <button data-tab="hotkeys"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></svg><span data-t="nav.hotkeys">Hotkeys</span></button>
-      <button data-tab="themes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><span data-t="nav.themes">Themes</span></button>
-      <button data-tab="twitch" data-for="twitch youtube kick chzzk soop bilibili discord custom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4 1-4h-1A2.5 2.5 0 0 1 4 13.5z"/><path d="M8.5 8.5l2 1.5-2 1.5M13 11.5h2.5"/></svg><span data-t="nav.platforms">Plattformen</span></button>
-      <button data-tab="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.3-2.4 3.6M12 17h.01"/></svg><span data-t="nav.help">Hilfe &amp; Fehler melden</span></button>
+      <button data-tab="general"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span data-t="settings.nav.general"></span></button>
+      <button data-tab="hotkeys"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></svg><span data-t="settings.nav.hotkeys"></span></button>
+      <button data-tab="themes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><span data-t="settings.nav.themes"></span></button>
+      <button data-tab="twitch" data-for="twitch youtube kick chzzk soop bilibili discord custom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4 1-4h-1A2.5 2.5 0 0 1 4 13.5z"/><path d="M8.5 8.5l2 1.5-2 1.5M13 11.5h2.5"/></svg><span data-t="settings.nav.platforms"></span></button>
+      <button data-tab="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.3-2.4 3.6M12 17h.01"/></svg><span data-t="settings.nav.help"></span></button>
     </nav>
   </header>
 
-  <main>
+  <main id="main">
     <div id="sources" hidden>
-      <h1 data-t="nav.platforms">Plattformen</h1>
+      <h1 data-t="settings.nav.platforms"></h1>
       <div id="source-bar">
         <button data-tab="twitch"><span class="dot pf-icon-twitch"></span><span class="sname">Twitch</span><i class="sdot" data-pf="twitch"></i></button>
         <button data-tab="youtube"><span class="dot pf-icon-youtube"></span><span class="sname">YouTube</span><i class="sdot" data-pf="youtube"></i></button>
@@ -31,72 +31,72 @@
         <button data-tab="soop"><span class="dot pf-icon-soop"></span><span class="sname">SOOP</span><i class="sdot" data-pf="soop"></i></button>
         <button data-tab="bilibili"><span class="dot pf-icon-bilibili"></span><span class="sname">Bilibili</span><i class="sdot" data-pf="bilibili"></i></button>
         <button data-tab="discord"><span class="dot pf-icon-discord"></span><span class="sname">Discord</span><i class="sdot" data-pf="discord"></i></button>
-        <button data-tab="custom"><span class="dot dot-custom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg></span><span class="sname" data-t="nav.custom">Eigene Quelle</span></button>
+        <button data-tab="custom"><span class="dot dot-custom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg></span><span class="sname" data-t="settings.nav.custom"></span></button>
       </div>
     </div>
     <!-- ======================================================= GENERAL -->
     <section id="tab-general">
-      <h1 data-t="general.title">Allgemein</h1>
+      <h1 data-t="settings.general.title"></h1>
       <div class="card">
-        <h2 data-t="general.overlay">Overlay</h2>
-        <p class="hint" data-t="general.overlayHint">Das Overlay liegt immer über dem Spiel und lässt alle Klicks durch. Zum Verschieben und Ändern der Größe den Bearbeiten-Modus öffnen – es rastet an den Bildschirmrändern ein und löst sich beim Weiterziehen wieder (Umschalt halten zum freien Platzieren), Position und Größe werden gespeichert.</p>
+        <h2 data-t="settings.general.overlay"></h2>
+        <p class="hint" data-t="settings.general.overlayHint"></p>
         <div class="row buttons">
-          <button id="btn-edit" class="primary" data-t="general.edit">Overlay verschieben / Größe ändern</button>
-          <button id="btn-center" data-t="general.center">Auf Bildschirm zentrieren</button>
-          <button id="btn-reset" data-t="general.reset">Position zurücksetzen</button>
+          <button id="btn-edit" class="primary" data-t="settings.general.edit"></button>
+          <button id="btn-center" data-t="settings.general.center"></button>
+          <button id="btn-reset" data-t="settings.general.reset"></button>
         </div>
-        <label class="toggle"><input type="checkbox" data-s="general.hideFromCapture" /><span data-t="general.hideFromCapture">Im Stream und in Aufnahmen ausblenden (OBS, Discord, Screenshots)</span></label>
-        <p class="hint indent" data-t="general.hideFromCaptureHint">Nur du siehst das Overlay. Ausschalten, wenn du den Chat wie bei Ghost Chat per Fensteraufnahme in OBS zeigen willst.</p>
-        <label class="field"><span data-t="general.opacity">Deckkraft</span><input type="range" min="0.2" max="1" step="0.05" data-s="general.opacity" /><output></output></label>
-        <label class="field"><span data-t="general.maxMessages">Maximale Nachrichten</span><input type="number" min="5" max="300" data-s="general.maxMessages" /></label>
+        <label class="toggle"><input type="checkbox" data-s="general.hideFromCapture" /><span data-t="settings.general.hideFromCapture"></span></label>
+        <p class="hint indent" data-t="settings.general.hideFromCaptureHint"></p>
+        <label class="field"><span data-t="settings.general.opacity"></span><input type="range" min="0.2" max="1" step="0.05" data-s="general.opacity" /><output></output></label>
+        <label class="field"><span data-t="settings.general.maxMessages"></span><input type="number" min="5" max="300" data-s="general.maxMessages" /></label>
       </div>
       <div class="card">
-        <h2 data-t="general.display">Anzeige</h2>
-        <label class="field"><span data-t="general.language">Sprache</span>
+        <h2 data-t="settings.general.display"></h2>
+        <label class="field"><span data-t="settings.general.language"></span>
           <select data-s="general.language"><option value="de">Deutsch</option><option value="en">English</option><option value="zh-CN">简体中文</option><option value="ja">日本語</option><option value="ko">한국어</option></select>
         </label>
-        <label class="toggle"><input type="checkbox" data-s="general.showTimestamps" /><span data-t="general.timestamps">Zeitstempel anzeigen</span></label>
-        <label class="toggle"><input type="checkbox" data-s="general.showWaitingMessage" /><span data-t="general.waiting">„Warte auf Nachrichten“ kurz nach dem Verbinden anzeigen</span></label>
-        <label class="toggle"><input type="checkbox" data-s="general.showPlatformIcons" /><span data-t="general.platformIcons">Plattform-Symbol anzeigen, wenn mehrere Plattformen verbunden sind</span></label>
-        <label class="toggle"><input type="checkbox" data-s="general.showViewerCount" /><span data-t="general.viewerCount">Zuschauerzahl anzeigen</span></label>
-        <p class="hint indent" data-t="general.viewerCountHint">Wird jede Minute aktualisiert. Geht bei Twitch (wenn angemeldet), YouTube, Kick, CHZZK und SOOP. Bilibili veröffentlicht keine Zuschauerzahl.</p>
-        <label class="toggle"><input type="checkbox" data-s="general.highlightMentions" /><span data-t="general.mentions">Nachrichten hervorheben, die dich erwähnen</span></label>
+        <label class="toggle"><input type="checkbox" data-s="general.showTimestamps" /><span data-t="settings.general.timestamps"></span></label>
+        <label class="toggle"><input type="checkbox" data-s="general.showWaitingMessage" /><span data-t="settings.general.waiting"></span></label>
+        <label class="toggle"><input type="checkbox" data-s="general.showPlatformIcons" /><span data-t="settings.general.platformIcons"></span></label>
+        <label class="toggle"><input type="checkbox" data-s="general.showViewerCount" /><span data-t="settings.general.viewerCount"></span></label>
+        <p class="hint indent" data-t="settings.general.viewerCountHint"></p>
+        <label class="toggle"><input type="checkbox" data-s="general.highlightMentions" /><span data-t="settings.general.mentions"></span></label>
       </div>
       <div class="card">
-        <h2 data-t="general.behaviour">Verhalten</h2>
-        <label class="toggle"><input type="checkbox" data-s="general.restoreFocus" /><span data-t="general.restoreFocus">Nach dem Senden automatisch zurück ins Spiel</span></label>
+        <h2 data-t="settings.general.behaviour"></h2>
+        <label class="toggle"><input type="checkbox" data-s="general.restoreFocus" /><span data-t="settings.general.restoreFocus"></span></label>
         <p class="hint indent" id="focus-hint"></p>
-        <label class="toggle"><input type="checkbox" data-s="general.launchAtStartup" /><span data-t="general.startup">Mit Windows starten</span></label>
-        <label class="toggle"><input type="checkbox" data-s="general.openSettingsOnStart" /><span data-t="general.openSettingsOnStart">Beim Start die Einstellungen öffnen</span></label>
+        <label class="toggle"><input type="checkbox" data-s="general.launchAtStartup" /><span data-t="settings.general.startup"></span></label>
+        <label class="toggle"><input type="checkbox" data-s="general.openSettingsOnStart" /><span data-t="settings.general.openSettingsOnStart"></span></label>
       </div>
       <div class="card warn">
-        <h2 data-t="general.fullscreen">Wichtig bei Vollbild-Spielen</h2>
-        <p data-t="general.fullscreenText">Overlays (auch Ghost Chat, Discord usw.) können nicht über „exklusivem Vollbild“ liegen. Stell das Spiel auf „Randloses Fenster“ bzw. „Vollbild (Fenster)“. Das sieht genauso aus und das Overlay erscheint darüber.</p>
+        <h2 data-t="settings.general.fullscreen"></h2>
+        <p data-t="settings.general.fullscreenText"></p>
       </div>
     </section>
 
     <!-- ======================================================= HOTKEYS -->
     <section id="tab-hotkeys" hidden>
-      <h1 data-t="hotkeys.title">Hotkeys</h1>
+      <h1 data-t="settings.hotkeys.title"></h1>
       <div class="card">
-        <p class="hint" data-t="hotkeys.hint">Die Tasten funktionieren überall, auch im Spiel. Feld anklicken und die neue Kombination drücken (mindestens Strg, Alt oder Umschalt plus eine Taste). Entf löscht.</p>
-        <label class="field hk"><span data-t="hotkeys.reply">Antworten (Eingabefeld öffnen)</span><input type="text" readonly data-hotkey="reply" /></label>
-        <label class="field hk"><span data-t="hotkeys.toggle">Overlay ein/aus</span><input type="text" readonly data-hotkey="toggleOverlay" /></label>
-        <label class="field hk"><span data-t="hotkeys.edit">Unsichtbar-Modus ein/aus (verschieben)</span><input type="text" readonly data-hotkey="editMode" /></label>
-        <label class="field hk"><span data-t="hotkeys.history">Chat-Verlauf zeigen (zurückblättern)</span><input type="text" readonly data-hotkey="history" /></label>
+        <p class="hint" data-t="settings.hotkeys.hint"></p>
+        <label class="field hk"><span data-t="settings.hotkeys.reply"></span><input type="text" readonly data-hotkey="reply" /></label>
+        <label class="field hk"><span data-t="settings.hotkeys.toggle"></span><input type="text" readonly data-hotkey="toggleOverlay" /></label>
+        <label class="field hk"><span data-t="settings.hotkeys.edit"></span><input type="text" readonly data-hotkey="editMode" /></label>
+        <label class="field hk"><span data-t="settings.hotkeys.history"></span><input type="text" readonly data-hotkey="history" /></label>
         <p id="hotkey-error" class="error" hidden></p>
       </div>
       <div class="card">
-        <h2 data-t="hotkeys.replyTitle">Im Antwortfeld</h2>
+        <h2 data-t="settings.hotkeys.replyTitle"></h2>
         <table class="keys">
-          <tr><td><kbd>Enter</kbd></td><td data-t="keys.enter">senden und zurück ins Spiel</td></tr>
-          <tr><td><kbd data-key="Shift">Umschalt</kbd>+<kbd>Enter</kbd></td><td data-t="keys.shiftEnter">senden, Feld bleibt offen</td></tr>
-          <tr><td><kbd>Esc</kbd></td><td data-t="keys.esc">schließen, Entwurf bleibt erhalten</td></tr>
-          <tr><td><kbd>Tab</kbd></td><td data-t="keys.tab">Emote, :emoji: oder @Name ergänzen (mehrmals drücken zum Durchschalten)</td></tr>
-          <tr><td><kbd data-key="Control">Strg</kbd>+<kbd>E</kbd></td><td data-t="keys.ctrlE">Emote- und Emoji-Auswahl (Pfeiltasten + Enter)</td></tr>
-          <tr><td><kbd data-key="Control">Strg</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></td><td data-t="keys.ctrlUp">Nachricht im Chat auswählen, auf die du antwortest</td></tr>
-          <tr><td><kbd data-key="PageUp">Bild↑</kbd>/<kbd data-key="PageDown">Bild↓</kbd></td><td data-t="keys.pageUp">im Chat zurückblättern (Strg+Ende: zurück zum Live-Chat)</td></tr>
-          <tr><td><kbd>↑</kbd></td><td data-t="keys.up">zuletzt gesendete Nachrichten</td></tr>
+          <tr><td><kbd>Enter</kbd></td><td data-t="settings.keys.enter"></td></tr>
+          <tr><td><kbd data-key="Shift"></kbd>+<kbd>Enter</kbd></td><td data-t="settings.keys.shiftEnter"></td></tr>
+          <tr><td><kbd>Esc</kbd></td><td data-t="settings.keys.esc"></td></tr>
+          <tr><td><kbd>Tab</kbd></td><td data-t="settings.keys.tab"></td></tr>
+          <tr><td><kbd data-key="Control"></kbd>+<kbd>E</kbd></td><td data-t="settings.keys.ctrlE"></td></tr>
+          <tr><td><kbd data-key="Control"></kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></td><td data-t="settings.keys.ctrlUp"></td></tr>
+          <tr><td><kbd data-key="PageUp"></kbd>/<kbd data-key="PageDown"></kbd></td><td data-t="settings.keys.pageUp"></td></tr>
+          <tr><td><kbd>↑</kbd></td><td data-t="settings.keys.up"></td></tr>
         </table>
       </div>
     </section>
@@ -105,48 +105,44 @@
     <section id="tab-twitch" class="source" hidden>
       <h1>Twitch</h1>
       <div class="card">
-        <h2 data-t="twitch.login">Anmelden (zum Antworten)</h2>
-        <p class="hint" data-t="twitch.loginHint">Lesen geht ohne Login. Zum Schreiben, für deine Emotes, Abzeichen, Profilbilder und Kanalpunkte brauchst du einmalig eine eigene, kostenlose Client-ID:</p>
+        <h2 data-t="settings.twitch.login"></h2>
+        <p class="hint" data-t="settings.twitch.loginHint"></p>
         <ol class="steps">
-          <li data-t="twitch.step1">Öffne die <a href="#" data-link="https://dev.twitch.tv/console/apps/create">Twitch Developer Console</a> und melde dich an.</li>
-          <li data-t="twitch.step2">Name: z. B. „Immersive Chat“, OAuth-Redirect-URL: <code>http://localhost</code>, Kategorie: Chat Bot, Client-Typ: <b>Öffentlich</b>.</li>
-          <li data-t="twitch.step3">Erstellen, dann „Verwalten“ und die Client-ID hier einfügen.</li>
+          <li data-t="settings.twitch.step1"></li>
+          <li data-t="settings.twitch.step2"></li>
+          <li data-t="settings.twitch.step3"></li>
         </ol>
-        <label class="field"><span data-t="twitch.clientId">Client-ID</span><input type="text" data-s="clientId" spellcheck="false" placeholder="z. B. abcd1234…" data-tp="ph.clientId" /></label>
+        <label class="field"><span data-t="settings.twitch.clientId"></span><input type="text" id="client-id" data-s="clientId" spellcheck="false" data-tp="settings.ph.clientId" /></label>
         <div class="row buttons">
-          <button id="btn-login" class="primary" data-t="twitch.loginBtn">Mit Twitch anmelden</button>
-          <button id="btn-logout" hidden data-t="twitch.logout">Abmelden</button>
+          <button id="btn-login" class="primary" data-t="settings.twitch.loginBtn"></button>
+          <button id="btn-logout" hidden data-t="settings.twitch.logout"></button>
           <span id="auth-status"></span>
         </div>
         <div id="device-box" hidden>
-          <p data-t="twitch.deviceHint">Im Browser hat sich Twitch geöffnet. Bestätige dort diesen Code:</p>
+          <p data-t="settings.twitch.deviceHint"></p>
           <div class="code" id="device-code"></div>
-          <button id="btn-cancel-login" data-t="twitch.cancel">Abbrechen</button>
+          <button id="btn-cancel-login" data-t="settings.twitch.cancel"></button>
         </div>
       </div>
       <div class="card">
-        <h2 data-t="twitch.channel">Kanal</h2>
-        <label class="field"><span data-t="twitch.defaultChannel">Kanal</span><input type="text" data-s="twitch.channel" spellcheck="false" placeholder="leer = dein eigener Kanal" data-tp="ph.ownChannel" /></label>
-        <div class="fade-row">
-          <label class="toggle"><input type="checkbox" data-s="twitch.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
-          <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="3600" data-s="twitch.fadeTimeout" /></label>
-        </div>
-        <label class="toggle"><input type="checkbox" data-s="twitch.showBots" /><span data-t="twitch.showBots">Bots anzeigen (Nightbot, StreamElements …)</span></label>
-        <label class="toggle"><input type="checkbox" data-s="twitch.hideCommands" /><span data-t="twitch.hideCommands">Befehle ausblenden (Nachrichten mit „!“ am Anfang)</span></label>
-        <label class="toggle"><input type="checkbox" data-s="twitch.hideBadges" /><span data-t="common.hideBadges">Abzeichen ausblenden</span></label>
-        <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="twitch.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
+        <h2 data-t="settings.twitch.channel"></h2>
+        <label class="field"><span data-t="settings.twitch.defaultChannel"></span><input type="text" data-s="twitch.channel" spellcheck="false" data-tp="settings.ph.ownChannel" /></label>
+        <div data-source="twitch" data-template="tpl-fade"></div>
+        <label class="toggle"><input type="checkbox" data-s="twitch.showBots" /><span data-t="settings.twitch.showBots"></span></label>
+        <label class="toggle"><input type="checkbox" data-s="twitch.hideCommands" /><span data-t="settings.twitch.hideCommands"></span></label>
+        <div data-source="twitch" data-template="tpl-names"></div>
       </div>
       <div class="card">
-        <h2 data-t="twitch.events">Events</h2>
-        <label class="toggle"><input type="checkbox" data-s="twitch.events.subscriptions" /><span data-t="twitch.subs">Abos und verschenkte Abos</span></label>
-        <label class="toggle"><input type="checkbox" data-s="twitch.events.raids" /><span data-t="twitch.raids">Raids</span></label>
-        <label class="toggle"><input type="checkbox" data-s="twitch.events.announcements" /><span data-t="twitch.announcements">Ankündigungen</span></label>
-        <label class="toggle"><input type="checkbox" data-s="twitch.events.other" /><span data-t="twitch.other">Andere Events</span></label>
-        <label class="toggle"><input type="checkbox" data-s="twitch.redemptions" /><span data-t="twitch.redemptions">Kanalpunkte-Einlösungen (nur im eigenen Kanal, Login nötig)</span></label>
-        <label class="toggle"><input type="checkbox" data-s="twitch.automod" /><span data-t="twitch.automod">Von AutoMod zurückgehaltene Nachrichten, mit Zulassen und Ablehnen (Streamer und Moderatoren, Login nötig)</span></label>
+        <h2 data-t="settings.twitch.events"></h2>
+        <label class="toggle"><input type="checkbox" data-s="twitch.events.subscriptions" /><span data-t="settings.twitch.subs"></span></label>
+        <label class="toggle"><input type="checkbox" data-s="twitch.events.raids" /><span data-t="settings.twitch.raids"></span></label>
+        <label class="toggle"><input type="checkbox" data-s="twitch.events.announcements" /><span data-t="settings.twitch.announcements"></span></label>
+        <label class="toggle"><input type="checkbox" data-s="twitch.events.other" /><span data-t="settings.twitch.other"></span></label>
+        <label class="toggle"><input type="checkbox" data-s="twitch.redemptions" /><span data-t="settings.twitch.redemptions"></span></label>
+        <label class="toggle"><input type="checkbox" data-s="twitch.automod" /><span data-t="settings.twitch.automod"></span></label>
       </div>
       <div class="card">
-        <h2 data-t="twitch.emotes">Emotes</h2>
+        <h2 data-t="settings.twitch.emotes"></h2>
         <label class="toggle"><input type="checkbox" data-s="providers.seventv" /><span>7TV</span></label>
         <label class="toggle"><input type="checkbox" data-s="providers.bttv" /><span>BetterTTV</span></label>
         <label class="toggle"><input type="checkbox" data-s="providers.ffz" /><span>FrankerFaceZ</span></label>
@@ -157,150 +153,84 @@
     <section id="tab-youtube" class="source" hidden>
       <h1>YouTube</h1>
       <div class="card">
-        <p class="hint" data-t="youtube.hint">Zum Lesen ist kein Login nötig. Trag dein @Handle, deine Kanal-ID oder den Link zum Livestream ein. Läuft gerade kein Stream, wird jede Minute neu geprüft.</p>
-        <label class="field"><span data-t="youtube.source">Kanal / Video-Link</span><input type="text" data-s="youtube.channel" spellcheck="false" placeholder="@deinkanal" data-tp="ph.ytChannel" /></label>
-        <div class="row buttons"><button id="btn-detect" data-t="youtube.detect">Livestream erkennen</button><span id="detect-status"></span></div>
-        <div class="fade-row">
-          <label class="toggle"><input type="checkbox" data-s="youtube.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
-          <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="3600" data-s="youtube.fadeTimeout" /></label>
-        </div>
-        <label class="toggle"><input type="checkbox" data-s="youtube.events" /><span data-t="youtube.events">Super Chats, Super Sticker und Mitgliedschaften anzeigen</span></label>
-        <label class="toggle"><input type="checkbox" data-s="youtube.hideBadges" /><span data-t="common.hideBadges">Abzeichen ausblenden</span></label>
-        <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="youtube.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
+        <p class="hint" data-t="settings.youtube.hint"></p>
+        <label class="field"><span data-t="settings.youtube.source"></span><input type="text" id="yt-channel" data-s="youtube.channel" spellcheck="false" data-tp="settings.ph.ytChannel" /></label>
+        <div class="row buttons"><button id="btn-detect" data-t="settings.youtube.detect"></button><span id="detect-status"></span></div>
+        <div data-source="youtube" data-template="tpl-fade"></div>
+        <label class="toggle"><input type="checkbox" data-s="youtube.events" /><span data-t="settings.youtube.events"></span></label>
+        <div data-source="youtube" data-template="tpl-names"></div>
       </div>
       <div class="card">
-        <h2 data-t="youtube.login">Anmelden (zum Antworten)</h2>
-        <p class="hint" data-t="youtube.loginHint">Zum Antworten meldest du dich einmal in einem eigenen Fenster bei YouTube an. Die Anmeldung bleibt nur hier in Immersive Chat. Die App sieht dein Passwort nicht und schreibt über die normale Chat-Seite von YouTube, bis 200 Zeichen pro Nachricht.</p>
+        <h2 data-t="settings.youtube.login"></h2>
+        <p class="hint" data-t="settings.youtube.loginHint"></p>
         <div class="row buttons">
-          <button id="btn-yt-login" class="primary" data-t="youtube.loginBtn">Bei YouTube anmelden</button>
-          <button id="btn-yt-logout" hidden data-t="youtube.logout">Abmelden</button>
+          <button id="btn-yt-login" class="primary" data-t="settings.youtube.loginBtn"></button>
+          <button id="btn-yt-logout" hidden data-t="settings.youtube.logout"></button>
           <span id="yt-auth-status"></span>
         </div>
       </div>
     </section>
 
-    <!-- ======================================================= KICK -->
-    <section id="tab-kick" class="source" hidden>
-      <h1>Kick</h1>
-      <div class="card">
-        <p class="hint" data-t="kick.hint">Kein Login nötig, nur der Kanalname.</p>
-        <label class="field"><span data-t="kick.channel">Kanal</span><input type="text" data-s="kick.channel" spellcheck="false" placeholder="kanalname" data-tp="ph.channel" /></label>
-        <div class="fade-row">
-          <label class="toggle"><input type="checkbox" data-s="kick.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
-          <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="3600" data-s="kick.fadeTimeout" /></label>
-        </div>
-        <label class="toggle"><input type="checkbox" data-s="kick.events" /><span data-t="kick.events">Abos, Geschenk-Abos und Hosts anzeigen</span></label>
-        <label class="toggle"><input type="checkbox" data-s="kick.hideBadges" /><span data-t="common.hideBadges">Abzeichen ausblenden</span></label>
-        <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="kick.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
-      </div>
-    </section>
-
-    <!-- ======================================================= CHZZK -->
-    <section id="tab-chzzk" class="source" hidden>
-      <h1>CHZZK</h1>
-      <div class="card">
-        <p class="hint" data-t="chzzk.hint">Kein Login nötig. Füge den Link zum Kanal oder seine 32-stellige Kanal-ID ein (aus chzzk.naver.com/live/…).</p>
-        <label class="field"><span data-t="chzzk.channel">Kanal-ID oder Link</span><input type="text" data-s="chzzk.channel" spellcheck="false" placeholder="chzzk.naver.com/live/…" /></label>
-        <div class="fade-row">
-          <label class="toggle"><input type="checkbox" data-s="chzzk.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
-          <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="3600" data-s="chzzk.fadeTimeout" /></label>
-        </div>
-        <label class="toggle"><input type="checkbox" data-s="chzzk.events" /><span data-t="chzzk.events">Spenden (Cheese) und Abos anzeigen</span></label>
-        <label class="toggle"><input type="checkbox" data-s="chzzk.hideBadges" /><span data-t="common.hideBadges">Abzeichen ausblenden</span></label>
-        <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="chzzk.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
-      </div>
-    </section>
-
-    <!-- ======================================================= SOOP -->
-    <section id="tab-soop" class="source" hidden>
-      <h1>SOOP</h1>
-      <div class="card">
-        <p class="hint" data-t="soop.hint">Kein Login nötig, nur die Streamer-ID (der Name in play.sooplive.co.kr/…). Der Chat verbindet sich, solange der Stream live ist.</p>
-        <label class="field"><span data-t="soop.channel">Streamer-ID</span><input type="text" data-s="soop.channel" spellcheck="false" placeholder="play.sooplive.co.kr/…" /></label>
-        <div class="fade-row">
-          <label class="toggle"><input type="checkbox" data-s="soop.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
-          <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="3600" data-s="soop.fadeTimeout" /></label>
-        </div>
-        <label class="toggle"><input type="checkbox" data-s="soop.events" /><span data-t="soop.events">Sternballons anzeigen</span></label>
-        <label class="toggle"><input type="checkbox" data-s="soop.hideBadges" /><span data-t="common.hideBadges">Abzeichen ausblenden</span></label>
-        <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="soop.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
-      </div>
-    </section>
-
-    <!-- ======================================================= BILIBILI -->
-    <section id="tab-bilibili" class="source" hidden>
-      <h1>Bilibili</h1>
-      <div class="card">
-        <p class="hint" data-t="bilibili.hint">Kein Login nötig, nur die Raumnummer oder der Link (live.bilibili.com/…). Ohne Bilibili-Login verdeckt Bilibili die Namen der Absender.</p>
-        <label class="field"><span data-t="bilibili.channel">Raumnummer oder Link</span><input type="text" data-s="bilibili.channel" spellcheck="false" placeholder="live.bilibili.com/…" /></label>
-        <div class="fade-row">
-          <label class="toggle"><input type="checkbox" data-s="bilibili.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
-          <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="3600" data-s="bilibili.fadeTimeout" /></label>
-        </div>
-        <label class="toggle"><input type="checkbox" data-s="bilibili.events" /><span data-t="bilibili.events">Super Chats und neue Guards (舰长) anzeigen</span></label>
-        <label class="toggle"><input type="checkbox" data-s="bilibili.hideBadges" /><span data-t="common.hideBadges">Abzeichen ausblenden</span></label>
-        <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="bilibili.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
-      </div>
-    </section>
+    <div data-source="kick" data-template="tpl-readonly"></div>
+    <div data-source="chzzk" data-template="tpl-readonly"></div>
+    <div data-source="soop" data-template="tpl-readonly"></div>
+    <div data-source="bilibili" data-template="tpl-readonly"></div>
 
     <!-- ======================================================= DISCORD -->
     <section id="tab-discord" class="source" hidden>
       <h1>Discord</h1>
       <div class="card">
-        <h2 data-t="discord.channelTitle">Kanal</h2>
-        <p class="hint" data-t="discord.linkHint">Klick in Discord mit rechts auf den Kanal, wähle „Link kopieren“ und füge ihn hier ein. Ohne Bot liest die App über Discords Streamkit mit: Die Discord-App muss offen sein, und Discord fragt einmal, ob Streamkit mitlesen darf.</p>
-        <label class="field"><span data-t="discord.link">Kanal-Link</span><input type="text" id="discord-link" spellcheck="false" autocomplete="off" placeholder="https://discord.com/channels/…" /></label>
+        <h2 data-t="settings.discord.channelTitle"></h2>
+        <p class="hint" data-t="settings.discord.linkHint"></p>
+        <label class="field"><span data-t="settings.discord.link"></span><input type="text" id="discord-link" spellcheck="false" autocomplete="off" placeholder="https://discord.com/channels/…" /></label>
         <p class="hint indent" id="discord-link-status" hidden></p>
-        <label class="field discord-bot-only"><span data-t="discord.channel">Kanal</span><select id="discord-channel"></select></label>
-        <div class="row buttons discord-bot-only"><button id="btn-discord-refresh" data-t="discord.refresh">Liste neu laden</button><span id="discord-list-status"></span></div>
-        <div class="fade-row">
-          <label class="toggle"><input type="checkbox" data-s="discord.fade" /><span data-t="common.fade">Nachrichten ausblenden</span></label>
-          <label class="field small"><span data-t="common.fadeTimeout">nach Sekunden</span><input type="number" min="1" max="3600" data-s="discord.fadeTimeout" /></label>
-        </div>
-        <label class="toggle discord-bot-only"><input type="checkbox" data-s="discord.events" /><span data-t="discord.events">Beitritte und Server-Boosts anzeigen</span></label>
-        <label class="toggle discord-bot-only"><input type="checkbox" data-s="discord.hideBadges" /><span data-t="discord.hideBadges">Bot-Abzeichen ausblenden</span></label>
-        <label class="field"><span data-t="common.blacklist">Ausgeblendete Nutzer</span><input type="text" data-s="discord.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
+        <label class="field discord-bot-only"><span data-t="settings.discord.channel"></span><select id="discord-channel"></select></label>
+        <div class="row buttons discord-bot-only"><button id="btn-discord-refresh" data-t="settings.discord.refresh"></button><span id="discord-list-status"></span></div>
+        <div data-source="discord" data-template="tpl-fade"></div>
+        <label class="toggle discord-bot-only"><input type="checkbox" data-s="discord.events" /><span data-t="settings.discord.events"></span></label>
+        <label class="toggle discord-bot-only"><input type="checkbox" data-s="discord.hideBadges" /><span data-t="settings.discord.hideBadges"></span></label>
+        <label class="field"><span data-t="settings.common.blacklist"></span><input type="text" data-s="discord.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
       </div>
       <div class="card">
-        <h2 data-t="discord.bot">Antworten mit einem Bot (optional)</h2>
-        <p class="hint" data-t="discord.botHint">Nur nötig, wenn du aus dem Antwortfenster nach Discord schreiben willst. Discord erlaubt Programmen nicht, mit deinem eigenen Konto zu schreiben, darum gehen Antworten über einen eigenen Bot, den du einmal anlegst (etwa drei Minuten). Er schreibt unter seinem Namen, bis 2000 Zeichen.</p>
+        <h2 data-t="settings.discord.bot"></h2>
+        <p class="hint" data-t="settings.discord.botHint"></p>
         <ol class="steps discord-setup">
-          <li data-t="discord.step1">Im <a href="#" data-link="https://discord.com/developers/applications">Discord Developer Portal</a> auf „New Application“ klicken und einen Namen vergeben, z. B. „Immersive Chat“.</li>
-          <li data-t="discord.step2">Links „Bot“ öffnen und unter „Privileged Gateway Intents“ <b>Message Content Intent</b> einschalten, dann speichern.</li>
-          <li data-t="discord.step3">Auf derselben Seite „Reset Token“ klicken, den Token kopieren und hier einfügen.</li>
+          <li data-t="settings.discord.step1"></li>
+          <li data-t="settings.discord.step2"></li>
+          <li data-t="settings.discord.step3"></li>
         </ol>
-        <label class="field discord-setup"><span data-t="discord.token">Bot-Token</span><input type="password" id="discord-token" spellcheck="false" autocomplete="off" placeholder="MTI…" /></label>
+        <label class="field discord-setup"><span data-t="settings.discord.token"></span><input type="password" id="discord-token" spellcheck="false" autocomplete="off" placeholder="MTI…" /></label>
         <div class="row buttons">
-          <button id="btn-discord-connect" class="primary" data-t="discord.connect">Bot verbinden</button>
-          <button id="btn-discord-invite" class="primary" hidden data-t="discord.invite">Bot auf einen Server einladen</button>
-          <button id="btn-discord-remove" hidden data-t="discord.remove">Bot entfernen</button>
+          <button id="btn-discord-connect" class="primary" data-t="settings.discord.connect"></button>
+          <button id="btn-discord-invite" class="primary" hidden data-t="settings.discord.invite"></button>
+          <button id="btn-discord-remove" hidden data-t="settings.discord.remove"></button>
           <span id="discord-status"></span>
         </div>
         <p class="hint" id="discord-intent" hidden></p>
-        <p class="hint discord-bot-only" data-t="discord.replyHint">Mit Bot liest die App über den Bot statt über Streamkit (dann zeigt sie auch Antworten, Rollenfarben und gelöschte Nachrichten). Er braucht im Kanal die Rechte „Kanal ansehen“ und „Nachrichten senden“.</p>
+        <p class="hint discord-bot-only" data-t="settings.discord.replyHint"></p>
       </div>
     </section>
 
     <!-- ======================================================= THEMES -->
     <section id="tab-themes" hidden>
-      <h1 data-t="nav.themes">Themes</h1>
+      <h1 data-t="settings.nav.themes"></h1>
       <div class="card">
-        <p class="hint" data-t="themes.gallery">Wähle ein Design. Deine eigenen Themes erscheinen hier auch.</p>
+        <p class="hint" data-t="settings.themes.gallery"></p>
         <div id="theme-gallery"></div>
-        <label class="field"><span data-t="themes.active">Aktives Theme</span><select id="theme-select"></select></label>
+        <label class="field"><span data-t="settings.themes.active"></span><select id="theme-select"></select></label>
         <div class="row buttons">
-          <button id="btn-duplicate" data-t="themes.duplicate">Duplizieren</button>
-          <button id="btn-theme-delete" data-t="themes.delete">Löschen</button>
-          <button id="btn-export" data-t="themes.export">Exportieren</button>
-          <button id="btn-import" data-t="themes.import">Importieren</button>
+          <button id="btn-duplicate" data-t="settings.themes.duplicate"></button>
+          <button id="btn-theme-delete" data-t="settings.themes.delete"></button>
+          <button id="btn-export" data-t="settings.themes.export"></button>
+          <button id="btn-import" data-t="settings.themes.import"></button>
         </div>
         <p id="theme-status" class="error" hidden></p>
-        <p class="hint" id="theme-ro" data-t="themes.readonly">Eingebaute Themes sind schreibgeschützt. Dupliziere eins, um es anzupassen.</p>
+        <p class="hint" id="theme-ro" data-t="settings.themes.readonly"></p>
       </div>
       <div class="theme-layout">
         <div class="card" id="theme-editor"></div>
         <div class="card preview-card">
-          <h2 data-t="themes.preview">Vorschau</h2>
+          <h2 data-t="settings.themes.preview"></h2>
           <div id="preview"><div id="preview-list"></div></div>
         </div>
       </div>
@@ -308,35 +238,35 @@
 
     <!-- ======================================================= CUSTOM SOURCE -->
     <section id="tab-custom" class="source" hidden>
-      <h1 data-t="custom.title">Eigene Quelle</h1>
+      <h1 data-t="settings.custom.title"></h1>
       <div class="card">
-        <p class="hint" data-t="custom.hint">Zeigt eine beliebige Webseite (z. B. ein Chat-Widget von StreamElements oder Streamlabs) anstelle des eingebauten Chats im Overlay. Seiten, die das Einbetten verbieten, bleiben leer.</p>
-        <label class="toggle"><input type="checkbox" data-s="customSource.enabled" /><span data-t="custom.enable">Eigene Quelle statt Chat anzeigen</span></label>
+        <p class="hint" data-t="settings.custom.hint"></p>
+        <label class="toggle"><input type="checkbox" data-s="customSource.enabled" /><span data-t="settings.custom.enable"></span></label>
         <label class="field"><span>URL</span><input type="url" data-s="customSource.url" spellcheck="false" placeholder="https://…" /></label>
       </div>
     </section>
 
     <!-- ======================================================= HELP -->
     <section id="tab-help" hidden>
-      <h1 data-t="help.title">Hilfe &amp; Fehler melden</h1>
+      <h1 data-t="settings.help.title"></h1>
       <div class="card">
-        <h2 data-t="help.setup">Einrichtung</h2>
-        <p class="hint" data-t="help.setupHint">Führt noch einmal Schritt für Schritt durch Kanal, Twitch-Login, Hotkeys und die Platzierung des Overlays.</p>
-        <div class="row buttons"><button id="btn-setup" class="primary" data-t="help.setupBtn">Einrichtung starten</button></div>
+        <h2 data-t="settings.help.setup"></h2>
+        <p class="hint" data-t="settings.help.setupHint"></p>
+        <div class="row buttons"><button id="btn-setup" class="primary" data-t="settings.help.setupBtn"></button></div>
       </div>
       <div class="card">
-        <h2 data-t="help.report">Fehler melden</h2>
-        <label class="field col"><span data-t="help.reportTitle">Titel</span><input id="bug-title" type="text" maxlength="120" /></label>
-        <label class="field col"><span data-t="help.what">Was ist passiert?</span><textarea id="bug-what" rows="4"></textarea></label>
-        <label class="field col"><span data-t="help.steps">Schritte zum Nachstellen (optional)</span><textarea id="bug-steps" rows="3"></textarea></label>
-        <label class="toggle"><input type="checkbox" id="bug-diag" checked /><span data-t="help.diag">Diagnose anhängen (Version, System, Verbindungen, letzte Log-Zeilen – ohne Login-Daten)</span></label>
-        <details><summary data-t="help.preview">Diagnose ansehen</summary><pre id="diag"></pre></details>
+        <h2 data-t="settings.help.report"></h2>
+        <label class="field col"><span data-t="settings.help.reportTitle"></span><input id="bug-title" type="text" maxlength="120" /></label>
+        <label class="field col"><span data-t="settings.help.what"></span><textarea id="bug-what" rows="4"></textarea></label>
+        <label class="field col"><span data-t="settings.help.steps"></span><textarea id="bug-steps" rows="3"></textarea></label>
+        <label class="toggle"><input type="checkbox" id="bug-diag" checked /><span data-t="settings.help.diag"></span></label>
+        <details><summary data-t="settings.help.preview"></summary><pre id="diag"></pre></details>
         <div class="row buttons">
-          <button id="btn-bug" class="primary" data-t="help.send">Auf GitHub melden</button>
-          <button id="btn-copy-diag" data-t="help.copy">Diagnose kopieren</button>
-          <button id="btn-config" data-t="help.config">Konfigurationsordner öffnen</button>
+          <button id="btn-bug" class="primary" data-t="settings.help.send"></button>
+          <button id="btn-copy-diag" data-t="settings.help.copy"></button>
+          <button id="btn-config" data-t="settings.help.config"></button>
         </div>
-        <p class="hint" data-t="help.clipboard">Der Link zu GitHub kann nur einen kurzen Auszug der Diagnose mitnehmen. Die vollständige Diagnose liegt zusätzlich in der Zwischenablage – bei Bedarf mit Strg+V in die Meldung einfügen.</p>
+        <p class="hint" data-t="settings.help.clipboard"></p>
         <p class="hint" id="config-path"></p>
       </div>
     </section>
@@ -349,12 +279,29 @@
     <span id="version"></span>
   </footer>
 
-  <script src="bridge.js"></script>
-  <script src="common.js"></script>
-  <script src="settings-strings.js"></script>
-  <script src="lang-zh-CN.js"></script>
-  <script src="lang-ja.js"></script>
-  <script src="lang-ko.js"></script>
-  <script src="settings.js"></script>
+  <template id="tpl-readonly">
+    <section id="tab-*" class="source" hidden>
+      <h1 data-name></h1>
+      <div class="card">
+        <p class="hint" data-t="settings.*.hint"></p>
+        <label class="field"><span data-t="settings.*.channel"></span><input type="text" data-s="*.channel" spellcheck="false" data-tp="settings.ph.*" /></label>
+        <div data-source="*" data-template="tpl-fade"></div>
+        <label class="toggle"><input type="checkbox" data-s="*.events" /><span data-t="settings.*.events"></span></label>
+        <div data-source="*" data-template="tpl-names"></div>
+      </div>
+    </section>
+  </template>
+  <template id="tpl-fade">
+    <div class="fade-row">
+      <label class="toggle"><input type="checkbox" data-s="*.fade" /><span data-t="settings.common.fade"></span></label>
+      <label class="field small"><span data-t="settings.common.fadeTimeout"></span><input type="number" min="1" max="3600" data-s="*.fadeTimeout" /></label>
+    </div>
+  </template>
+  <template id="tpl-names">
+    <label class="toggle"><input type="checkbox" data-s="*.hideBadges" /><span data-t="settings.common.hideBadges"></span></label>
+    <label class="field"><span data-t="settings.common.blacklist"></span><input type="text" data-s="*.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
+  </template>
+
+  <script type="module" src="js/settings.js"></script>
 </body>
 </html>

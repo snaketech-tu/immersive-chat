@@ -14,19 +14,19 @@
     <ol id="dots" aria-hidden="true"></ol>
   </header>
 
-  <main>
+  <main id="main">
     <!-- ======================================================= 1 WELCOME -->
     <section data-step="welcome">
       <img class="hero-logo" src="logo.svg" alt="" />
-      <h1 data-t="welcome.title"></h1>
-      <p class="lead" data-t="welcome.lead"></p>
+      <h1 data-t="setup.welcome.title"></h1>
+      <p class="lead" data-t="setup.welcome.lead"></p>
       <ul class="points">
-        <li data-t="welcome.p1"></li>
-        <li data-t="welcome.p2"></li>
-        <li data-t="welcome.p3"></li>
+        <li data-t="setup.welcome.p1"></li>
+        <li data-t="setup.welcome.p2"></li>
+        <li data-t="setup.welcome.p3"></li>
       </ul>
       <div class="card">
-        <h2 data-t="welcome.language"></h2>
+        <h2 data-t="setup.welcome.language"></h2>
         <div class="choice" id="lang">
           <button type="button" data-lang="de">Deutsch</button>
           <button type="button" data-lang="en">English</button>
@@ -39,179 +39,135 @@
 
     <!-- ======================================================= 2 CHANNEL -->
     <section data-step="channel" hidden>
-      <h1 data-t="channel.title"></h1>
-      <p class="lead" data-t="channel.lead"></p>
-      <div class="card source" data-pf="twitch">
-        <label class="field col">
-          <span><span class="dot pf-icon-twitch"></span><span data-t="channel.twitch"></span><em class="tag reply" data-t="channel.tagReply"></em></span>
-          <input id="twitch-channel" type="text" spellcheck="false" autocomplete="off" data-tp="channel.twitchPh" />
-        </label>
-        <p class="hint" data-t="channel.twitchHint"></p>
-        <p class="live" id="twitch-live"></p>
-      </div>
-      <div class="card source" data-pf="youtube">
-        <label class="field col">
-          <span><span class="dot pf-icon-youtube"></span><span data-t="channel.youtube"></span><em class="tag" data-t="channel.tagRead"></em></span>
-          <input id="youtube-source" type="text" spellcheck="false" autocomplete="off" data-tp="channel.youtubePh" />
-        </label>
-        <p class="hint" data-t="channel.youtubeHint"></p>
-        <p class="live" id="youtube-live"></p>
-      </div>
-      <div class="card source" data-pf="kick">
-        <label class="field col">
-          <span><span class="dot pf-icon-kick"></span><span data-t="channel.kick"></span><em class="tag" data-t="channel.tagRead"></em></span>
-          <input id="kick-channel" type="text" spellcheck="false" autocomplete="off" data-tp="channel.kickPh" />
-        </label>
-        <p class="hint" data-t="channel.kickHint"></p>
-        <p class="live" id="kick-live"></p>
-      </div>
+      <h1 data-t="setup.channel.title"></h1>
+      <p class="lead" data-t="setup.channel.lead"></p>
+      <div data-source="twitch" data-template="tpl-channel"></div>
+      <div data-source="youtube" data-template="tpl-channel"></div>
+      <div data-source="kick" data-template="tpl-channel"></div>
       <details class="more-sources" id="more-sources">
-        <summary><span data-t="channel.more"></span><span class="more-dots"><span class="dot pf-icon-chzzk"></span><span class="dot pf-icon-soop"></span><span class="dot pf-icon-bilibili"></span><span class="dot pf-icon-discord"></span></span></summary>
-        <div class="card source" data-pf="chzzk">
-          <label class="field col">
-            <span><span class="dot pf-icon-chzzk"></span><span data-t="channel.chzzk"></span><em class="tag" data-t="channel.tagRead"></em></span>
-            <input id="chzzk-channel" type="text" spellcheck="false" autocomplete="off" data-tp="channel.chzzkPh" />
-          </label>
-          <p class="hint" data-t="channel.chzzkHint"></p>
-          <p class="live" id="chzzk-live"></p>
-        </div>
-        <div class="card source" data-pf="soop">
-          <label class="field col">
-            <span><span class="dot pf-icon-soop"></span><span data-t="channel.soop"></span><em class="tag" data-t="channel.tagRead"></em></span>
-            <input id="soop-channel" type="text" spellcheck="false" autocomplete="off" data-tp="channel.soopPh" />
-          </label>
-          <p class="hint" data-t="channel.soopHint"></p>
-          <p class="live" id="soop-live"></p>
-        </div>
-        <div class="card source" data-pf="bilibili">
-          <label class="field col">
-            <span><span class="dot pf-icon-bilibili"></span><span data-t="channel.bilibili"></span><em class="tag" data-t="channel.tagRead"></em></span>
-            <input id="bilibili-channel" type="text" spellcheck="false" autocomplete="off" data-tp="channel.bilibiliPh" />
-          </label>
-          <p class="hint" data-t="channel.bilibiliHint"></p>
-          <p class="live" id="bilibili-live"></p>
-        </div>
-        <div class="card source" data-pf="discord">
-          <label class="field col">
-            <span><span class="dot pf-icon-discord"></span><span data-t="channel.discord"></span><em class="tag" data-t="channel.tagRead"></em></span>
-            <input id="discord-link" type="text" spellcheck="false" autocomplete="off" data-tp="channel.discordPh" />
-          </label>
-          <p class="hint" data-t="channel.discordHint"></p>
-          <p class="live" id="discord-live"></p>
-        </div>
+        <summary><span data-t="setup.channel.more"></span><span class="more-dots"><span class="dot pf-icon-chzzk"></span><span class="dot pf-icon-soop"></span><span class="dot pf-icon-bilibili"></span><span class="dot pf-icon-discord"></span></span></summary>
+        <div data-source="chzzk" data-template="tpl-channel"></div>
+        <div data-source="soop" data-template="tpl-channel"></div>
+        <div data-source="bilibili" data-template="tpl-channel"></div>
+        <div data-source="discord" data-template="tpl-channel"></div>
       </details>
       <p class="msg-error" id="channel-error" hidden></p>
     </section>
 
     <!-- ======================================================= 3 LOGIN -->
     <section data-step="login" hidden>
-      <h1 data-t="login.title"></h1>
-      <p class="lead" data-t="login.lead"></p>
+      <h1 data-t="setup.login.title"></h1>
+      <p class="lead" data-t="setup.login.lead"></p>
       <div class="card" id="login-done" hidden>
         <p class="ok-line" id="login-name"></p>
-        <p class="hint" data-t="login.doneHint"></p>
+        <p class="hint" data-t="setup.login.doneHint"></p>
       </div>
       <div class="card" id="login-form">
-        <h2 data-t="login.clientTitle"></h2>
-        <p class="hint" data-t="login.clientWhy"></p>
+        <h2 data-t="setup.login.clientTitle"></h2>
+        <p class="hint" data-t="setup.login.clientWhy"></p>
         <ol class="steps">
-          <li data-t="login.step1"></li>
-          <li data-t="login.step2"></li>
-          <li data-t="login.step3"></li>
+          <li data-t="setup.login.step1"></li>
+          <li data-t="setup.login.step2"></li>
+          <li data-t="setup.login.step3"></li>
         </ol>
         <label class="field col">
-          <span data-t="login.clientId"></span>
-          <input id="client-id" type="text" spellcheck="false" autocomplete="off" data-tp="login.clientIdPh" />
+          <span data-t="setup.login.clientId"></span>
+          <input id="client-id" type="text" spellcheck="false" autocomplete="off" data-tp="setup.login.clientIdPh" />
         </label>
         <div class="row">
-          <button type="button" id="btn-login" class="primary" data-t="login.button"></button>
+          <button type="button" id="btn-login" class="primary" data-t="setup.login.button"></button>
           <span id="auth-status"></span>
         </div>
         <div id="device-box" hidden>
-          <p data-t="login.device"></p>
+          <p data-t="setup.login.device"></p>
           <div class="code" id="device-code"></div>
-          <button type="button" id="btn-cancel-login" data-t="login.cancel"></button>
+          <button type="button" id="btn-cancel-login" data-t="setup.login.cancel"></button>
         </div>
       </div>
-      <p class="hint" data-t="login.later"></p>
+      <p class="hint" data-t="setup.login.later"></p>
     </section>
 
     <!-- ======================================================= 4 HOTKEYS -->
     <section data-step="hotkeys" hidden>
-      <h1 data-t="hotkeys.title"></h1>
-      <p class="lead" data-t="hotkeys.lead"></p>
+      <h1 data-t="setup.hotkeys.title"></h1>
+      <p class="lead" data-t="setup.hotkeys.lead"></p>
       <div class="card">
-        <div class="hk-row"><div class="keys" data-hk="reply"></div><div><b data-t="hotkeys.reply"></b><p data-t="hotkeys.replyText"></p></div></div>
-        <div class="hk-row"><div class="keys" data-hk="editMode"></div><div><b data-t="hotkeys.edit"></b><p data-t="hotkeys.editText"></p></div></div>
-        <div class="hk-row"><div class="keys" data-hk="toggleOverlay"></div><div><b data-t="hotkeys.toggle"></b><p data-t="hotkeys.toggleText"></p></div></div>
-        <div class="hk-row"><div class="keys" data-hk="history"></div><div><b data-t="hotkeys.history"></b><p data-t="hotkeys.historyText"></p></div></div>
+        <div class="hk-row"><div class="keys" data-hk="reply"></div><div><b data-t="setup.hotkeys.reply"></b><p data-t="setup.hotkeys.replyText"></p></div></div>
+        <div class="hk-row"><div class="keys" data-hk="editMode"></div><div><b data-t="setup.hotkeys.edit"></b><p data-t="setup.hotkeys.editText"></p></div></div>
+        <div class="hk-row"><div class="keys" data-hk="toggleOverlay"></div><div><b data-t="setup.hotkeys.toggle"></b><p data-t="setup.hotkeys.toggleText"></p></div></div>
+        <div class="hk-row"><div class="keys" data-hk="history"></div><div><b data-t="setup.hotkeys.history"></b><p data-t="setup.hotkeys.historyText"></p></div></div>
       </div>
       <div class="card">
-        <h2 data-t="hotkeys.inBox"></h2>
+        <h2 data-t="setup.hotkeys.inBox"></h2>
         <table class="keys-table">
-          <tr><td><kbd>Enter</kbd></td><td data-t="keys.enter"></td></tr>
-          <tr><td><kbd>Esc</kbd></td><td data-t="keys.esc"></td></tr>
-          <tr><td><kbd>Tab</kbd></td><td data-t="keys.tab"></td></tr>
-          <tr><td data-t="keys.ctrlEKeys"></td><td data-t="keys.ctrlE"></td></tr>
-          <tr><td data-t="keys.ctrlUpKeys"></td><td data-t="keys.ctrlUp"></td></tr>
-          <tr><td data-t="keys.pageUpKeys"></td><td data-t="keys.pageUp"></td></tr>
+          <tr><td><kbd>Enter</kbd></td><td data-t="setup.keys.enter"></td></tr>
+          <tr><td><kbd>Esc</kbd></td><td data-t="setup.keys.esc"></td></tr>
+          <tr><td><kbd>Tab</kbd></td><td data-t="setup.keys.tab"></td></tr>
+          <tr><td data-t="setup.keys.ctrlEKeys"></td><td data-t="setup.keys.ctrlE"></td></tr>
+          <tr><td data-t="setup.keys.ctrlUpKeys"></td><td data-t="setup.keys.ctrlUp"></td></tr>
+          <tr><td data-t="setup.keys.pageUpKeys"></td><td data-t="setup.keys.pageUp"></td></tr>
         </table>
       </div>
       <div class="card warn">
-        <p data-t="hotkeys.fullscreen"></p>
+        <p data-t="setup.hotkeys.fullscreen"></p>
       </div>
-      <p class="hint" data-t="hotkeys.change"></p>
+      <p class="hint" data-t="setup.hotkeys.change"></p>
     </section>
 
     <!-- ======================================================= 5 OVERLAY -->
     <section data-step="overlay" hidden>
-      <h1 data-t="overlay.title"></h1>
-      <p class="lead" data-t="overlay.lead"></p>
+      <h1 data-t="setup.overlay.title"></h1>
+      <p class="lead" data-t="setup.overlay.lead"></p>
       <div class="card">
         <div class="row">
           <button type="button" id="btn-edit" class="primary"></button>
-          <button type="button" id="btn-center" data-t="overlay.center"></button>
+          <button type="button" id="btn-center" data-t="setup.overlay.center"></button>
         </div>
         <ul class="points small">
-          <li data-t="overlay.drag"></li>
-          <li data-t="overlay.resize"></li>
-          <li data-t="overlay.snap"></li>
-          <li data-t="overlay.saved"></li>
+          <li data-t="setup.overlay.drag"></li>
+          <li data-t="setup.overlay.resize"></li>
+          <li data-t="setup.overlay.snap"></li>
+          <li data-t="setup.overlay.saved"></li>
         </ul>
       </div>
       <div class="card">
-        <label class="toggle"><input type="checkbox" id="hide-capture" /><span data-t="overlay.hideCapture"></span></label>
-        <p class="hint indent" data-t="overlay.hideCaptureHint"></p>
+        <label class="toggle"><input type="checkbox" id="hide-capture" /><span data-t="setup.overlay.hideCapture"></span></label>
+        <p class="hint indent" data-t="setup.overlay.hideCaptureHint"></p>
       </div>
     </section>
 
     <!-- ======================================================= 6 DONE -->
     <section data-step="done" hidden>
-      <h1 data-t="done.title"></h1>
+      <h1 data-t="setup.done.title"></h1>
       <div class="card">
         <ul class="summary" id="summary"></ul>
       </div>
       <div class="card">
-        <h2 data-t="done.trayTitle"></h2>
-        <p class="hint" data-t="done.tray"></p>
+        <h2 data-t="setup.done.trayTitle"></h2>
+        <p class="hint" data-t="setup.done.tray"></p>
       </div>
     </section>
   </main>
 
   <footer>
-    <button type="button" id="btn-skip" class="link" data-t="nav.skip"></button>
+    <button type="button" id="btn-skip" class="link" data-t="setup.nav.skip"></button>
     <span class="spacer"></span>
-    <button type="button" id="btn-back" data-t="nav.back"></button>
-    <button type="button" id="btn-settings" data-t="nav.settings" hidden></button>
+    <button type="button" id="btn-back" data-t="setup.nav.back"></button>
+    <button type="button" id="btn-settings" data-t="setup.nav.settings" hidden></button>
     <button type="button" id="btn-next" class="primary"></button>
   </footer>
 
-  <script src="bridge.js"></script>
-  <script src="common.js"></script>
-  <script src="setup-strings.js"></script>
-  <script src="lang-zh-CN.js"></script>
-  <script src="lang-ja.js"></script>
-  <script src="lang-ko.js"></script>
-  <script src="setup.js"></script>
+  <template id="tpl-channel">
+    <div class="card source" data-pf="*">
+      <label class="field col">
+        <span><span class="dot pf-icon-*"></span><span data-t="setup.channel.*"></span><em class="tag" data-t="setup.channel.tagRead"></em></span>
+        <input id="*-channel" type="text" spellcheck="false" autocomplete="off" data-tp="setup.channel.*Ph" />
+      </label>
+      <p class="hint" data-t="setup.channel.*Hint"></p>
+      <p class="live" id="*-live"></p>
+    </div>
+  </template>
+
+  <script type="module" src="js/setup.js"></script>
 </body>
 </html>

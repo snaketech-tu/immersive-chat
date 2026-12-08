@@ -4,7 +4,9 @@
   "version": "0.7.0",
   "identifier": "de.snaketech.immersivechat",
   "build": {
-    "frontendDist": "../ui"
+    "frontendDist": "../ui",
+    "beforeDevCommand": "npm run build:ui",
+    "beforeBuildCommand": "npm run build:ui"
   },
   "app": {
     "withGlobalTauri": true,
