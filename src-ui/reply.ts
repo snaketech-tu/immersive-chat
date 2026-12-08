@@ -25,8 +25,9 @@ const replyBar = byId('reply-to');
 const notice = byId('notice');
 const noticeAction = byId('notice-action');
 const heldList = byId('held-list');
+const pickedName = byId('picked-name');
 
-/** The platforms the box can write to, in the order of the buttons in the head. */
+/** The platforms the box can write to, in the order of the buttons in the target switch. */
 type Sendable = Extract<Platform, 'twitch' | 'youtube' | 'discord'>;
 const SENDABLE: readonly Sendable[] = ['twitch', 'youtube', 'discord'];
 const isSendable = (p: Platform): p is Sendable => (SENDABLE as readonly Platform[]).includes(p);
@@ -106,23 +107,24 @@ function cyclePlatform(dir: number): void {
   if (next) setPlatform(next);
 }
 
+/** The target switch in the line: the active platform shows its channel, the others only their icon. */
 function renderPlatforms(list: Sendable[], st: ChatState): void {
-  const box = byId('head-platforms');
+  const box = byId('target');
   box.hidden = list.length === 1 && list[0] === 'twitch' && !st.twitchChannel;
   box.classList.toggle('several', list.length > 1);
   box.replaceChildren(
     ...list.map((id) => {
       const s = st.platforms[id].state;
       const label = id === 'twitch' && st.twitchChannel ? `#${st.twitchChannel}` : id === 'discord' && st.discord.channel ? `#${st.discord.channel}` : PLATFORM_NAME[id];
-      const content = el('span');
-      content.append(el('span', `dot ${s === 'connected' ? 'ok' : s === 'error' ? 'bad' : 'wait'}`));
-      if (list.length > 1) content.append(el('span', `pf pf-icon-${id}`));
-      content.append(el('span', 'label', label));
-      const b = button(`pfpill${id === platform ? ' active' : ''}`, content, () => {
+      const active = id === platform;
+      const content = el('span', 'tg-in');
+      content.append(el('span', `pf pf-icon-${id}`));
+      if (active) content.append(el('span', `dot ${s === 'connected' ? 'ok' : s === 'error' ? 'bad' : 'wait'}`), el('span', 'label', label));
+      const b = button(`tg${active ? ' active' : ''}`, content, () => {
         setPlatform(id);
         input.focus();
       });
-      b.title = list.length > 1 ? `${PLATFORM_NAME[id]} (${t('key.ctrl')}+Tab)` : PLATFORM_NAME[id];
+      b.title = list.length > 1 ? `${PLATFORM_NAME[id]}: ${label} (${t('key.ctrl')}+Tab)` : `${PLATFORM_NAME[id]}: ${label}`;
       return b;
     }),
   );
@@ -307,7 +309,13 @@ function renderHeld(): void {
       renderParts(what, m.parts);
       what.append(el('span', 'why', m.held?.reason ?? ''));
       row.append(what);
-      for (const allow of [true, false]) row.append(button(allow ? 'allow' : 'deny', t(allow ? 'held.allow' : 'held.deny'), () => void decide(m, allow, row)));
+      for (const allow of [true, false]) {
+        const icon = byId(allow ? 'icon-allow' : 'icon-deny', HTMLTemplateElement).content.cloneNode(true);
+        const b = button(allow ? 'allow' : 'deny', icon, () => void decide(m, allow, row));
+        b.title = `${t(allow ? 'held.allow' : 'held.deny')} (Alt+${allow ? 'A' : 'D'})`;
+        b.setAttribute('aria-label', t(allow ? 'held.allow' : 'held.deny'));
+        row.append(b);
+      }
       return row;
     }),
   );
@@ -405,8 +413,8 @@ function applyLanguage(lang: Parameters<typeof translator>[1]): void {
   t = translator(strings, lang);
   noticeAction.textContent = t('reply.openSettings');
   pickerSearch.placeholder = t('reply.search');
-  for (const n of all('#hint .h')) n.textContent = ` ${t(`reply.hint.${n.dataset['k'] ?? ''}`)}`;
-  for (const n of all('#hint kbd.ctrl')) n.textContent = t('key.ctrl');
+  for (const n of all('#foot .h')) n.textContent = ` ${t(`reply.hint.${n.dataset['k'] ?? ''}`)}`;
+  for (const n of all('#foot kbd.ctrl')) n.textContent = t('key.ctrl');
   byId('reply-clear').title = t('reply.clearTitle');
   pickerBtn.title = t('reply.pickerTitle');
   sendBtn.title = t('reply.sendTitle');
@@ -435,7 +443,7 @@ const TABS: Tab[] = [
   { id: 'emoji', label: 'Emoji' },
 ];
 let activeTab = 'all';
-let cells: { insert: string; node: HTMLElement }[] = [];
+let cells: { label: string; insert: string; node: HTMLElement }[] = [];
 let cellSel = 0;
 
 /** The tabs with something in them. YouTube and Discord only take emoji (emotes would arrive as words). */
@@ -449,9 +457,7 @@ function pickTab(): void {
 function renderTabs(): void {
   tabsBox.replaceChildren(
     ...visibleTabs().map((tab) => {
-      const n = tab.test === undefined ? emoji.length : emotes.filter(tab.test).length;
-      const label = el('span');
-      label.append(tab.label.startsWith('reply.') ? t(tab.label) : tab.label, el('span', 'n', String(n)));
+      const label = tab.label.startsWith('reply.') ? t(tab.label) : tab.label;
       return button(`tab${tab.id === activeTab ? ' active' : ''}`, label, () => {
         activeTab = tab.id;
         renderTabs();
@@ -459,6 +465,7 @@ function renderTabs(): void {
       });
     }),
   );
+  tabsBox.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 /** All emoji under their group headings, or the ones matching the search. */
@@ -487,7 +494,7 @@ function renderGrid(): void {
       choose(index);
     });
     b.title = label;
-    cells.push({ insert, node: b });
+    cells.push({ label, insert, node: b });
     grid.append(b);
   };
   const addEmoji = (e: Emoji): void => {
@@ -500,6 +507,7 @@ function renderGrid(): void {
     for (const e of q ? matchByName(matching, q, (x) => x.name, 400) : matching.slice(0, 400)) addCell(e.name, e.name, img(e.url, e.url2x, e.name));
     if (activeTab === 'all' && q) matchByName(emoji, q, (x) => x.name, 40).forEach(addEmoji);
   }
+  pickedName.textContent = '';
   if (!cells.length) grid.append(el('div', 'empty', t(emotesLoaded ? 'reply.nothing' : 'reply.loading')));
   selectCell(0);
 }
@@ -509,6 +517,8 @@ function selectCell(i: number): void {
   cellSel = Math.max(0, Math.min(cells.length - 1, i));
   cells.forEach((c, k) => c.node.classList.toggle('sel', k === cellSel));
   cells[cellSel]?.node.scrollIntoView({ block: 'nearest' });
+  // The footer line names the chosen emote, since the grid shows only pictures.
+  pickedName.textContent = cells[cellSel]?.label ?? '';
 }
 
 const gridColumns = (): number => Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').length);
@@ -521,6 +531,7 @@ function choose(i: number): void {
 function togglePicker(open = picker.hidden): void {
   picker.hidden = !open;
   pickerBtn.classList.toggle('active', open);
+  foot.classList.toggle('picking', open);
   if (open) {
     pickTab();
     renderTabs();
