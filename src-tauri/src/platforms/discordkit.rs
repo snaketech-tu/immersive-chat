@@ -12,6 +12,7 @@ use super::{report_connected, End, Session, Source, Target};
 use crate::model::{unique_id, Kind, Message, Part, Platform};
 use crate::text::readable;
 use serde_json::Value;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -62,8 +63,8 @@ impl Source for DiscordKit {
         (!d.base.channel.is_empty() && !d.guild.is_empty()).then(|| Target { id: format!("{}/{}", d.guild, d.base.channel), label: d.label() })
     }
 
-    async fn lookup(&self, _: &str) -> Result<(), String> {
-        Ok(())
+    fn lookup(&self, _: &str) -> impl Future<Output = Result<(), String>> + Send {
+        std::future::ready(Ok(()))
     }
 
     /// Read the chat until the page stops answering.

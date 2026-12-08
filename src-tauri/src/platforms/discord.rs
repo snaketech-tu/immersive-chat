@@ -14,6 +14,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 use parking_lot::Mutex;
@@ -210,8 +211,8 @@ impl Source for Discord {
         (self.bot().is_some() && !id.is_empty()).then_some(Target { id, label })
     }
 
-    async fn lookup(&self, _: &str) -> Result<Bot, String> {
-        self.bot().ok_or_else(|| t("discord.noBot", &[]))
+    fn lookup(&self, _: &str) -> impl Future<Output = Result<Bot, String>> + Send {
+        std::future::ready(self.bot().ok_or_else(|| t("discord.noBot", &[])))
     }
 
     /// One Gateway connection.
