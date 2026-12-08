@@ -83,8 +83,7 @@ pub fn parse_list(v: &Value) -> Vec<String> {
         _ => String::new(),
     };
     let mut out: Vec<String> = vec![];
-    for x in raw.split([' ', ',', ';', '\n', '\t']) {
-        let x = x.trim().trim_start_matches('@').to_lowercase();
+    for x in raw.split([' ', ',', ';', '\n', '\t']).map(|x| x.trim().trim_start_matches('@').to_lowercase()) {
         if !x.is_empty() && !out.contains(&x) {
             out.push(x);
         }
@@ -325,11 +324,7 @@ pub fn normalize_channel(v: &str, host: &str) -> String {
     });
     let c = linked.filter(|n| !n.is_empty()).unwrap_or(c);
     let c = c.trim_start_matches(['#', '@']);
-    if OK.is_match(c) {
-        c.into()
-    } else {
-        String::new()
-    }
+    if OK.is_match(c) { c.into() } else { String::new() }
 }
 
 /// A CHZZK channel is a 32-character hex ID, as in "chzzk.naver.com/live/<id>".
@@ -354,18 +349,12 @@ pub fn normalize_bilibili(v: &str) -> String {
     let rest = rest.strip_prefix("h5/").unwrap_or(rest);
     let room: String = rest.chars().take_while(char::is_ascii_digit).collect();
     let whole = room.len() == rest.len() || v.contains("bilibili.com/");
-    if whole && !room.is_empty() && room.len() <= 12 && !room.trim_start_matches('0').is_empty() {
-        room
-    } else {
-        String::new()
-    }
+    let ok = whole && room.len() <= 12 && !room.trim_start_matches('0').is_empty();
+    if ok { room } else { String::new() }
 }
 
 pub fn sanitize_url(v: &str) -> String {
-    match url::Url::parse(v.trim()) {
-        Ok(u) if u.scheme() == "https" || u.scheme() == "http" => u.to_string(),
-        _ => String::new(),
-    }
+    url::Url::parse(v.trim()).ok().filter(|u| matches!(u.scheme(), "https" | "http")).map(String::from).unwrap_or_default()
 }
 
 /// Keep what `input` has where its JSON kind fits the default's; numbers, lists and

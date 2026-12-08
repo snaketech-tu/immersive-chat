@@ -6,7 +6,7 @@ use crate::ipc::{Scroll, ScrollEnd};
 use crate::pages::{Avatar, BusyHotkey, ChatState, DiscordBot, DiscordState, Event, History, MaxLength, ReplyOpen, User as PageUser, View, YoutubeState};
 use crate::hub::{Ctx, Ev, Hub};
 use crate::i18n::{self, t};
-use crate::model::{Platform, Removal, SourceState};
+use crate::model::{DeliveryUpdate, Platform, Removal, SourceState};
 use crate::platforms::bilibili::Bilibili;
 use crate::platforms::chzzk::Chzzk;
 use crate::platforms::discord::{self, Discord};
@@ -71,6 +71,13 @@ struct Area {
     scale: f64,
 }
 
+impl Area {
+    fn of(m: &tauri::Monitor) -> Self {
+        let wa = m.work_area();
+        Self { x: f64::from(wa.position.x), y: f64::from(wa.position.y), w: f64::from(wa.size.width), h: f64::from(wa.size.height), scale: m.scale_factor() }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Ui {
     pub(crate) edit_mode: bool,
@@ -85,13 +92,24 @@ pub(crate) struct Ui {
     history_gen: u64,
 }
 
+/// What a hotkey or tray entry does.
+#[derive(Clone, Copy, PartialEq)]
+enum Action {
+    Reply,
+    ToggleOverlay,
+    EditMode,
+    History,
+    /// One of the keys of the open chat history: scroll it, or close it (`None`).
+    HistoryKey(Option<Scroll>),
+}
+
 /// While the chat history is open these keys scroll it; they go back to the game after.
-const HISTORY_KEYS: [(&str, &str); 5] = [
-    ("PageUp", "history:older"),
-    ("PageDown", "history:newer"),
-    ("Control+Home", "history:oldest"),
-    ("Control+End", "history:newest"),
-    ("Escape", "history:close"),
+const HISTORY_KEYS: [(&str, Option<Scroll>); 5] = [
+    ("PageUp", Some(Scroll::Page { page: -1 })),
+    ("PageDown", Some(Scroll::Page { page: 1 })),
+    ("Control+Home", Some(Scroll::To { to: ScrollEnd::Oldest })),
+    ("Control+End", Some(Scroll::To { to: ScrollEnd::Newest })),
+    ("Escape", None),
 ];
 /// The chat history closes by itself after this long without one of its keys.
 const HISTORY_IDLE: Duration = Duration::from_secs(10);
@@ -122,7 +140,7 @@ pub struct App {
     pub(crate) pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
     pub(crate) device: Mutex<Option<JoinHandle<()>>>,
     pub(crate) tray: Mutex<Option<TrayIcon>>,
-    pub(crate) shortcuts: Mutex<Vec<(Shortcut, &'static str)>>,
+    shortcuts: Mutex<Vec<(Shortcut, Action)>>,
     pub(crate) save_tx: mpsc::UnboundedSender<()>,
     /// Only one login check at a time: refresh tokens are single-use, two checks running
     /// together would make the second one fail and log the user out.
@@ -181,7 +199,7 @@ impl App {
             youtube: YoutubeState { logged_in: yt.logged_in, account: yt.handle, can_send: self.ytweb.can_send() },
             discord: self.discord_state(),
             max_length: MaxLength { twitch: MAX_MESSAGE_LENGTH as u32, youtube: crate::ytweb::MAX_LENGTH as u32, discord: discord::MAX_LENGTH as u32 },
-            viewers: self.hub.viewers.lock().clone(),
+            viewers: *self.hub.viewers.lock(),
         }
     }
 
@@ -234,9 +252,21 @@ impl App {
 
     /// Take a platform's messages off the overlay and out of the reply targets.
     fn clear_chat(&self, platform: Platform) {
-        let r = Removal::All { platform };
+        self.remove(Removal::All { platform });
+    }
+
+    fn remove(&self, r: Removal) {
         self.hub.remove(&r);
         self.emit(&Event::Remove(r));
+    }
+
+    fn deliver(&self, d: DeliveryUpdate) {
+        self.hub.delivery(&d);
+        self.emit(&Event::Delivery(d));
+    }
+
+    pub(crate) fn emit_state(&self) {
+        self.emit(&Event::State(self.state()));
     }
 
     fn start(&self, p: Platform) {
@@ -315,14 +345,8 @@ impl App {
     }
 
     fn set_viewers(&self, c: crate::viewers::Counts) {
-        let changed = {
-            let mut v = self.hub.viewers.lock();
-            let changed = *v != c;
-            *v = c;
-            changed
-        };
-        if changed {
-            self.emit(&Event::State(self.state()));
+        if std::mem::replace(&mut *self.hub.viewers.lock(), c) != c {
+            self.emit_state();
         }
     }
 
@@ -345,7 +369,7 @@ impl App {
         if changed {
             self.auth_failures.store(0, Ordering::Relaxed);
             self.restart(Platform::Twitch);
-            self.emit(&Event::State(self.state()));
+            self.emit_state();
             self.update_tray();
         }
     }
@@ -403,7 +427,7 @@ impl App {
         if failures >= 3 {
             self.system(&t("twitch.chatRefused", &[]));
             self.start_twitch_as(true);
-            self.emit(&Event::State(self.state()));
+            self.emit_state();
             return;
         }
         if failures == 1 {
@@ -426,22 +450,12 @@ impl App {
     // in the wrong place.
 
     fn monitors(&self) -> Vec<Area> {
-        let area = |m: &tauri::Monitor| {
-            let wa = m.work_area();
-            Area { x: f64::from(wa.position.x), y: f64::from(wa.position.y), w: f64::from(wa.size.width), h: f64::from(wa.size.height), scale: m.scale_factor() }
-        };
-        self.handle.available_monitors().map(|l| l.iter().map(area).collect()).unwrap_or_default()
+        self.handle.available_monitors().map(|l| l.iter().map(Area::of).collect()).unwrap_or_default()
     }
 
     fn primary_area(&self) -> Area {
-        self.handle
-            .primary_monitor()
-            .ok()
-            .flatten()
-            .map(|m| {
-                let wa = m.work_area();
-                Area { x: f64::from(wa.position.x), y: f64::from(wa.position.y), w: f64::from(wa.size.width), h: f64::from(wa.size.height), scale: m.scale_factor() }
-            })
+        let primary = self.handle.primary_monitor().ok().flatten().map(|m| Area::of(&m));
+        primary
             .or_else(|| self.monitors().first().copied())
             .unwrap_or(Area { x: 0.0, y: 0.0, w: 1920.0, h: 1040.0, scale: 1.0 })
     }
@@ -650,32 +664,40 @@ impl App {
 
     // ------------------------------------------------------------------ settings window
 
-    pub(crate) fn open_settings(self: &Arc<Self>, tab: Option<&str>) {
-        if let Some(w) = self.win("settings") {
+    /// The settings and setup windows: brought to the front when open (then true), else
+    /// built. `closed` runs once the user closed it.
+    fn open_page(self: &Arc<Self>, label: &str, size: [f64; 4], script: &str, closed: fn(&Self)) -> bool {
+        if let Some(w) = self.win(label) {
             let _ = w.unminimize();
             let _ = w.show();
             let _ = w.set_focus();
+            return true;
+        }
+        let me = Arc::clone(self);
+        let b = WebviewWindowBuilder::new(&self.handle, label, WebviewUrl::App(format!("{label}.html").into()))
+            .title("Immersive Chat")
+            .inner_size(size[0], size[1])
+            .min_inner_size(size[2], size[3])
+            .background_color(tauri::window::Color(24, 24, 27, 255))
+            .initialization_script(script);
+        match if label == "setup" { b.center() } else { b }.build() {
+            Ok(w) => w.on_window_event(move |e| {
+                if let WindowEvent::Destroyed = e {
+                    closed(&me);
+                }
+            }),
+            Err(e) => log::error!("{label} window: {e}"),
+        }
+        false
+    }
+
+    pub(crate) fn open_settings(self: &Arc<Self>, tab: Option<&str>) {
+        let script = tab.map(|t| format!("if (!location.hash) history.replaceState(null, '', '#{t}');")).unwrap_or_default();
+        // Closing it re-registers the hotkeys, in case recording one was interrupted.
+        if self.open_page("settings", [860.0, 820.0, 680.0, 520.0], &script, |me| drop(me.register_hotkeys())) {
             if let Some(tab) = tab {
                 self.emit(&Event::SettingsTab(tab.into()));
             }
-            return;
-        }
-        let script = tab.map(|t| format!("if (!location.hash) history.replaceState(null, '', '#{t}');")).unwrap_or_default();
-        let me = Arc::clone(self);
-        let built = WebviewWindowBuilder::new(&self.handle, "settings", WebviewUrl::App("settings.html".into()))
-            .title("Immersive Chat")
-            .inner_size(860.0, 820.0)
-            .min_inner_size(680.0, 520.0)
-            .background_color(tauri::window::Color(24, 24, 27, 255))
-            .initialization_script(&script)
-            .build();
-        match built {
-            Ok(w) => w.on_window_event(move |e| {
-                if let WindowEvent::Destroyed = e {
-                    me.register_hotkeys(); // in case recording a hotkey was interrupted
-                }
-            }),
-            Err(e) => log::error!("settings window: {e}"),
         }
     }
 
@@ -683,30 +705,9 @@ impl App {
 
     /// The setup wizard: channel, optional Twitch login, hotkeys, overlay placement. It opens
     /// by itself until it was finished or closed once, and from the tray or settings after.
+    /// Closed early counts as skipped: it can be opened again from the tray.
     pub(crate) fn open_setup(self: &Arc<Self>) {
-        if let Some(w) = self.win("setup") {
-            let _ = w.unminimize();
-            let _ = w.show();
-            let _ = w.set_focus();
-            return;
-        }
-        let me = Arc::clone(self);
-        let built = WebviewWindowBuilder::new(&self.handle, "setup", WebviewUrl::App("setup.html".into()))
-            .title("Immersive Chat")
-            .inner_size(640.0, 680.0)
-            .min_inner_size(520.0, 560.0)
-            .center()
-            .background_color(tauri::window::Color(24, 24, 27, 255))
-            .build();
-        match built {
-            Ok(w) => w.on_window_event(move |e| {
-                if let WindowEvent::Destroyed = e {
-                    // Closed early counts as skipped: it can be opened again from the tray.
-                    me.finish_setup();
-                }
-            }),
-            Err(e) => log::error!("setup window: {e}"),
-        }
+        self.open_page("setup", [640.0, 680.0, 520.0, 560.0], "", Self::finish_setup);
     }
 
     pub(crate) fn finish_setup(&self) {
@@ -731,12 +732,10 @@ impl App {
         let hk = self.settings().hotkeys;
         let mut failed = vec![];
         let mut list = vec![];
-        for (name, accel) in [("reply", &hk.reply), ("toggleOverlay", &hk.toggle_overlay), ("editMode", &hk.edit_mode), ("history", &hk.history)] {
-            if accel.is_empty() {
-                continue;
-            }
+        let keys = [("reply", &hk.reply, Action::Reply), ("toggleOverlay", &hk.toggle_overlay, Action::ToggleOverlay), ("editMode", &hk.edit_mode, Action::EditMode), ("history", &hk.history, Action::History)];
+        for (name, accel, action) in keys.into_iter().filter(|(_, a, _)| !a.is_empty()) {
             match to_shortcut(accel) {
-                Some(sc) if gs.register(sc).is_ok() => list.push((sc, name)),
+                Some(sc) if gs.register(sc).is_ok() => list.push((sc, action)),
                 _ => failed.push(BusyHotkey { name: name.into(), accel: accel.clone() }),
             }
         }
@@ -756,32 +755,24 @@ impl App {
 
     fn on_shortcut(self: &Arc<Self>, sc: &Shortcut) {
         let action = self.shortcuts.lock().iter().find(|(s, _)| s == sc).map(|(_, a)| *a);
+        if let Some(a) = action {
+            self.act(a);
+        }
+    }
+
+    fn act(self: &Arc<Self>, action: Action) {
+        let (edit, history) = { let ui = self.ui.lock(); (ui.edit_mode, ui.history) };
         match action {
-            Some("reply") => self.open_reply(),
-            Some("toggleOverlay") => self.set_overlay_visible(!self.overlay_visible()),
-            Some("editMode") => {
-                let on = !self.ui.lock().edit_mode;
-                self.set_edit_mode(on);
-            }
-            Some("history") => {
-                if self.ui.lock().history {
-                    self.end_history(false);
-                } else {
-                    self.start_history();
-                }
-            }
-            Some(key) if key.starts_with("history:") => {
-                let p = match key {
-                    "history:older" => Scroll::Page { page: -1 },
-                    "history:newer" => Scroll::Page { page: 1 },
-                    "history:oldest" => Scroll::To { to: ScrollEnd::Oldest },
-                    "history:newest" => Scroll::To { to: ScrollEnd::Newest },
-                    _ => return self.end_history(false),
-                };
-                self.emit(&Event::Scroll(p));
+            Action::Reply => self.open_reply(),
+            Action::ToggleOverlay => self.set_overlay_visible(!self.overlay_visible()),
+            Action::EditMode => self.set_edit_mode(!edit),
+            Action::History if history => self.end_history(false),
+            Action::History => self.start_history(),
+            Action::HistoryKey(None) => self.end_history(false),
+            Action::HistoryKey(Some(s)) => {
+                self.emit(&Event::Scroll(s));
                 self.arm_history_timer();
             }
-            _ => {}
         }
     }
 
@@ -827,20 +818,21 @@ impl App {
         tauri::async_runtime::spawn(async move {
             let _one_at_a_time = me.history_keys.lock().await;
             let want = me.ui.lock().history;
-            let has = me.shortcuts.lock().iter().any(|(_, n)| n.starts_with("history:"));
+            let is_key = |a: &Action| matches!(a, Action::HistoryKey(_));
+            let has = me.shortcuts.lock().iter().any(|(_, a)| is_key(a));
             let gs = me.handle.global_shortcut();
             if want && !has {
                 // (A key another program holds is left out; the others still work.)
                 let added: Vec<_> = HISTORY_KEYS
                     .into_iter()
-                    .filter_map(|(accel, name)| to_shortcut(accel).filter(|sc| gs.register(*sc).is_ok()).map(|sc| (sc, name)))
+                    .filter_map(|(accel, s)| to_shortcut(accel).filter(|sc| gs.register(*sc).is_ok()).map(|sc| (sc, Action::HistoryKey(s))))
                     .collect();
                 me.shortcuts.lock().extend(added);
             } else if !want && has {
                 let gone: Vec<Shortcut> = {
                     let mut list = me.shortcuts.lock();
-                    let gone = list.iter().filter(|(_, n)| n.starts_with("history:")).map(|(sc, _)| *sc).collect();
-                    list.retain(|(_, n)| !n.starts_with("history:"));
+                    let gone = list.iter().filter(|(_, a)| is_key(a)).map(|(sc, _)| *sc).collect();
+                    list.retain(|(_, a)| !is_key(a));
                     gone
                 };
                 for sc in gone {
@@ -883,36 +875,19 @@ impl App {
 
     fn build_menu(&self) -> tauri::Result<Menu<tauri::Wry>> {
         let h = &self.handle;
-        let hk = self.settings().hotkeys;
-        let user = self.login.lock().as_ref().map(|(_, u)| u.login.clone());
-        let edit = self.ui.lock().edit_mode;
-        let menu = Menu::new(h)?;
-        menu.append(&MenuItem::with_id(h, "status", self.status_line(), false, None::<&str>)?)?;
-        let who = match &user {
-            Some(l) => t("tray.loggedIn", &[("login", l)]),
-            None => t("tray.loggedOut", &[]),
-        };
-        menu.append(&MenuItem::with_id(h, "user", who, false, None::<&str>)?)?;
+        let item = |id: &str, text: String, enabled: bool| MenuItem::with_id(h, id, text, enabled, None::<&str>);
+        let entry = |id: &str| item(id, t(&format!("tray.{id}"), &[]), true);
+        let check = |id: &str, on: bool| CheckMenuItem::with_id(h, id, t(&format!("tray.{id}"), &[]), true, on, None::<&str>);
+        let who = self.login.lock().as_ref().map_or_else(|| t("tray.loggedOut", &[]), |(_, u)| t("tray.loggedIn", &[("login", &u.login)]));
+        let menu = Menu::with_items(h, &[&item("status", self.status_line(), false)?, &item("user", who, false)?])?;
         if let Some(u) = self.update.lock().as_ref() {
-            let label = if u.installing {
-                t("tray.updating", &[("version", &u.version)])
-            } else if u.installable {
-                t("tray.updateInstall", &[("version", &u.version)])
-            } else {
-                t("tray.update", &[("version", &u.version)])
-            };
-            menu.append(&MenuItem::with_id(h, "update", label, !u.installing, None::<&str>)?)?;
+            let key = if u.installing { "tray.updating" } else if u.installable { "tray.updateInstall" } else { "tray.update" };
+            menu.append(&item("update", t(key, &[("version", &u.version)]), !u.installing)?)?;
         }
-        menu.append(&PredefinedMenuItem::separator(h)?)?;
-        menu.append(&MenuItem::with_id(h, "reply", format!("{}  ({})", t("tray.reply", &[]), hk.reply), true, None::<&str>)?)?;
-        menu.append(&CheckMenuItem::with_id(h, "show", t("tray.show", &[]), true, self.overlay_visible(), None::<&str>)?)?;
-        menu.append(&CheckMenuItem::with_id(h, "vanish", t("tray.vanish", &[]), true, !edit, None::<&str>)?)?;
-        menu.append(&MenuItem::with_id(h, "center", t("tray.center", &[]), true, None::<&str>)?)?;
-        menu.append(&PredefinedMenuItem::separator(h)?)?;
-        menu.append(&MenuItem::with_id(h, "settings", t("tray.settings", &[]), true, None::<&str>)?)?;
-        menu.append(&MenuItem::with_id(h, "setup", t("tray.setup", &[]), true, None::<&str>)?)?;
-        menu.append(&MenuItem::with_id(h, "config", t("tray.config", &[]), true, None::<&str>)?)?;
-        menu.append(&MenuItem::with_id(h, "quit", t("tray.quit", &[]), true, None::<&str>)?)?;
+        let reply = format!("{}  ({})", t("tray.reply", &[]), self.settings().hotkeys.reply);
+        let edit = self.ui.lock().edit_mode;
+        menu.append_items(&[&PredefinedMenuItem::separator(h)?, &item("reply", reply, true)?, &check("show", self.overlay_visible())?, &check("vanish", !edit)?, &entry("center")?])?;
+        menu.append_items(&[&PredefinedMenuItem::separator(h)?, &entry("settings")?, &entry("setup")?, &entry("config")?, &entry("quit")?])?;
         Ok(menu)
     }
 
@@ -922,8 +897,9 @@ impl App {
         self.update_tray();
     }
 
-    fn open_release_page(&self, u: &Update) {
-        if let Some(link) = safe_link(&u.url) {
+    /// Open a link in the browser, if it is one `safe_link` lets through.
+    pub(crate) fn open_link(&self, raw: &str) {
+        if let Some(link) = safe_link(raw) {
             let _ = self.handle.opener().open_url(link.as_str(), None::<&str>);
         }
     }
@@ -946,7 +922,7 @@ impl App {
         }
         let Some(pending) = self.pending_update.lock().clone() else {
             if !auto {
-                self.open_release_page(&info);
+                self.open_link(&info.url);
             }
             return;
         };
@@ -962,7 +938,7 @@ impl App {
                     let _ = me.handle.run_on_main_thread(move || {
                         m.set_update(Some(Update { installing: false, ..info.clone() }));
                         if !auto {
-                            m.open_release_page(&info);
+                            m.open_link(&info.url);
                         }
                     });
                 }
@@ -984,12 +960,9 @@ impl App {
     fn on_menu(self: &Arc<Self>, id: &str) {
         match id {
             "update" => self.install_update(false),
-            "reply" => self.open_reply(),
-            "show" => self.set_overlay_visible(!self.overlay_visible()),
-            "vanish" => {
-                let on = !self.ui.lock().edit_mode;
-                self.set_edit_mode(on);
-            }
+            "reply" => self.act(Action::Reply),
+            "show" => self.act(Action::ToggleOverlay),
+            "vanish" => self.act(Action::EditMode),
             "center" => self.center_overlay(),
             "settings" => self.open_settings(None),
             "setup" => self.open_setup(),
@@ -1019,7 +992,7 @@ impl App {
         for (p, x) in st.iter() {
             let extra = match p {
                 Platform::Twitch => format!("{} ({})", Some(s.twitch.channel.as_str()).filter(|c| !c.is_empty()).unwrap_or("-"), if self.login.lock().is_some() { "logged in" } else { "anonymous" }),
-                Platform::Youtube | Platform::Kick | Platform::Chzzk | Platform::Soop | Platform::Bilibili | Platform::Discord => x.detail.clone(),
+                _ => x.detail.clone(),
             };
             lines.push(format!("{}: {} {extra}", p.name(), x.state.key()));
         }
@@ -1066,7 +1039,7 @@ fn place_window(w: &WebviewWindow, b: Bounds) {
 }
 
 /// A link for the browser: https on one of the sites the app itself links to.
-pub(crate) fn safe_link(raw: &str) -> Option<url::Url> {
+fn safe_link(raw: &str) -> Option<url::Url> {
     let u = url::Url::parse(raw).ok()?;
     let host = u.host_str()?;
     let known = ["twitch.tv", "github.com", "youtube.com", "kick.com", "chzzk.naver.com", "sooplive.co.kr", "bilibili.com", "discord.com"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")));
@@ -1283,7 +1256,7 @@ fn spawn_event_loop(app: Shared, mut rx: mpsc::UnboundedReceiver<Ev>) {
                         app.auth_failures.store(0, Ordering::Relaxed);
                     }
                     app.hub.set_status(p, s);
-                    app.emit(&Event::State(app.state()));
+                    app.emit_state();
                     let me = Arc::clone(&app);
                     let _ = app.handle.run_on_main_thread(move || me.update_tray());
                 }
@@ -1291,15 +1264,10 @@ fn spawn_event_loop(app: Shared, mut rx: mpsc::UnboundedReceiver<Ev>) {
                     // Our own YouTube messages come back through the reader: confirm the local copy.
                     match app.ytweb.match_echo(&mut m) {
                         crate::ytweb::Echo::Confirmed(d) => {
-                            app.hub.delivery(&d);
-                            app.emit(&Event::Delivery(d));
+                            app.deliver(d);
                             continue;
                         }
-                        crate::ytweb::Echo::Late(local) => {
-                            let r = Removal::Ids { platform: Platform::Youtube, ids: vec![local] };
-                            app.hub.remove(&r);
-                            app.emit(&Event::Remove(r));
-                        }
+                        crate::ytweb::Echo::Late(local) => app.remove(Removal::Ids { platform: Platform::Youtube, ids: vec![local] }),
                         crate::ytweb::Echo::None => {}
                     }
                     // (Bound first, so the settings are not locked while the pages are told.)
@@ -1308,14 +1276,8 @@ fn spawn_event_loop(app: Shared, mut rx: mpsc::UnboundedReceiver<Ev>) {
                         app.emit(&Event::Message(m));
                     }
                 }
-                Ev::Remove(r) => {
-                    app.hub.remove(&r);
-                    app.emit(&Event::Remove(r));
-                }
-                Ev::Delivery(d) => {
-                    app.hub.delivery(&d);
-                    app.emit(&Event::Delivery(d));
-                }
+                Ev::Remove(r) => app.remove(r),
+                Ev::Delivery(d) => app.deliver(d),
                 Ev::Held(u) => {
                     // Shown once: our own decision and Twitch's report of it both arrive.
                     if app.hub.held(&u) {
@@ -1340,7 +1302,7 @@ fn spawn_viewer_counter(app: std::sync::Weak<App>) {
         loop {
             let Some(me) = app.upgrade() else { return };
             if me.settings().general.show_viewer_count {
-                let before = me.hub.viewers.lock().clone();
+                let before = *me.hub.viewers.lock();
                 let counts = crate::viewers::fetch(me.viewer_targets(), &before).await;
                 // The counter may have been turned off while asking.
                 if me.settings().general.show_viewer_count {
@@ -1349,16 +1311,13 @@ fn spawn_viewer_counter(app: std::sync::Weak<App>) {
             } else {
                 me.set_viewers(crate::viewers::Counts::default());
             }
-            let wait = async {
-                tokio::select! {
-                    () = tokio::time::sleep(Duration::from_secs(crate::viewers::INTERVAL_SECS)) => {}
-                    () = me.viewers_now.notified() => {
-                        // A source that just connected: give its status a moment to settle.
-                        tokio::time::sleep(Duration::from_secs(2)).await;
-                    }
+            tokio::select! {
+                () = tokio::time::sleep(Duration::from_secs(crate::viewers::INTERVAL_SECS)) => {}
+                () = me.viewers_now.notified() => {
+                    // A source that just connected: give its status a moment to settle.
+                    tokio::time::sleep(Duration::from_secs(2)).await;
                 }
-            };
-            wait.await;
+            }
         }
     });
 }
@@ -1470,7 +1429,7 @@ fn setup(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let weak = Arc::downgrade(&app);
     app.ytweb.on_change(Arc::new(move || {
         if let Some(me) = weak.upgrade() {
-            me.emit(&Event::State(me.state()));
+            me.emit_state();
         }
     }));
     handle.manage(Arc::clone(&app));
