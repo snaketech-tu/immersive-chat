@@ -54,14 +54,8 @@ pub fn fallback(set: &str, version: &str) -> Option<Badge> {
 }
 
 /// A few badges for the theme previews in the settings, keyed by set.
-pub fn samples() -> serde_json::Value {
-    let mut m = serde_json::Map::new();
-    for (set, ver) in [("broadcaster", "1"), ("moderator", "1"), ("vip", "1"), ("subscriber", "0")] {
-        if let Some(b) = fallback(set, ver) {
-            m.insert(set.into(), serde_json::to_value(b).unwrap_or_default());
-        }
-    }
-    serde_json::Value::Object(m)
+pub fn samples() -> std::collections::BTreeMap<String, Badge> {
+    [("broadcaster", "1"), ("moderator", "1"), ("vip", "1"), ("subscriber", "0")].into_iter().filter_map(|(set, ver)| Some((set.to_string(), fallback(set, ver)?))).collect()
 }
 
 #[cfg(test)]

@@ -16,4 +16,4 @@ reason: string, state: HeldState,
 /**
  * The moderator who decided, once someone did.
  */
-by: string | null, };
+by?: string, };

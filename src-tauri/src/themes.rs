@@ -4,7 +4,9 @@
 use crate::text::re;
 use regex::Regex;
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{json, Map, Value};
+use crate::pages::ThemeField;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 use ts_rs::TS;
 
@@ -96,21 +98,20 @@ const COLORS: [&str; 3] = ["messageBackground", "textColor", "borderColor"];
 /// Not editable as theme fields.
 const META: [&str; 3] = ["id", "name", "builtIn"];
 
-/// Field metadata for the theme editor in the settings page.
-pub fn fields_json() -> Value {
-    let Value::Object(defaults) = json!(Theme::default()) else { return json!({}) };
+/// How the theme editor in the settings shows each field.
+pub fn fields() -> BTreeMap<String, ThemeField> {
+    let Value::Object(defaults) = json!(Theme::default()) else { return BTreeMap::new() };
     let fields = defaults.into_iter().filter(|(k, _)| !META.contains(&k.as_str())).map(|(k, d)| {
-        let ty = match &d {
-            Value::Bool(_) => json!({ "type": "boolean" }),
-            Value::Number(_) => RANGES.iter().find(|r| r.0 == k).map_or(json!({ "type": "number" }), |(_, min, max)| json!({ "type": "number", "min": min, "max": max })),
-            _ if COLORS.contains(&k.as_str()) => json!({ "type": "color" }),
-            _ => json!({ "type": "string" }),
+        let range = RANGES.iter().find(|r| r.0 == k).map_or((0.0, 100.0), |&(_, min, max)| (min, max));
+        let field = match d {
+            Value::Bool(_) => ThemeField::Boolean,
+            Value::Number(_) => ThemeField::Number { min: range.0, max: range.1 },
+            _ if COLORS.contains(&k.as_str()) => ThemeField::Color,
+            _ => ThemeField::Text,
         };
-        let mut f = ty;
-        f["default"] = d;
-        (k, f)
+        (k, field)
     });
-    Value::Object(fields.collect::<Map<_, _>>())
+    fields.collect()
 }
 
 fn built_in(id: &str, name: &str, overrides: &Value) -> Theme {
@@ -195,46 +196,6 @@ pub fn find_theme(id: &str, user: &[Theme]) -> Theme {
     BUILT_IN.iter().chain(user).find(|t| t.id == id).cloned().unwrap_or_default()
 }
 
-#[derive(Serialize)]
-pub struct ThemeCss {
-    pub vars: Map<String, Value>,
-    pub classes: Map<String, Value>,
-}
-
-/// CSS custom properties + body classes for a theme.
-pub fn theme_css(t: &Theme) -> ThemeCss {
-    let px = |n: f64| json!(format!("{n}px"));
-    let vars = [
-        ("--font", json!(format!("'{}', 'Segoe UI', system-ui, sans-serif", t.font_family))),
-        ("--font-size", px(t.font_size)),
-        ("--line-height", json!(t.line_height.to_string())),
-        ("--msg-bg", json!(t.message_background)),
-        ("--msg-pad", px(t.message_padding)),
-        ("--msg-radius", px(t.message_radius)),
-        ("--msg-gap", px(t.message_spacing)),
-        ("--text", json!(t.text_color)),
-        ("--text-weight", json!(t.text_weight.to_string())),
-        ("--name-weight", json!(t.name_weight.to_string())),
-        ("--badge-h", px(t.badge_size)),
-        ("--emote-h", px(t.emote_size)),
-        ("--avatar", px(t.avatar_size)),
-        ("--msg-border", json!(t.border_color)),
-        ("--msg-border-w", px(t.border_width)),
-    ];
-    let classes = [
-        ("text-shadow", t.text_shadow),
-        ("top-to-bottom", t.top_to_bottom),
-        ("name-colon", t.name_colon),
-        ("avatars", t.avatars),
-        ("accent-bar", t.accent_bar),
-        ("glow", t.glow),
-        ("text-outline", t.text_outline),
-        ("name-own-line", t.name_on_own_line),
-        ("name-pill", t.name_pill),
-    ];
-    ThemeCss { vars: vars.into_iter().map(|(k, v)| (k.into(), v)).collect(), classes: classes.into_iter().map(|(k, v)| (k.into(), json!(v))).collect() }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,15 +212,9 @@ mod tests {
     }
 
     #[test]
-    fn find_and_css() {
+    fn find() {
         assert_eq!(find_theme("bubble", &[]).name, "Bubble");
         assert_eq!(find_theme("missing", &[]).id, "default");
-        let css = theme_css(&find_theme("compact", &[]));
-        assert_eq!(css.vars["--font-size"], json!("13px"));
-        assert_eq!(css.classes["avatars"], json!(false));
-        let cards = theme_css(&find_theme("cards", &[]));
-        assert_eq!(cards.classes["name-own-line"], json!(true));
-        assert_eq!(cards.vars["--msg-border-w"], json!("0px"));
     }
 
     #[test]
@@ -272,7 +227,7 @@ mod tests {
             let clean = sanitize_theme(&json!(t));
             assert_eq!(Theme { id: t.id.clone(), built_in: true, ..clean }, *t, "{}", t.id);
         }
-        assert_eq!(fields_json()["fontSize"], json!({ "type": "number", "min": 9.0, "max": 48.0, "default": 15.0 }));
-        assert_eq!(fields_json()["textColor"]["type"], json!("color"));
+        assert!(matches!(fields()["fontSize"], ThemeField::Number { min: 9.0, max: 48.0 }));
+        assert!(matches!(fields()["textColor"], ThemeField::Color));
     }
 }

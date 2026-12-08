@@ -8,4 +8,4 @@ export type HeldUpdate = {
 /**
  * The overlay id of the held message (`held-<msg_id>`).
  */
-id: string, state: HeldState, by: string | null, };
+id: string, state: HeldState, by?: string, };

@@ -71,7 +71,8 @@ pub fn invite_url(app_id: &str) -> String {
 }
 
 /// A text channel the bot can be pointed at, for the picker in the settings.
-#[derive(Clone, Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, PartialEq, ts_rs::TS)]
+#[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct Channel {
     pub id: String,

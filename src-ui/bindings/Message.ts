@@ -9,7 +9,7 @@ import type { ReplyInfo } from "./ReplyInfo";
 /**
  * One message as the overlay renders it.
  */
-export type Message = { platform: Platform, id: string, login: string, displayName: string, color: string, badges: Array<Badge>, parts: Array<Part>, text: string, action: boolean, timestamp: bigint, isSelf: boolean, mention: boolean, firstMessage: boolean, highlighted: boolean, reply: ReplyInfo | null, system: string, avatar: string, canReply: boolean, highlightColor: string | null, 
+export type Message = { platform: Platform, id: string, login: string, displayName: string, color: string, badges: Array<Badge>, parts: Array<Part>, text: string, action: boolean, timestamp: number, isSelf: boolean, mention: boolean, firstMessage: boolean, highlighted: boolean, reply?: ReplyInfo, system: string, avatar: string, canReply: boolean, highlightColor?: string, 
 /**
  * Seconds until the overlay fades the message out (0 = never). Set by the hub.
  */
@@ -17,4 +17,4 @@ fadeAfter: number,
 /**
  * Set when AutoMod (or a blocked term) holds the message back for the moderators.
  */
-held: Held | null, } & ({ "kind": "chat" } | { "kind": "event", eventCategory: EventCategory, } | { "kind": "system" } | { "kind": "redemption" } | { "kind": "superchat", amount: string, }) & ({ "delivery": "delivered" } | { "delivery": "pending" } | { "delivery": "rejected", deliveryNote: string | null, });
+held?: Held, } & ({ "kind": "chat" } | { "kind": "event", eventCategory: EventCategory, } | { "kind": "system" } | { "kind": "redemption" } | { "kind": "superchat", amount: string, }) & ({ "delivery": "delivered" } | { "delivery": "pending" } | { "delivery": "rejected", deliveryNote: string | null, });
