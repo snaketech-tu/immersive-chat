@@ -1,7 +1,7 @@
 //! What the pages may ask the Rust side. Every request is one variant of `Request`, sent by
 //! the pages as `{ channel, payload }`; `Request::allowed` says which page may send it.
 
-use crate::app::{issue_link, safe_link, App, Page};
+use crate::app::{issue_link, App, Page};
 use crate::hub::Ev;
 use crate::pages::{AuthStatus, DeviceCode, DiscordChannels, DiscordState, EmoteList, Event, Init, SettingsSaved, ThemeInfo, View};
 use crate::settings::Settings;
@@ -204,12 +204,7 @@ impl App {
                 a.open_settings(Some(tab.unwrap_or(Platform::Twitch).key()));
             }),
             Request::DiscordSetToken(token) => to(self.set_discord_token(&token).await?),
-            Request::DiscordRemove => {
-                self.discord.set_bot(None);
-                self.restart(Platform::Discord);
-                self.emit(&Event::State(self.state()));
-                to(self.discord_state())
-            }
+            Request::DiscordRemove => to(self.set_discord_bot(None)),
             Request::DiscordChannels => to(self.discord_channels().await?),
             Request::YoutubeLogin => to(self.ytweb.login()?),
             Request::YoutubeLogout => self.unit(|a| a.ytweb.logout()),
@@ -243,11 +238,7 @@ impl App {
                 let me = Arc::clone(a);
                 let _ = a.handle.run_on_main_thread(move || me.install_update(false));
             }),
-            Request::OpenExternal(link) => self.unit(|a| {
-                if let Some(u) = safe_link(&link) {
-                    let _ = a.handle.opener().open_url(u.as_str(), None::<&str>);
-                }
-            }),
+            Request::OpenExternal(link) => self.unit(|a| a.open_link(&link)),
         })
     }
 
@@ -295,11 +286,14 @@ impl App {
     }
 
     async fn set_discord_token(&self, token: &str) -> Result<DiscordState, String> {
-        let bot = discord::check_token(token).await?;
-        self.discord.set_bot(Some(bot));
+        Ok(self.set_discord_bot(Some(discord::check_token(token).await?)))
+    }
+
+    fn set_discord_bot(&self, bot: Option<discord::Bot>) -> DiscordState {
+        self.discord.set_bot(bot);
         self.restart(Platform::Discord);
-        self.emit(&Event::State(self.state()));
-        Ok(self.discord_state())
+        self.emit_state();
+        self.discord_state()
     }
 
     async fn discord_channels(&self) -> Result<DiscordChannels, String> {

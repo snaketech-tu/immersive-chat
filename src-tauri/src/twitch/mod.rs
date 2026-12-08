@@ -78,13 +78,9 @@ enum Action {
 }
 
 impl Twitch {
-    pub fn stop(&self) {
-        self.halt();
-    }
-
     /// Stops everything. Returns the own messages Twitch has not answered yet: nobody will
     /// answer them now.
-    fn halt(&self) -> Vec<Answer> {
+    pub fn stop(&self) -> Vec<Answer> {
         for t in self.tasks.lock().drain(..) {
             t.abort();
         }
@@ -107,7 +103,7 @@ impl Twitch {
     }
 
     pub fn start(self: &Arc<Self>, ctx: Ctx, login: Option<Login>) {
-        for a in self.halt() {
+        for a in self.stop() {
             deliver(&ctx, a);
         }
         let s = ctx.settings();
@@ -254,29 +250,13 @@ impl Twitch {
                 }
             }
             "ROOMSTATE" => {
-                let rid = m.tag("room-id").to_string();
-                let changed = {
-                    let mut d = self.data.lock();
-                    if !rid.is_empty() && d.room_id != rid {
-                        d.room_id.clone_from(&rid);
-                        true
-                    } else {
-                        false
-                    }
-                };
-                if changed {
-                    self.load_room(ctx.clone(), rid);
+                let rid = m.tag("room-id");
+                if !rid.is_empty() && std::mem::replace(&mut self.data.lock().room_id, rid.into()) != rid {
+                    self.load_room(ctx.clone(), rid.into());
                 }
             }
             "USERSTATE" | "GLOBALUSERSTATE" => {
-                {
-                    let mut d = self.data.lock();
-                    for (k, v) in &m.tags {
-                        if k != "id" {
-                            d.userstate.insert(k.clone(), v.clone());
-                        }
-                    }
-                }
+                self.data.lock().userstate.extend(m.tags.iter().filter(|(k, _)| *k != "id").map(|(k, v)| (k.clone(), v.clone())));
                 if m.command == "USERSTATE" {
                     let answer = self.safety.lock().on_userstate(m.tag("id"), Instant::now());
                     if let Some(a) = answer {
@@ -284,10 +264,7 @@ impl Twitch {
                     }
                 }
             }
-            "PRIVMSG" => {
-                let msg = self.render_irc(&m, Kind::Chat);
-                ctx.msg(msg);
-            }
+            "PRIVMSG" => ctx.msg(self.render_irc(&m, Kind::Chat)),
             "USERNOTICE" => {
                 let mut msg = self.render_irc(&m, Kind::Event { event_category: twitch_event_category(m.tag("msg-id")) });
                 msg.system = m.tag("system-msg").to_string();
@@ -301,7 +278,8 @@ impl Twitch {
             "CLEARMSG" => ctx.emit(Ev::Remove(Removal::Ids { platform: Platform::Twitch, ids: vec![m.tag("target-msg-id").to_string()] })),
             "NOTICE" => {
                 let text = m.param(1);
-                if text.to_lowercase().contains("login authentication failed") || text.to_lowercase().contains("improperly formatted auth") {
+                let lower = text.to_lowercase();
+                if lower.contains("login authentication failed") || lower.contains("improperly formatted auth") {
                     return Action::AuthFailed;
                 }
                 let answer = self.safety.lock().on_notice(m.tag("msg-id"), text, Instant::now());
@@ -415,10 +393,7 @@ impl Twitch {
         let me = Arc::clone(self);
         let task = tokio::spawn(async move {
             let s = ctx.settings();
-            let (helix, user) = {
-                let d = me.data.lock();
-                (d.helix.clone(), d.user.clone())
-            };
+            let (helix, user) = me.creds();
             let third = emote_sources::load(&room_id, &s.providers);
             let extra = async {
                 match (&helix, &user) {
@@ -460,7 +435,7 @@ impl Twitch {
                     ctx.system(Platform::Twitch, t("twitch.redemptionScope", &[]));
                 }
             }
-            if s.twitch.automod && (own || me.is_moderator()) {
+            if s.twitch.automod && (own || me.moderates(false)) {
                 if has(AUTOMOD_SCOPE) {
                     subs.automod = Some(u.user_id.clone());
                 } else {
@@ -475,20 +450,22 @@ impl Twitch {
         self.tasks.lock().push(task);
     }
 
-    /// The logged-in user moderates this channel (as Twitch said when joining).
-    fn is_moderator(&self) -> bool {
+    fn creds(&self) -> (Option<Helix>, Option<User>) {
         let d = self.data.lock();
-        let badges = d.userstate.get("badges").map_or("", String::as_str);
-        d.userstate.get("mod").is_some_and(|m| m == "1") || irc::parse_badges_tag(badges).iter().any(|(set, _)| matches!(set.as_str(), "broadcaster" | "moderator"))
+        (d.helix.clone(), d.user.clone())
+    }
+
+    /// The logged-in user moderates this channel (as Twitch said when joining). `vip`: VIPs
+    /// count too (broadcaster, moderators and VIPs get Twitch's higher limit, 100 per 30 s).
+    fn moderates(&self, vip: bool) -> bool {
+        let d = self.data.lock();
+        let badges = irc::parse_badges_tag(d.userstate.get("badges").map_or("", String::as_str));
+        d.userstate.get("mod").is_some_and(|m| m == "1") || badges.iter().any(|(set, _)| matches!(set.as_str(), "broadcaster" | "moderator") || (vip && set == "vip"))
     }
 
     /// Allow or deny a message AutoMod holds back.
     pub async fn automod_decide(&self, msg_id: &str, allow: bool) -> Result<(), String> {
-        let (helix, user) = {
-            let d = self.data.lock();
-            (d.helix.clone(), d.user.clone())
-        };
-        let (Some(helix), Some(user)) = (helix, user) else { return Err(t("send.notLoggedIn", &[])) };
+        let (Some(helix), Some(user)) = self.creds() else { return Err(t("send.notLoggedIn", &[])) };
         helix.automod_decide(&user.user_id, msg_id, allow).await.map_err(|e| {
             let key = match e.split(':').next().unwrap_or_default() {
                 "404" => "held.gone",
@@ -499,14 +476,6 @@ impl Twitch {
             log::warn!("AutoMod decision: {e}");
             t(key, &[("detail", &e)])
         })
-    }
-
-    /// Broadcaster, moderators and VIPs get Twitch's higher limit (100 per 30 s).
-    fn privileged(&self) -> bool {
-        let d = self.data.lock();
-        let badges = d.userstate.get("badges").map_or("", String::as_str);
-        d.userstate.get("mod").is_some_and(|m| m == "1")
-            || irc::parse_badges_tag(badges).iter().any(|(set, _)| matches!(set.as_str(), "broadcaster" | "moderator" | "vip"))
     }
 
     /// Emotes for the picker / autocomplete: channel first, then the user's Twitch emotes, then globals.
@@ -540,7 +509,7 @@ impl Twitch {
             return Err(t("send.noConnection", &[]));
         }
         let (action, body) = validate_outgoing(&crate::emoji::replace_shortcodes(text))?;
-        let privileged = self.privileged();
+        let privileged = self.moderates(true);
         self.safety.lock().check(&format!("{action}{body}"), privileged, Instant::now())?;
         let payload = if action { format!("\u{1}ACTION {body}\u{1}") } else { body.clone() };
         let channel = self.channel();
@@ -555,9 +524,7 @@ impl Twitch {
         let s = ctx.settings();
         let d = self.data.lock();
         let mut named = d.third_party.clone();
-        for e in &d.user_emotes {
-            named.insert(e.name.clone(), e.clone());
-        }
+        named.extend(d.user_emotes.iter().map(|e| (e.name.clone(), e.clone())));
         let us = &d.userstate;
         let mut msg = Message::new(Platform::Twitch, Kind::Chat, local_id);
         msg.delivery = Delivery::Pending;

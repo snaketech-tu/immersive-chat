@@ -95,12 +95,10 @@ impl YtWeb {
         let file = config_dir.join("youtube-login.json");
         let profile = data_dir.join("youtube-profile");
         let mut account: Account = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        if account.wipe {
-            // Nothing has opened the profile yet in this run, so it can be deleted now.
-            if !profile.exists() || std::fs::remove_dir_all(&profile).is_ok() {
-                account = Account::default();
-                let _ = std::fs::write(&file, serde_json::to_vec(&account).unwrap_or_default());
-            }
+        // Nothing has opened the profile yet in this run, so it can be deleted now.
+        if account.wipe && remove_profile(&profile) {
+            account = Account::default();
+            let _ = std::fs::write(&file, serde_json::to_vec(&account).unwrap_or_default());
         }
         let me = Arc::new(YtWeb {
             handle: handle.clone(),
@@ -169,7 +167,7 @@ impl YtWeb {
         // Right after logging out the old cookies may still be there: they must go first,
         // or the window would log straight back in to the old account.
         if self.account().wipe {
-            if self.profile.exists() && std::fs::remove_dir_all(&self.profile).is_err() {
+            if !remove_profile(&self.profile) {
                 return Err(t("ytsend.logoutPending", &[]));
             }
             self.set_account(Account::default());
@@ -191,9 +189,7 @@ impl YtWeb {
                         Ok(v) if v["loggedIn"] == true => {
                             let handle = me.account().handle;
                             me.set_account(Account { logged_in: true, handle, wipe: false });
-                            if let Some(w) = me.handle.get_webview_window(LOGIN_WIN) {
-                                let _ = w.destroy();
-                            }
+                            me.destroy(LOGIN_WIN);
                         }
                         Ok(_) => {}
                         Err(e) => log::warn!("youtube login check: {e}"),
@@ -214,12 +210,8 @@ impl YtWeb {
 
     /// Forget the login: close the pages and delete the profile with its cookies.
     pub fn logout(self: &Arc<Self>) {
-        for l in [LOGIN_WIN, CHAT_WIN] {
-            if let Some(w) = self.handle.get_webview_window(l) {
-                let _ = w.destroy();
-            }
-        }
-        *self.loaded.lock() = None;
+        self.destroy(LOGIN_WIN);
+        self.close_chat();
         self.set_account(Account { logged_in: false, handle: String::new(), wipe: true });
         let me = Arc::clone(self);
         tauri::async_runtime::spawn(async move {
@@ -230,7 +222,7 @@ impl YtWeb {
                 if !me.account().wipe || me.handle.get_webview_window(LOGIN_WIN).is_some() {
                     return;
                 }
-                if !me.profile.exists() || std::fs::remove_dir_all(&me.profile).is_ok() {
+                if remove_profile(&me.profile) {
                     me.set_account(Account::default());
                     return;
                 }
@@ -294,10 +286,7 @@ impl YtWeb {
                     return Err(t("ytsend.loginExpired", &[]));
                 }
                 if let Some(h) = info["author"].as_str().filter(|h| !h.is_empty()) {
-                    let a = self.account();
-                    if a.handle != h {
-                        self.set_account(Account { handle: h.to_string(), ..a });
-                    }
+                    self.set_account(Account { handle: h.to_string(), ..self.account() });
                 }
                 if info["canType"] == true || info["restriction"].is_string() {
                     return Ok(info);
@@ -310,10 +299,14 @@ impl YtWeb {
         }
     }
 
-    fn close_chat(&self) {
-        if let Some(w) = self.handle.get_webview_window(CHAT_WIN) {
+    fn destroy(&self, label: &str) {
+        if let Some(w) = self.handle.get_webview_window(label) {
             let _ = w.destroy();
         }
+    }
+
+    fn close_chat(&self) {
+        self.destroy(CHAT_WIN);
         *self.loaded.lock() = None;
     }
 
@@ -394,9 +387,7 @@ impl YtWeb {
         if let Err(e) = self.deliver(&video, &body).await {
             let waiting = {
                 let mut p = self.pending.lock();
-                let before = p.len();
-                p.retain(|x| x.id != id);
-                p.len() != before
+                p.iter().position(|x| x.id == id).map(|i| p.remove(i)).is_some()
             };
             // Unless it came back through the chat after all: then it was sent.
             if waiting {
@@ -411,16 +402,7 @@ impl YtWeb {
         let ctx = ctx.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(ECHO_TIMEOUT).await;
-            let expired = {
-                let mut p = me.pending.lock();
-                match p.iter_mut().find(|x| x.id == id && !x.timed_out) {
-                    Some(x) => {
-                        x.timed_out = true;
-                        true
-                    }
-                    None => false,
-                }
-            };
+            let expired = me.pending.lock().iter_mut().find(|x| x.id == id && !x.timed_out).map(|x| x.timed_out = true).is_some();
             if expired {
                 ctx.emit(Ev::Delivery(DeliveryUpdate::Rejected { id, reason: Some(t("ytsend.notShown", &[])) }));
             }
@@ -518,6 +500,11 @@ fn echo_key(s: &str) -> String {
     SHORTCUT.replace_all(s, "").chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
+/// Delete the login's browser profile; false while WebView2 still holds it.
+fn remove_profile(p: &Path) -> bool {
+    !p.exists() || std::fs::remove_dir_all(p).is_ok()
+}
+
 /// The text of a message as it was written (emoji as emoji, not as :shortcut:).
 fn parts_text(parts: &[Part]) -> String {
     parts
@@ -531,12 +518,9 @@ fn parts_text(parts: &[Part]) -> String {
 
 /// A hidden page answers `run_js` through its title: "ic-result:<id>:<json>".
 pub(crate) fn on_result_title(title: &str) {
-    if let Some(rest) = title.strip_prefix("ic-result:") {
-        if let Some((id, payload)) = rest.split_once(':') {
-            if let Some(tx) = RESULTS.lock().remove(id) {
-                let _ = tx.send(payload.to_string());
-            }
-        }
+    let Some((id, payload)) = title.strip_prefix("ic-result:").and_then(|r| r.split_once(':')) else { return };
+    if let Some(tx) = RESULTS.lock().remove(id) {
+        let _ = tx.send(payload.to_string());
     }
 }
 

@@ -117,7 +117,7 @@ impl Platform {
 }
 
 /// One value per platform, indexed by `Platform`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, TS)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct PerPlatform<T> {
     pub twitch: T,
