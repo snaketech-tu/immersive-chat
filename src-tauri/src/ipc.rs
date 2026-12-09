@@ -37,9 +37,22 @@ pub enum ScrollEnd {
 #[derive(Debug, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
+#[expect(clippy::struct_excessive_bools, reason = "one flag per edge reads plainest")]
 pub struct Size {
     width: f64,
     height: f64,
+    /// The edges the grip moves.
+    #[serde(default)]
+    left: bool,
+    #[serde(default)]
+    right: bool,
+    #[serde(default)]
+    top: bool,
+    #[serde(default)]
+    bottom: bool,
+    /// Which drag this step belongs to: a new number starts a new drag.
+    #[serde(default)]
+    drag: u32,
 }
 
 #[derive(Debug, Deserialize, TS)]
@@ -76,6 +89,9 @@ pub enum Request {
     OverlayCenter,
     #[serde(rename = "overlay:reset-position")]
     OverlayResetPosition,
+    /// A few sample messages in the live overlay, to try a theme over the game.
+    #[serde(rename = "overlay:test-messages")]
+    OverlayTestMessages,
     #[serde(rename = "chat:history")]
     ChatHistory,
     #[serde(rename = "reply:get-emotes")]
@@ -150,7 +166,7 @@ impl Request {
             R::OverlaySetSize(_) | R::OverlayEditDone | R::ChatHistory => page == Overlay,
             R::ReplySend(_) | R::ReplyHeldDecide { .. } | R::ReplyResize(_) | R::ReplyPrewarm | R::ReplyScroll(_) => page == Reply,
             R::DiscordSetToken(_) | R::DiscordRemove | R::DiscordChannels | R::SettingsUpdate(_) | R::AuthStart => matches!(page, Settings | Setup),
-            R::YoutubeLogin | R::YoutubeLogout | R::AuthLogout | R::ThemeImport | R::ThemeExport(_) | R::UpdateInstall => page == Settings,
+            R::YoutubeLogin | R::YoutubeLogout | R::AuthLogout | R::ThemeImport | R::ThemeExport(_) | R::UpdateInstall | R::OverlayTestMessages => page == Settings,
             R::SetupFinish { .. } => page == Setup,
             R::Init
             | R::OverlayToggleEdit
@@ -184,11 +200,12 @@ impl App {
         }
         Ok(match req {
             Request::Init => to(self.init_data()),
-            Request::OverlaySetSize(size) => self.unit(|a| a.resize_overlay(size.width, size.height)),
+            Request::OverlaySetSize(size) => self.unit(|a| a.resize_overlay(&size)),
             Request::OverlayEditDone => self.unit(|a| a.set_edit_mode(false)),
             Request::OverlayToggleEdit => self.unit(|a| a.set_edit_mode(!a.ui.lock().edit_mode)),
             Request::OverlayCenter => self.unit(|a| a.center_overlay()),
             Request::OverlayResetPosition => self.unit(|a| a.set_overlay_bounds(a.default_bounds())),
+            Request::OverlayTestMessages => self.unit(|a| crate::demo::test_messages(&a.ctx)),
             // Everything the app still remembers, for the overlay to show older messages again.
             Request::ChatHistory => to(self.hub.recent(usize::MAX)),
             Request::ReplyEmotes => to(EmoteList { emotes: self.twitch.emote_list(), emoji: crate::emoji::DATA.clone() }),
@@ -261,6 +278,7 @@ impl App {
             sample_badges: crate::twitch::badges::samples(),
             update: self.update.lock().clone(),
             config_path: self.config_dir().display().to_string(),
+            built_in_client_id: crate::settings::has_built_in_client_id(),
             settings,
             theme,
         }
@@ -271,7 +289,11 @@ impl App {
         match s.platform {
             Platform::Youtube => self.ytweb.send(&self.ctx, &s.text, parent).await,
             Platform::Discord => self.discord.send(&self.ctx, &s.text, parent).await,
-            Platform::Twitch | Platform::Kick | Platform::Chzzk | Platform::Soop | Platform::Bilibili => self.twitch.send(&self.ctx, &s.text, parent),
+            Platform::Twitch => match crate::twitch::parse_mod_command(&s.text) {
+                Some(cmd) => self.twitch.moderate(&self.ctx, cmd?).await,
+                None => self.twitch.send(&self.ctx, &s.text, parent),
+            },
+            Platform::Kick | Platform::Chzzk | Platform::Soop | Platform::Bilibili => self.twitch.send(&self.ctx, &s.text, parent),
         }
     }
 
@@ -349,7 +371,7 @@ impl App {
     }
 
     async fn start_login(self: &Arc<Self>) -> Result<DeviceCode, String> {
-        let client_id = self.settings().client_id;
+        let client_id = self.settings().twitch_client_id();
         self.cancel_login();
         let device = auth::start_device_flow(&client_id).await?;
         let _ = self.handle.opener().open_url(&device.verification_uri, None::<&str>);
@@ -410,19 +432,51 @@ impl App {
         SettingsSaved { settings: s, hotkey_errors }
     }
 
-    fn resize_overlay(&self, width: f64, height: f64) {
+    /// A resize grip of the overlay was dragged: the new size in CSS pixels, and which
+    /// edges move. The opposite edges stay where they are.
+    fn resize_overlay(&self, size: &Size) {
         if !self.ui.lock().edit_mode {
             return;
         }
         let Some(w) = self.win("overlay") else { return };
+        let (Ok(pos), Ok(now)) = (w.outer_position(), w.outer_size()) else { return };
+        let current = crate::snap::Rect { left: pos.x, top: pos.y, right: pos.x + now.width as i32, bottom: pos.y + now.height as i32 };
+        // Every step of a drag works from where the overlay was when it started, never from
+        // its position right now: moving and resizing are two steps, so a left or top edge
+        // drag could find them half done and let the opposite edge wander.
+        // (The first step of a drag to arrive finds the overlay still where the drag started.)
+        let start = {
+            let mut ui = self.ui.lock();
+            match ui.resize_from {
+                Some((drag, start)) if drag == size.drag => start,
+                _ => {
+                    ui.resize_from = Some((size.drag, current));
+                    current
+                }
+            }
+        };
         let scale = w.scale_factor().unwrap_or(1.0);
         let (min_w, min_h) = ((220.0 * scale).round() as i32, (120.0 * scale).round() as i32);
-        let Ok(pos) = w.outer_position() else { return };
-        let width = (width * scale).round().max(f64::from(min_w));
-        let height = (height * scale).round().max(f64::from(min_h));
-        let mut b = crate::settings::Bounds { x: pos.x, y: pos.y, width: width as u32, height: height as u32 };
+        let width = ((size.width * scale).round() as i32).max(min_w);
+        let height = ((size.height * scale).round() as i32).max(min_h);
+        let mut r = start;
+        if size.left {
+            r.left = start.right - width;
+        } else if size.right {
+            r.right = start.left + width;
+        }
+        if size.top {
+            r.top = start.bottom - height;
+        } else if size.bottom {
+            r.bottom = start.top + height;
+        }
         if !crate::snap::bypass() {
-            b = crate::snap::resized(crate::snap::Rect::of(b), &self.snap_screens(), min_w, min_h).bounds();
+            let grip = crate::snap::Grip { left: size.left, right: size.right, top: size.top, bottom: size.bottom };
+            r = crate::snap::resized(r, grip, &self.snap_screens(), min_w, min_h);
+        }
+        let b = r.bounds();
+        if b.x != pos.x || b.y != pos.y {
+            let _ = w.set_position(tauri::PhysicalPosition::new(b.x, b.y));
         }
         let _ = w.set_size(tauri::PhysicalSize::new(b.width, b.height));
     }

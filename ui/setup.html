@@ -11,7 +11,7 @@
 <body>
   <header>
     <div class="brand"><img class="logo" src="logo.svg" alt="" /><span>Immersive <b>Chat</b></span></div>
-    <ol id="dots" aria-hidden="true"></ol>
+    <div class="progress"><span class="caption" id="step-label"></span><ol id="dots" aria-hidden="true"></ol></div>
   </header>
 
   <main id="main">
@@ -45,11 +45,11 @@
       <div data-source="youtube" data-template="tpl-channel"></div>
       <div data-source="kick" data-template="tpl-channel"></div>
       <details class="more-sources" id="more-sources">
-        <summary><span data-t="setup.channel.more"></span><span class="more-dots"><span class="dot pf-icon-chzzk"></span><span class="dot pf-icon-soop"></span><span class="dot pf-icon-bilibili"></span><span class="dot pf-icon-discord"></span></span></summary>
+        <summary><span data-t="setup.channel.more"></span><span class="more-dots"><span class="dot pf-icon-discord"></span><span class="dot pf-icon-chzzk"></span><span class="dot pf-icon-soop"></span><span class="dot pf-icon-bilibili"></span></span></summary>
+        <div data-source="discord" data-template="tpl-channel"></div>
         <div data-source="chzzk" data-template="tpl-channel"></div>
         <div data-source="soop" data-template="tpl-channel"></div>
         <div data-source="bilibili" data-template="tpl-channel"></div>
-        <div data-source="discord" data-template="tpl-channel"></div>
       </details>
       <p class="msg-error" id="channel-error" hidden></p>
     </section>
@@ -63,18 +63,8 @@
         <p class="hint" data-t="setup.login.doneHint"></p>
       </div>
       <div class="card" id="login-form">
-        <h2 data-t="setup.login.clientTitle"></h2>
-        <p class="hint" data-t="setup.login.clientWhy"></p>
-        <ol class="steps">
-          <li data-t="setup.login.step1"></li>
-          <li data-t="setup.login.step2"></li>
-          <li data-t="setup.login.step3"></li>
-        </ol>
-        <label class="field col">
-          <span data-t="setup.login.clientId"></span>
-          <input id="client-id" type="text" spellcheck="false" autocomplete="off" data-tp="setup.login.clientIdPh" />
-        </label>
-        <div class="row">
+        <h2 data-t="setup.login.twitchTitle"></h2>
+        <div class="row" id="login-row">
           <button type="button" id="btn-login" class="primary" data-t="setup.login.button"></button>
           <span id="auth-status"></span>
         </div>
@@ -83,40 +73,29 @@
           <div class="code" id="device-code"></div>
           <button type="button" id="btn-cancel-login" data-t="setup.login.cancel"></button>
         </div>
+        <details class="own-id" id="own-id">
+          <summary data-t="setup.login.ownId"></summary>
+          <p class="hint" data-t="setup.login.clientWhy"></p>
+          <ol class="steps">
+            <li data-t="setup.login.step1"></li>
+            <li data-t="setup.login.step2"></li>
+            <li data-t="setup.login.step3"></li>
+          </ol>
+          <label class="field col">
+            <span data-t="setup.login.clientId"></span>
+            <input id="client-id" type="text" spellcheck="false" autocomplete="off" data-tp="setup.login.clientIdPh" />
+          </label>
+        </details>
       </div>
       <p class="hint" data-t="setup.login.later"></p>
     </section>
 
-    <!-- ======================================================= 4 HOTKEYS -->
-    <section data-step="hotkeys" hidden>
-      <h1 data-t="setup.hotkeys.title"></h1>
-      <p class="lead" data-t="setup.hotkeys.lead"></p>
-      <div class="card">
-        <div class="hk-row"><div class="keys" data-hk="reply"></div><div><b data-t="setup.hotkeys.reply"></b><p data-t="setup.hotkeys.replyText"></p></div></div>
-        <div class="hk-row"><div class="keys" data-hk="editMode"></div><div><b data-t="setup.hotkeys.edit"></b><p data-t="setup.hotkeys.editText"></p></div></div>
-        <div class="hk-row"><div class="keys" data-hk="toggleOverlay"></div><div><b data-t="setup.hotkeys.toggle"></b><p data-t="setup.hotkeys.toggleText"></p></div></div>
-        <div class="hk-row"><div class="keys" data-hk="history"></div><div><b data-t="setup.hotkeys.history"></b><p data-t="setup.hotkeys.historyText"></p></div></div>
-      </div>
-      <div class="card">
-        <h2 data-t="setup.hotkeys.inBox"></h2>
-        <table class="keys-table">
-          <tr><td><kbd>Enter</kbd></td><td data-t="setup.keys.enter"></td></tr>
-          <tr><td><kbd>Esc</kbd></td><td data-t="setup.keys.esc"></td></tr>
-          <tr><td><kbd>Tab</kbd></td><td data-t="setup.keys.tab"></td></tr>
-          <tr><td data-t="setup.keys.ctrlEKeys"></td><td data-t="setup.keys.ctrlE"></td></tr>
-          <tr><td data-t="setup.keys.ctrlUpKeys"></td><td data-t="setup.keys.ctrlUp"></td></tr>
-          <tr><td data-t="setup.keys.pageUpKeys"></td><td data-t="setup.keys.pageUp"></td></tr>
-        </table>
-      </div>
+    <!-- ======================================================= 4 OVERLAY -->
+    <section data-step="overlay" hidden>
+      <h1 data-t="setup.overlay.title"></h1>
       <div class="card warn">
         <p data-t="setup.hotkeys.fullscreen"></p>
       </div>
-      <p class="hint" data-t="setup.hotkeys.change"></p>
-    </section>
-
-    <!-- ======================================================= 5 OVERLAY -->
-    <section data-step="overlay" hidden>
-      <h1 data-t="setup.overlay.title"></h1>
       <p class="lead" data-t="setup.overlay.lead"></p>
       <div class="card">
         <div class="row">
@@ -127,7 +106,6 @@
           <li data-t="setup.overlay.drag"></li>
           <li data-t="setup.overlay.resize"></li>
           <li data-t="setup.overlay.snap"></li>
-          <li data-t="setup.overlay.saved"></li>
         </ul>
       </div>
       <div class="card">
@@ -136,11 +114,19 @@
       </div>
     </section>
 
-    <!-- ======================================================= 6 DONE -->
+    <!-- ======================================================= 5 DONE -->
     <section data-step="done" hidden>
       <h1 data-t="setup.done.title"></h1>
       <div class="card">
         <ul class="summary" id="summary"></ul>
+      </div>
+      <div class="card">
+        <h2 data-t="setup.hotkeys.title"></h2>
+        <div class="hk-row"><div class="keys" data-hk="reply"></div><div><b data-t="setup.hotkeys.reply"></b><p data-t="setup.hotkeys.replyText"></p></div></div>
+        <div class="hk-row"><div class="keys" data-hk="editMode"></div><div><b data-t="setup.hotkeys.edit"></b><p data-t="setup.hotkeys.editText"></p></div></div>
+        <div class="hk-row"><div class="keys" data-hk="history"></div><div><b data-t="setup.hotkeys.history"></b><p data-t="setup.hotkeys.historyText"></p></div></div>
+        <div class="hk-row"><div class="keys" data-hk="toggleOverlay"></div><div><b data-t="setup.hotkeys.toggle"></b><p data-t="setup.hotkeys.toggleText"></p></div></div>
+        <p class="hint" data-t="setup.hotkeys.change"></p>
       </div>
       <div class="card">
         <h2 data-t="setup.done.trayTitle"></h2>

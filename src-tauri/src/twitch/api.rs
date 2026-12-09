@@ -112,29 +112,75 @@ impl Helix {
             "condition": condition,
             "transport": { "method": "websocket", "session_id": session_id },
         });
-        self.post("/eventsub/subscriptions", &body).await
+        self.post("/eventsub/subscriptions", &[], &body).await
     }
 
     /// Allow or deny a message AutoMod holds back. `moderator_id` is the logged-in user.
     pub async fn automod_decide(&self, moderator_id: &str, msg_id: &str, allow: bool) -> Result<(), String> {
         let body = serde_json::json!({ "user_id": moderator_id, "msg_id": msg_id, "action": if allow { "ALLOW" } else { "DENY" } });
-        self.post("/moderation/automod/message", &body).await
+        self.post("/moderation/automod/message", &[], &body).await
     }
 
-    async fn post(&self, path: &str, body: &Value) -> Result<(), String> {
+    /// The user id of a login; None when there is no such user.
+    pub async fn user_id(&self, login: &str) -> Result<Option<String>, String> {
+        let j = self.get("/users", &[("login", login)]).await.map_err(|e| e.replace(" → ", ": ").replace("Helix /users: ", ""))?;
+        Ok(j["data"][0]["id"].as_str().map(String::from))
+    }
+
+    /// Ban a user, or time them out for `secs`.
+    pub async fn ban(&self, broadcaster_id: &str, moderator_id: &str, user_id: &str, secs: Option<u64>, reason: &str) -> Result<(), String> {
+        let mut data = serde_json::json!({ "user_id": user_id });
+        if let Some(s) = secs {
+            data["duration"] = s.into();
+        }
+        if !reason.is_empty() {
+            data["reason"] = reason.chars().take(500).collect::<String>().into();
+        }
+        let query = [("broadcaster_id", broadcaster_id), ("moderator_id", moderator_id)];
+        self.post("/moderation/bans", &query, &serde_json::json!({ "data": data })).await
+    }
+
+    /// Lift a ban or a timeout.
+    pub async fn unban(&self, broadcaster_id: &str, moderator_id: &str, user_id: &str) -> Result<(), String> {
+        self.delete("/moderation/bans", &[("broadcaster_id", broadcaster_id), ("moderator_id", moderator_id), ("user_id", user_id)]).await
+    }
+
+    /// Remove every message from the chat.
+    pub async fn clear_chat(&self, broadcaster_id: &str, moderator_id: &str) -> Result<(), String> {
+        self.delete("/moderation/chat", &[("broadcaster_id", broadcaster_id), ("moderator_id", moderator_id)]).await
+    }
+
+    async fn delete(&self, path: &str, query: &[(&str, &str)]) -> Result<(), String> {
         let res = client()
-            .post(format!("https://api.twitch.tv/helix{path}"))
+            .delete(format!("https://api.twitch.tv/helix{path}"))
+            .query(query)
             .header("Client-Id", &self.client_id)
             .header("Authorization", format!("Bearer {}", self.token))
-            .json(body)
             .send()
             .await
             .map_err(crate::http::describe)?;
+        Self::outcome(res).await
+    }
+
+    async fn outcome(res: reqwest::Response) -> Result<(), String> {
         if res.status().is_success() {
             return Ok(());
         }
         let status = res.status().as_u16();
         let detail = res.json::<Value>().await.ok().and_then(|j| j["message"].as_str().map(String::from)).unwrap_or_default();
         Err(if detail.is_empty() { status.to_string() } else { format!("{status}: {detail}") })
+    }
+
+    async fn post(&self, path: &str, query: &[(&str, &str)], body: &Value) -> Result<(), String> {
+        let res = client()
+            .post(format!("https://api.twitch.tv/helix{path}"))
+            .query(query)
+            .header("Client-Id", &self.client_id)
+            .header("Authorization", format!("Bearer {}", self.token))
+            .json(body)
+            .send()
+            .await
+            .map_err(crate::http::describe)?;
+        Self::outcome(res).await
     }
 }

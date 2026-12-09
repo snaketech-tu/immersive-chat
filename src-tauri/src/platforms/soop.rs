@@ -99,7 +99,7 @@ impl Source for Soop {
                 1 => ws.binary(packet(2, &[&info.chat_no, "", "", "", "", ""])).await?,
                 2 => report_connected(ctx, Platform::Soop, "SOOP", &target.label, connected),
                 _ => {
-                    if let Some(m) = handle(service, &fields, ctx.read(|s| s.soop.hide_badges)) {
+                    if let Some(m) = handle(service, &fields, ctx.read(|s| s.general.hide_badges)) {
                         ctx.msg(m);
                     }
                 }

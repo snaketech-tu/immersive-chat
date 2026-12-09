@@ -1,4 +1,4 @@
-/** First-run setup: language, channels, optional Twitch login, hotkeys, overlay placement. */
+/** First-run setup: language, channels, optional Twitch login, overlay placement, and a summary with the hotkeys. */
 import { invoke, on, saveSettings, send } from './api.js';
 import type { ChatState } from './bindings/ChatState';
 import type { Hotkeys } from './bindings/Hotkeys';
@@ -15,7 +15,7 @@ let editMode = init.editMode;
 const tr = (key: string, vars?: Vars): string => translator(init.strings, settings.general.language, true)(`setup.${key}`, vars);
 const lang = (): Lang => settings.general.language;
 
-const STEPS = ['welcome', 'channel', 'login', 'hotkeys', 'overlay', 'done'] as const;
+const STEPS = ['welcome', 'channel', 'login', 'overlay', 'done'] as const;
 type Step = (typeof STEPS)[number];
 let step = 0;
 const current = (): Step => STEPS[step] ?? 'welcome';
@@ -28,10 +28,22 @@ openLinksOutside((url) => {
   send('open-external', url);
 });
 expandTemplates();
-// Only Twitch can be answered to; every other source is read here.
-const twitchTag = byId('twitch-channel').closest('.card')?.querySelector('.tag');
-twitchTag?.classList.add('reply');
-twitchTag?.setAttribute('data-t', 'setup.channel.tagReply');
+// What each platform can do: Twitch and YouTube are read and answered, Discord with a bot of
+// one's own (set up in the settings), the others are read only.
+const REPLY_TAG: Partial<Record<Platform, string>> = { twitch: 'tagReply', youtube: 'tagReply', discord: 'tagReplyBot' };
+for (const [pf, key] of Object.entries(REPLY_TAG)) {
+  const tag = byId(`${pf}-channel`).closest('.card')?.querySelector('.tag');
+  tag?.classList.add('reply');
+  tag?.setAttribute('data-t', `setup.channel.${key}`);
+}
+// With a client ID built into the app, logging in to Twitch is one click; one's own client ID
+// is folded away. Without one, its steps come first and stay open.
+const ownId = byId('own-id', HTMLDetailsElement);
+if (!init.builtInClientId) {
+  ownId.open = true;
+  ownId.classList.add('required');
+  byId('login-row').before(ownId);
+} else if (settings.clientId) ownId.open = true; // (an own ID saved earlier still wins; keep it in sight)
 
 // ------------------------------------------------------------------ texts
 function translate(): void {
@@ -67,6 +79,7 @@ function renderNav(): void {
       return li;
     }),
   );
+  byId('step-label').textContent = tr('nav.step', { n: step + 1, total: STEPS.length });
   byId('btn-back').hidden = step === 0;
   byId('btn-skip').hidden = id === 'done';
   byId('btn-settings').hidden = id !== 'done';
@@ -214,7 +227,7 @@ function authStatus(html: string, cls = 'err'): void {
 byId('btn-login').addEventListener('click', async () => {
   const clientId = byId('client-id', HTMLInputElement).value.trim();
   if (clientId !== settings.clientId) await save({ clientId });
-  if (!settings.clientId) {
+  if (!settings.clientId && !init.builtInClientId) {
     authStatus(tr('login.needClientId'));
     return;
   }
@@ -272,10 +285,11 @@ function renderSummary(): void {
   if (s.kick.channel) add(true, tr('done.kick', { channel: s.kick.channel }));
   const more = (['chzzk', 'soop', 'bilibili'] as const).filter((pf) => s[pf].channel);
   for (const pf of more) add(true, tr('done.more', { platform: PLATFORM_NAME[pf], channel: s[pf].channel }));
-  if (!s.twitch.channel && !user && !s.youtube.channel && !s.kick.channel && !more.length) add(false, tr('done.noChannel'));
+  if (s.discord.channel) add(true, tr('done.more', { platform: 'Discord', channel: s.discord.channelName ? `#${s.discord.channelName}` : tr('done.discordChannel') }));
+  // Everything above is a channel line, so an empty list means nothing to read yet.
+  if (!items.length) add(false, tr('done.noChannel'));
   if (user) add(true, tr('done.loggedIn', { login: user.login }).replace('{keys}', keysHtml(s.hotkeys.reply)));
   else add(false, tr('done.readOnly'));
-  add(true, tr('done.edit').replace('{keys}', keysHtml(s.hotkeys.editMode)));
   add(s.general.hideFromCapture, tr(s.general.hideFromCapture ? 'done.capture' : 'done.captureOff'));
   byId('summary').innerHTML = items.join('');
 }

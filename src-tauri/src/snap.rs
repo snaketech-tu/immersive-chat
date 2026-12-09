@@ -84,14 +84,33 @@ pub fn dragged(start: Rect, dx: i32, dy: i32, screens: &[Screen]) -> Rect {
     moved(Rect { left: start.left + dx, top: start.top + dy, right: start.right + dx, bottom: start.bottom + dy }, screens)
 }
 
-/// Resizing with the bottom-right grip: the top-left corner stays, the right and bottom
-/// edges snap. The size never drops below `min_w` × `min_h`.
-pub fn resized(r: Rect, screens: &[Screen], min_w: i32, min_h: i32) -> Rect {
+/// The edges a resize grip moves: one or two of them (an edge or a corner).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "one flag per edge reads plainest")]
+pub struct Grip {
+    pub left: bool,
+    pub right: bool,
+    pub top: bool,
+    pub bottom: bool,
+}
+
+/// Resizing with a grip: only the edges it moves snap, every other edge stays where it is.
+/// The size never drops below `min_w` × `min_h`.
+pub fn resized(r: Rect, grip: Grip, screens: &[Screen], min_w: i32, min_h: i32) -> Rect {
     let Some(s) = screen_for(r, screens) else { return r };
     let max = (DISTANCE * s.scale).round() as i32;
-    let right = r.right + pull(r.right, [s.work.right, s.full.right], max).unwrap_or(0);
-    let bottom = r.bottom + pull(r.bottom, [s.work.bottom, s.full.bottom], max).unwrap_or(0);
-    Rect { right: right.max(r.left + min_w), bottom: bottom.max(r.top + min_h), ..r }
+    let mut out = r;
+    if grip.left {
+        out.left = (r.left + pull(r.left, [s.work.left, s.full.left], max).unwrap_or(0)).min(r.right - min_w);
+    } else if grip.right {
+        out.right = (r.right + pull(r.right, [s.work.right, s.full.right], max).unwrap_or(0)).max(r.left + min_w);
+    }
+    if grip.top {
+        out.top = (r.top + pull(r.top, [s.work.top, s.full.top], max).unwrap_or(0)).min(r.bottom - min_h);
+    } else if grip.bottom {
+        out.bottom = (r.bottom + pull(r.bottom, [s.work.bottom, s.full.bottom], max).unwrap_or(0)).max(r.top + min_h);
+    }
+    out
 }
 
 #[cfg(windows)]
@@ -280,20 +299,29 @@ mod tests {
         assert_eq!(dragged(start, 3, 200, &s), r(0, 500, 380, 1020));
     }
 
+    const BOTTOM_RIGHT: Grip = Grip { left: false, right: true, top: false, bottom: true };
+
     #[test]
     fn resizing_lets_go_once_the_mouse_moves_back() {
         // The grip reports the size from where the mouse is, so shrinking past the snap
         // distance from the border frees the edge again.
         let s = screens();
-        assert_eq!(resized(r(1500, 500, 1905, 900), &s, 220, 120), r(1500, 500, 1920, 900));
-        assert_eq!(resized(r(1500, 500, 1900, 900), &s, 220, 120), r(1500, 500, 1900, 900));
+        assert_eq!(resized(r(1500, 500, 1905, 900), BOTTOM_RIGHT, &s, 220, 120), r(1500, 500, 1920, 900));
+        assert_eq!(resized(r(1500, 500, 1900, 900), BOTTOM_RIGHT, &s, 220, 120), r(1500, 500, 1900, 900));
     }
 
     #[test]
-    fn resizing_snaps_right_and_bottom_only() {
+    fn resizing_snaps_only_the_moving_edges() {
         let s = screens();
-        assert_eq!(resized(r(1500, 500, 1910, 1035), &s, 220, 120), r(1500, 500, 1920, 1040));
-        assert_eq!(resized(r(1500, 500, 1800, 900), &s, 220, 120), r(1500, 500, 1800, 900));
+        assert_eq!(resized(r(1500, 500, 1910, 1035), BOTTOM_RIGHT, &s, 220, 120), r(1500, 500, 1920, 1040));
+        assert_eq!(resized(r(1500, 500, 1800, 900), BOTTOM_RIGHT, &s, 220, 120), r(1500, 500, 1800, 900));
+        // The top edge grip leaves the right edge alone, even right next to the screen border.
+        let top = Grip { top: true, ..Grip::default() };
+        assert_eq!(resized(r(1500, 6, 1910, 900), top, &s, 220, 120), r(1500, 0, 1910, 900));
+        // The top-left grip moves those edges and snaps them; the bottom-right corner stays.
+        let tl = Grip { left: true, top: true, ..Grip::default() };
+        assert_eq!(resized(r(6, 4, 400, 600), tl, &s, 220, 120), r(0, 0, 400, 600));
+        assert_eq!(resized(r(300, 500, 400, 550), tl, &s, 220, 120), r(180, 430, 400, 550));
     }
 
     #[test]

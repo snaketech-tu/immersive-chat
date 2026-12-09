@@ -186,7 +186,7 @@ impl Source for Bilibili {
                     OP_AUTH_REPLY => report_connected(ctx, Platform::Bilibili, "Bilibili", &target.label, connected),
                     OP_MESSAGE => {
                         let Ok(v) = serde_json::from_slice::<Value>(&body) else { continue };
-                        if let Some(ev) = handle(&v, ctx.read(|s| s.bilibili.hide_badges)) {
+                        if let Some(ev) = handle(&v, ctx.read(|s| s.general.hide_badges)) {
                             ctx.emit(ev);
                         }
                     }

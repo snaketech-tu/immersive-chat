@@ -8,7 +8,7 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::time::Duration;
 
-pub const SCOPES: &[&str] = &["chat:read", "chat:edit", "user:read:emotes", "channel:read:redemptions", super::AUTOMOD_SCOPE];
+pub const SCOPES: &[&str] = &["chat:read", "chat:edit", "user:read:emotes", "channel:read:redemptions", super::AUTOMOD_SCOPE, super::BAN_SCOPE, super::CLEAR_SCOPE];
 const ID_BASE: &str = "https://id.twitch.tv/oauth2";
 
 #[derive(Clone, Serialize, Deserialize)]

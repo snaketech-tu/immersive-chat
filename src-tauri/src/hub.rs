@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn filters_fade_and_targets() {
-        let s = sanitize(&json!({ "twitch": { "hideCommands": true, "fadeTimeout": 9 }, "kick": { "fade": false } }));
+        let s = sanitize(&json!({ "twitch": { "hideCommands": true }, "general": { "fadeTimeout": 9 } }));
         let hub = Hub::default();
         let mk = |p, id: &str, text: &str, reply: bool| {
             let mut m = Message::new(p, Kind::Chat, id);
@@ -182,7 +182,7 @@ mod tests {
         assert!(hub.accept(mk(Platform::Youtube, "t1", "other platform", false), &s).is_some());
         hub.remove(&Removal::All { platform: Platform::Youtube });
         assert!(hub.accept(mk(Platform::Twitch, "t2", "!cmd", true), &s).is_none());
-        assert_eq!(hub.accept(mk(Platform::Kick, "k1", "hey", false), &s).unwrap().fade_after, 0);
+        assert_eq!(hub.accept(mk(Platform::Kick, "k1", "hey", false), &s).unwrap().fade_after, 9);
         assert_eq!(hub.reply_targets().iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["t1"]);
         hub.remove(&Removal::User { platform: Platform::Kick, login: "a".into() });
         assert_eq!(hub.recent(10).len(), 1);

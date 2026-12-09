@@ -303,7 +303,7 @@ impl Discord {
             }
             "MESSAGE_CREATE" if here => {
                 let me = self.me.lock().clone();
-                if let Some(m) = render(d, &room.guild, &me, ctx.read(|s| s.discord.base.hide_badges)) {
+                if let Some(m) = render(d, &room.guild, &me, ctx.read(|s| s.general.hide_badges)) {
                     ctx.msg(m);
                 }
             }

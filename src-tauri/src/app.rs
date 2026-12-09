@@ -34,6 +34,9 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+/// The argument the system start entry passes, so a start at login stays quiet.
+const AUTOSTART_ARG: &str = "--autostart";
+
 const REPO: &str = "snaketech-tu/immersive-chat";
 const REPLY_WIDTH_MIN: f64 = 400.0;
 const REPLY_WIDTH_MAX: f64 = 640.0;
@@ -86,6 +89,9 @@ pub(crate) struct Ui {
     /// The window that was in front when edit mode started; it gets the focus back after.
     edit_return_hwnd: Hwnd,
     reply_height: f64,
+    /// The current resize drag and where the overlay was when it started (every step works
+    /// from there).
+    pub(crate) resize_from: Option<(u32, snap::Rect)>,
     /// The chat history hotkey is on: Page Up/Down etc. are taken from the game meanwhile.
     history: bool,
     /// Counts history key presses, so only the latest one's idle timer closes it.
@@ -166,7 +172,7 @@ impl App {
             *w = w.patched(patch);
             w.clone()
         };
-        *crate::twitch::SETTINGS_VIEW.lock() = Some((s.twitch.hide_badges, s.general.highlight_mentions));
+        *crate::twitch::HIDE_BADGES.lock() = s.general.hide_badges;
         i18n::set_lang(s.general.language);
         let _ = self.save_tx.send(());
         s
@@ -233,7 +239,7 @@ impl App {
 
     fn start_twitch_as(&self, read_only: bool) {
         let login = self.login.lock().clone();
-        let typed = self.settings().client_id;
+        let typed = self.settings().twitch_client_id();
         let channel_before = self.twitch.channel();
         self.twitch.start(
             self.ctx.clone(),
@@ -354,7 +360,7 @@ impl App {
     /// in the settings (which the user may have changed or cleared since).
     pub(crate) fn token_client_id(&self) -> String {
         let own = self.login.lock().as_ref().map(|(_, u)| u.client_id.clone()).filter(|c| !c.is_empty());
-        own.unwrap_or_else(|| self.settings().client_id)
+        own.unwrap_or_else(|| self.settings().twitch_client_id())
     }
 
     fn access_token(&self) -> Option<String> {
@@ -886,7 +892,7 @@ impl App {
         }
         let reply = format!("{}  ({})", t("tray.reply", &[]), self.settings().hotkeys.reply);
         let edit = self.ui.lock().edit_mode;
-        menu.append_items(&[&PredefinedMenuItem::separator(h)?, &item("reply", reply, true)?, &check("show", self.overlay_visible())?, &check("vanish", !edit)?, &entry("center")?])?;
+        menu.append_items(&[&PredefinedMenuItem::separator(h)?, &item("reply", reply, true)?, &check("show", self.overlay_visible())?, &check("vanish", edit)?, &entry("center")?])?;
         menu.append_items(&[&PredefinedMenuItem::separator(h)?, &entry("settings")?, &entry("setup")?, &entry("config")?, &entry("quit")?])?;
         Ok(menu)
     }
@@ -1271,8 +1277,11 @@ fn spawn_event_loop(app: Shared, mut rx: mpsc::UnboundedReceiver<Ev>) {
                         crate::ytweb::Echo::None => {}
                     }
                     // (Bound first, so the settings are not locked while the pages are told.)
-                    let shown = { let s = app.settings.read(); app.hub.accept(m, &s) };
+                    let (shown, chime) = { let s = app.settings.read(); (app.hub.accept(m, &s), s.general.sound_alerts) };
                     if let Some(m) = shown {
+                        if chime && crate::sound::wanted(&m) {
+                            crate::sound::play();
+                        }
                         app.emit(&Event::Message(m));
                     }
                 }
@@ -1342,14 +1351,18 @@ pub fn run() {
     let _guard = rt.enter();
 
     let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // Starting the app again opens its settings, unless it's the system start doing it.
+            if args.iter().any(|a| a == AUTOSTART_ARG) {
+                return;
+            }
             if let Some(a) = app.try_state::<Shared>() {
                 a.open_settings(None);
             }
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![AUTOSTART_ARG])))
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(on_hotkey).build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![crate::ipc::ipc])
@@ -1391,7 +1404,7 @@ fn setup(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let file = SettingsFile { path: dir.join("settings.json") };
     let settings = file.load();
     i18n::set_lang(settings.general.language);
-    *crate::twitch::SETTINGS_VIEW.lock() = Some((settings.twitch.hide_badges, settings.general.highlight_mentions));
+    *crate::twitch::HIDE_BADGES.lock() = settings.general.hide_badges;
     let settings = Arc::new(RwLock::new(settings));
     let (tx, rx) = mpsc::unbounded_channel();
     *crate::twitch::AVATAR_SINK.lock() = Some(tx.clone());
@@ -1469,7 +1482,7 @@ async fn check_login(me: &App) -> LoginCheck {
     let Some(tk) = me.tokens.load() else { return LoginCheck::Fine };
     let _one_at_a_time = me.auth_lock.lock().await;
     let keep = |fresh: &Tokens| me.tokens.save(Some(fresh));
-    let client_id = me.settings().client_id;
+    let client_id = me.settings().twitch_client_id();
     match auth::ensure_valid(&client_id, &tk, &keep).await {
         Ok(l) => {
             let expired = l.is_none();
@@ -1512,12 +1525,25 @@ async fn startup(me: Shared) {
     }
     let s = me.settings();
     let has_source = Platform::ALL.iter().any(|p| !s.channel(*p).is_empty()) || me.login.lock().is_some();
+    // Started with the system: stay in the tray (the settings would greet every boot).
+    let autostarted = std::env::args().any(|a| a == AUTOSTART_ARG);
+    if s.general.launch_at_startup && !cfg!(debug_assertions) {
+        // Rewrites the start entry, so one made by an older version gets the argument too. Only
+        // while it is still on: one switched off elsewhere (Task Manager) stays off.
+        use tauri_plugin_autostart::ManagerExt;
+        let autolaunch = me.handle.autolaunch();
+        if autolaunch.is_enabled().unwrap_or(false) {
+            if let Err(e) = autolaunch.enable() {
+                log::warn!("autostart: {e}");
+            }
+        }
+    }
     let m = Arc::clone(&me);
     let _ = me.handle.run_on_main_thread(move || {
         m.update_tray();
         if !s.setup_done {
             m.open_setup();
-        } else if s.general.open_settings_on_start || !has_source {
+        } else if (s.general.open_settings_on_start && !autostarted) || !has_source {
             m.open_settings(None);
         }
     });

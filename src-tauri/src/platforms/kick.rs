@@ -186,7 +186,7 @@ impl Source for Kick {
                     }
                 }
                 _ => {
-                    if let Some(ev) = handle_event(name, &data, info, ctx.read(|s| s.kick.hide_badges)) {
+                    if let Some(ev) = handle_event(name, &data, info, ctx.read(|s| s.general.hide_badges)) {
                         ctx.emit(ev);
                     }
                 }

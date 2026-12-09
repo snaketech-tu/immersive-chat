@@ -120,6 +120,8 @@ pub struct Init {
     pub sample_badges: BTreeMap<String, Badge>,
     pub update: Option<Update>,
     pub config_path: String,
+    /// This build has a Twitch client ID of its own: logging in needs no setup.
+    pub built_in_client_id: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
