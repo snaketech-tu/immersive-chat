@@ -100,16 +100,65 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      # Code signing is optional: each part switches on once its secrets exist, so forks and
+      # builds without them still work (unsigned, as before). See docs/DEVELOPMENT.md.
+      - name: Windows code signing (Azure Artifact Signing)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |
+          if [ -z "$AZURE_CLIENT_ID" ] || [ -z "$AZURE_CLIENT_SECRET" ] || [ -z "$AZURE_TENANT_ID" ]             || [ -z "$ENDPOINT" ] || [ -z "$ACCOUNT" ] || [ -z "$PROFILE" ]; then
+            echo "::warning::Windows build is not code-signed (no Azure Artifact Signing secrets), so SmartScreen will warn."
+            exit 0
+          fi
+          cargo install artifact-signing-cli --locked
+          # The object form passes each argument as it is (the string form splits on spaces).
+          jq -n --arg e "$ENDPOINT" --arg a "$ACCOUNT" --arg p "$PROFILE"             '{bundle: {windows: {signCommand: {cmd: "artifact-signing-cli", args: ["-e", $e, "-a", $a, "-c", $p, "%1"]}}}}' > "$RUNNER_TEMP/sign.json"
+          echo "SIGN_ARGS=--config $RUNNER_TEMP/sign.json" >> "$GITHUB_ENV"
+      - name: macOS code signing and notarization
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ] || [ -z "$APPLE_SIGNING_IDENTITY" ]; then
+            echo "::warning::macOS build is not signed or notarized (no Apple secrets), so Gatekeeper will block the first start."
+            exit 0
+          fi
+          # Only set when present: the Tauri CLI treats an empty variable as set.
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -n "${!v}" ]; then
+              echo "::add-mask::${!v}"
+              { echo "$v<<__EOF__"; echo "${!v}"; echo "__EOF__"; } >> "$GITHUB_ENV"
+            fi
+          done
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ github.token }}
           # Signs the update files (.sig) that the in-app updater checks.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Built into the app so the Twitch login is one click (a public client ID, not a
+          # secret; kept as one so forks don't ship ours). Without it users enter their own.
+          IMMERSIVE_CHAT_TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
+          # Only read by artifact-signing-cli when Windows signing is set up above.
+          AZURE_CLIENT_ID: ${{ runner.os == 'Windows' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ runner.os == 'Windows' && secrets.AZURE_CLIENT_SECRET || '' }}
+          AZURE_TENANT_ID: ${{ runner.os == 'Windows' && secrets.AZURE_TENANT_ID || '' }}
         with:
           releaseId: ${{ needs.prepare.outputs.release_id }}
           tauriScript: npx tauri
-          args: ${{ matrix.args }}
+          args: ${{ matrix.args }} ${{ env.SIGN_ARGS }}
           # latest.json is written once in the publish job, after all builds are done.
           includeUpdaterJson: false
           retryAttempts: 1
@@ -143,6 +192,24 @@ jobs:
           cd ..
           cat latest.json
           gh release upload "$TAG" latest.json --clobber
+      - name: Add installers under fixed names for direct download links
+        # The website and README link to releases/latest/download/<name>, which needs names
+        # without the version in them.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir stable && cd stable
+          # Finds the release file ending in $1 (never the fixed-name copy $2 from an earlier run).
+          copy() {
+            src=$(gh release view "$TAG" --json assets --jq '.assets[].name'               | awk -v end="$1" -v skip="$2" 'substr($0, length($0) - length(end) + 1) == end && $0 != skip' | head -1)
+            if [ -z "$src" ]; then echo "::error::No *$1 in the release"; exit 1; fi
+            gh release download "$TAG" --pattern "$src" --output "$2" --clobber
+          }
+          copy _x64-setup.exe Immersive-Chat-Windows-x64-setup.exe
+          copy _universal.dmg Immersive-Chat-macOS-universal.dmg
+          copy _amd64.AppImage Immersive-Chat-Linux-x86_64.AppImage
+          gh release upload "$TAG" ./* --clobber
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
