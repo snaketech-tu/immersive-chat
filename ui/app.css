@@ -1,83 +1,89 @@
-/* Shared look of the app's own windows (settings and setup), on top of tokens.css. The chat itself is styled by base.css and the themes. */
+/* Shared look of the app's own windows (settings and setup), on top of tokens.css. The chat itself is styled by base.css and the themes.
+   One design system for both: it borrows from the logo's >_< prompt, with flat panels, monospace captions, a caret after page
+   titles and square-ish controls in a single accent colour. */
+:root {
+  --mono: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+  --s-bg: #0b0b0f;
+  --s-bar: #111116;
+  --s-list: #141419;
+  --s-row-hover: rgba(255, 255, 255, 0.025);
+  --s-pad: 18px;
+}
 html, body { height: 100%; overflow: hidden; }
 body {
-  background:
-    radial-gradient(900px 420px at 0% 0%, rgba(124, 58, 237, 0.13), transparent 60%),
-    radial-gradient(700px 380px at 100% 100%, rgba(169, 112, 255, 0.06), transparent 60%),
-    var(--bg);
+  background: var(--s-bg);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px); background-size: 22px 22px; background-position: -11px -11px;
   color: var(--text); font-family: 'Segoe UI Variable Text', 'Segoe UI', var(--cjk-font, system-ui), system-ui, sans-serif; font-size: 14px; user-select: auto;
   -webkit-font-smoothing: antialiased;
 }
 a { color: #c4a1ff; text-decoration: none; border-bottom: 1px solid rgba(196, 161, 255, 0.35); }
 a:hover { color: #ddc8ff; border-bottom-color: currentColor; }
-code { background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.92em; }
+code { background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; font-family: var(--mono); font-size: 0.92em; }
 ::selection { background: rgba(169, 112, 255, 0.4); }
 
 /* ---------- brand */
-.brand { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
-.brand .logo { width: 30px; height: 30px; flex-shrink: 0; border-radius: 8px; box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35); }
-.brand b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 700; }
+.brand { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--text); white-space: nowrap; }
+.brand .logo { width: 26px; height: 26px; flex-shrink: 0; border-radius: 7px; }
+.brand b { color: var(--accent); font-weight: 700; }
 
 /* ---------- headings, cards, hints */
-h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin: 4px 0 18px; }
+h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 22px; }
+h1::after { content: '_'; color: var(--accent); font-family: var(--mono); font-weight: 400; margin-left: 3px; }
 h2 { font-size: 14.5px; font-weight: 600; margin: 0 0 10px; color: var(--text); }
-.card {
-  background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); border-radius: var(--radius);
-  padding: 18px 20px; margin-bottom: 14px; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.18);
+.card { background: var(--s-list); border: 1px solid var(--line); border-radius: 12px; padding: 16px var(--s-pad); margin-bottom: 14px; }
+/* A caption in a card: monospace, upper case, after the prompt's ">". */
+.caption, .card > h2:first-child {
+  font-family: var(--mono); font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
 }
-.card.warn {
-  border-color: rgba(250, 204, 21, 0.22); background: linear-gradient(180deg, rgba(250, 204, 21, 0.07), rgba(250, 204, 21, 0.03));
-  position: relative; padding-left: 52px;
-}
+.caption::before, .card > h2:first-child::before { content: '>'; color: var(--accent); margin-right: 7px; font-weight: 700; }
+.card.warn { border-color: rgba(250, 204, 21, 0.2); background: rgba(250, 204, 21, 0.045); position: relative; padding-left: 50px; }
 .card.warn::before {
-  content: '!'; position: absolute; left: 18px; top: 17px; width: 22px; height: 22px; border-radius: 50%;
-  background: rgba(250, 204, 21, 0.18); color: var(--warn); font-weight: 800; font-size: 13px; display: grid; place-items: center;
+  content: '!'; position: absolute; left: 16px; top: 15px; width: 22px; height: 22px; border-radius: 6px;
+  background: rgba(250, 204, 21, 0.16); color: var(--warn); font-weight: 800; font-size: 13px; display: grid; place-items: center;
 }
 .card.warn p { margin: 0; line-height: 1.55; color: var(--text-2); }
-.card.warn h2 { color: #fde68a; }
+.card.warn > h2:first-child { color: #e9c46a; }
+.card.warn > h2:first-child::before { color: var(--warn); }
 .hint { color: var(--muted); font-size: 12.5px; line-height: 1.55; margin: 0 0 10px; }
 .steps { margin: 0 0 14px; padding: 0; list-style: none; counter-reset: step; color: var(--text-2); line-height: 1.6; font-size: 13px; }
 .steps li { counter-increment: step; position: relative; padding: 0 0 8px 32px; }
 .steps li::before {
-  content: counter(step); position: absolute; left: 0; top: 0; width: 21px; height: 21px; border-radius: 50%;
+  content: counter(step); position: absolute; left: 0; top: 0; width: 21px; height: 21px; border-radius: 6px; font-family: var(--mono);
   background: var(--accent-soft); color: #d8c2ff; font-size: 11.5px; font-weight: 700; display: grid; place-items: center;
 }
 
-/* ---------- buttons */
+/* ---------- buttons: flat, one accent colour for the main action */
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 button {
-  font: inherit; color: var(--text); background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line-2); border-radius: var(--radius-sm);
-  padding: 7px 15px; cursor: pointer; transition: background 0.15s, border-color 0.15s, filter 0.15s, transform 0.05s;
+  font: inherit; color: var(--text); background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line-2); border-radius: 7px;
+  padding: 7px 15px; cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.05s;
 }
 button:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.18); }
 button:active { transform: translateY(1px); }
 button:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
-button.primary {
-  background: var(--grad); border-color: rgba(255, 255, 255, 0.14); color: #fff; font-weight: 600;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.2) inset;
-}
-button.primary:hover { filter: brightness(1.1); background: var(--grad); }
-button:disabled { opacity: 0.45; cursor: default; filter: none; transform: none; }
+button.primary { background: var(--accent-2); border-color: transparent; color: #fff; font-weight: 600; }
+button.primary:hover { background: #8b4cf0; }
+button:disabled { opacity: 0.45; cursor: default; transform: none; }
 
 /* ---------- switches (the checkboxes, restyled) */
 .toggle { display: flex; align-items: center; gap: 12px; padding: 7px 0; cursor: pointer; line-height: 1.4; }
 .toggle input {
   appearance: none; -webkit-appearance: none; margin: 0; flex-shrink: 0; cursor: pointer; position: relative;
-  width: 34px; height: 20px; border-radius: 999px; background: #2b2b34; border: 1px solid var(--line-2); transition: background 0.18s, border-color 0.18s;
+  width: 38px; height: 22px; border-radius: 6px; background: #26262e; border: 1px solid var(--line-2); transition: background 0.18s, border-color 0.18s;
 }
 .toggle input::after {
-  content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 4px;
   background: #a1a1ad; transition: transform 0.18s, background 0.18s; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
-.toggle input:checked { background: var(--grad); border-color: transparent; }
-.toggle input:checked::after { transform: translateX(14px); background: #fff; }
+.toggle input:checked { background: var(--accent-2); border-color: transparent; }
+.toggle input:checked::after { transform: translateX(16px); background: #fff; }
 .toggle input:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
 .toggle:hover input:not(:checked) { border-color: rgba(255, 255, 255, 0.22); }
 .toggle input:disabled { opacity: 0.4; cursor: default; }
 
 /* ---------- text fields */
 input[type=text], input[type=password], input[type=url], input[type=number], select, textarea {
-  font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line-2); border-radius: var(--radius-sm);
+  font: inherit; color: var(--text); background: #0c0c10; border: 1px solid var(--line-2); border-radius: 7px;
   padding: 8px 11px; transition: border-color 0.15s, box-shadow 0.15s;
 }
 input[type=text]:hover, input[type=password]:hover, input[type=url]:hover, input[type=number]:hover, select:hover, textarea:hover { border-color: rgba(255, 255, 255, 0.2); }
@@ -85,17 +91,15 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 input::placeholder, textarea::placeholder { color: #5f5f6b; }
 select { cursor: pointer; }
 
-
 details { margin: 8px 0 4px; }
 summary { cursor: pointer; color: var(--muted); }
 summary:hover { color: var(--text); }
 
 .dot { width: 16px; height: 16px; border-radius: 5px; display: inline-block; flex-shrink: 0; position: relative; }
-.dot.pf-icon-twitch, .dot.pf-icon-youtube, .dot.pf-icon-kick, .dot.pf-icon-chzzk, .dot.pf-icon-soop, .dot.pf-icon-bilibili, .dot.pf-icon-discord { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
 
-#device-box { margin-top: 12px; padding: 16px; border-radius: 12px; background: var(--accent-soft); border: 1px dashed rgba(169, 112, 255, 0.6); }
+#device-box { margin-top: 12px; padding: 16px; border-radius: 9px; background: var(--accent-soft); border: 1px dashed rgba(169, 112, 255, 0.6); }
 #device-box p { margin: 0 0 8px; }
-.code { font-size: 30px; font-weight: 800; letter-spacing: 0.25em; color: #fff; margin-bottom: 12px; font-family: 'Cascadia Code', Consolas, monospace; user-select: all; }
+.code { font-size: 30px; font-weight: 800; letter-spacing: 0.25em; color: #fff; margin-bottom: 12px; font-family: var(--mono); user-select: all; }
 #auth-status, #yt-auth-status, #discord-status { color: var(--muted); }
 #auth-status.ok, #yt-auth-status.ok, #discord-status.ok { color: var(--ok); }
 #auth-status.err, #yt-auth-status.err, #discord-status.err { color: var(--bad); }
@@ -106,3 +110,4 @@ select {
   background-repeat: no-repeat; background-position: right 11px center; background-size: 12px;
 }
 select option { background: #1c1c24; color: var(--text); }
+kbd { font-family: var(--mono); font-size: 11.5px; border-radius: 5px; background: #1d1d24; border-color: #33333d; }

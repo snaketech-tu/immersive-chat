@@ -7,7 +7,8 @@ import type { Scroll } from './bindings/Scroll';
 import type { ScrollEnd } from './bindings/ScrollEnd';
 import type { Settings } from './bindings/Settings';
 import type { View } from './bindings/View';
-import { all, applyTheme, byId, el, PLATFORM_NAME, renderMessage, setDelivery, setHeld } from './dom.js';
+import type { Badge } from './bindings/Badge';
+import { all, applyTheme, byId, el, PLATFORM_NAME, renderMessage, sampleChat, setDelivery, setHeld } from './dom.js';
 import { translator, type Strings, type Translate } from './i18n.js';
 
 const scroller = byId('messages');
@@ -26,6 +27,7 @@ let settings: Settings;
 let topToBottom = false;
 let state: ChatState;
 let t: Translate = (k) => k;
+let sampleBadges: Partial<Record<string, Badge>> = {};
 const fadeTimers = new Map<Element, number>();
 
 const nodes = (): HTMLElement[] => [...list.children] as HTMLElement[];
@@ -43,6 +45,7 @@ function applyView({ settings: s, theme }: View): void {
   byId('edit-title').textContent = t('overlay.edit');
   byId('edit-done').textContent = t('overlay.done');
   body.toggle('no-ts', !s.general.showTimestamps);
+  body.toggle('no-mention-highlight', !s.general.highlightMentions);
   updateNewer();
   if (flipped) {
     setBack(false);
@@ -50,6 +53,11 @@ function applyView({ settings: s, theme }: View): void {
     for (const n of nodes().reverse()) list.append(n);
   }
   applyCustomSource();
+  // Sample lines in edit mode follow the new language and theme too.
+  if (all('.sample', list).length > 0) {
+    dropSamples();
+    showSamples();
+  }
   trim();
   settle();
   setState(state);
@@ -321,6 +329,7 @@ function render(m: Message): HTMLElement {
 }
 
 function add(m: Message, animate = true): void {
+  dropSamples();
   // Writing yourself means being back in the conversation.
   if (back && m.isSelf) setBack(false);
   const node = render(m);
@@ -343,7 +352,7 @@ function remove(r: Removal): void {
   const scope = `.msg[data-platform="${r.platform}"]`;
   const gone =
     r.what === 'all'
-      ? all(`${scope}:not(.kind-system)`, list)
+      ? all(`${scope}:not(.kind-system):not(.sample)`, list)
       : r.what === 'user'
         ? all(`${scope}[data-login="${CSS.escape(r.login)}"]`, list)
         : r.ids.flatMap((id) => findNode(id) ?? []);
@@ -358,23 +367,54 @@ function linger(n: HTMLElement): void {
   scheduleFade(n, Date.now());
 }
 
+// ---- sample chat while placing the overlay: with no message in view an empty box says
+// nothing about font size, width or wrapping, so show what chat will look like there.
+function showSamples(): void {
+  const visible = nodes().some((n) => !n.classList.contains('kind-system') && !n.classList.contains('faded'));
+  if (visible || settings.customSource.enabled) return;
+  for (const m of sampleChat(t, sampleBadges)) {
+    const node = renderMessage(m, { timestamps: true, platformIcon: settings.general.showPlatformIcons, t });
+    node.classList.add('sample');
+    if (topToBottom) list.prepend(node);
+    else list.append(node);
+  }
+  settle();
+}
+function dropSamples(): void {
+  for (const n of all('.sample', list)) n.remove();
+}
+
 function setEdit(on: boolean): void {
   body.toggle('edit', on);
+  if (on) showSamples();
+  else dropSamples();
   setState(state);
 }
 
-// ---- resize grip (transparent windows can't use the native resize border)
-const grip = byId('resize');
-grip.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  grip.setPointerCapture(e.pointerId);
-  const start = { x: e.screenX, y: e.screenY, w: window.innerWidth, h: window.innerHeight };
-  const move = (ev: PointerEvent): void => {
-    send('overlay:set-size', { width: start.w + ev.screenX - start.x, height: start.h + ev.screenY - start.y });
-  };
-  grip.addEventListener('pointermove', move);
-  grip.addEventListener('pointerup', () => { grip.removeEventListener('pointermove', move); }, { once: true });
-});
+// ---- resize grips on every edge and corner (transparent windows have no native resize
+// border). A grip on the left or top moves that edge; the opposite one stays put.
+let dragCount = 0;
+for (const grip of all('[data-grip]')) {
+  grip.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    const dir = grip.dataset['grip'] ?? '';
+    const edges = { left: dir.includes('w'), right: dir.includes('e'), top: dir.includes('n'), bottom: dir.includes('s') };
+    const start = { x: e.screenX, y: e.screenY, w: window.innerWidth, h: window.innerHeight };
+    // The app measures every step of this drag from where the overlay was when it began.
+    const drag = ++dragCount;
+    const move = (ev: PointerEvent): void => {
+      const dx = ev.screenX - start.x;
+      const dy = ev.screenY - start.y;
+      const width = start.w + (edges.left ? -dx : edges.right ? dx : 0);
+      const height = start.h + (edges.top ? -dy : edges.bottom ? dy : 0);
+      send('overlay:set-size', { width, height, ...edges, drag });
+    };
+    grip.addEventListener('pointermove', move);
+    // (Also when the drag ends some other way than letting go: Esc, Alt+Tab, a lost capture.)
+    grip.addEventListener('lostpointercapture', () => { grip.removeEventListener('pointermove', move); }, { once: true });
+  });
+}
 byId('edit-done').addEventListener('click', () => {
   send('overlay:edit-done');
 });
@@ -465,11 +505,12 @@ on('overlay:reply-target', when((id: string | null) => {
 await listening();
 const init = await invoke('app:init');
 strings = init.strings;
+sampleBadges = init.sampleBadges;
 settings = init.settings;
 state = init.state;
 topToBottom = init.theme.topToBottom;
 applyView(init);
-setEdit(init.editMode);
 for (const m of init.recent) add(m, false);
+setEdit(init.editMode);
 for (const apply of early.splice(0)) apply();
 ready = true;

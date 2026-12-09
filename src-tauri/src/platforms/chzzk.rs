@@ -101,7 +101,7 @@ impl Source for Chzzk {
                 }
                 10100 => report_connected(ctx, Platform::Chzzk, "CHZZK", &target.label, connected),
                 cmd => {
-                    for ev in handle(cmd, &msg["bdy"], ctx.read(|s| s.chzzk.hide_badges)) {
+                    for ev in handle(cmd, &msg["bdy"], ctx.read(|s| s.general.hide_badges)) {
                         ctx.emit(ev);
                     }
                 }

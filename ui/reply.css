@@ -15,8 +15,11 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 [hidden] { display: none !important; }
 .row { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; font-size: 12.5px; min-width: 0; }
 .emote { height: 1.4em; vertical-align: middle; }
-/* Quiet small keys for the hint lines. */
-#foot kbd, #held-keys kbd { font: inherit; font-weight: 600; padding: 0; border: 0; background: none; color: #a1a1ac; }
+/* Small key chips for the hint lines: a faint pill each, so the keys stand out from their words at a glance. */
+#foot kbd, #held-keys kbd {
+  font: inherit; font-size: 10.5px; font-weight: 600; line-height: 16px; padding: 0 5px; border-radius: 4px; color: #c9c9d3;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.06); box-shadow: none;
+}
 
 /* ---------- messages AutoMod holds back: flat rows with check and cross */
 #held { flex-direction: column; align-items: stretch; gap: 2px; background: linear-gradient(90deg, rgba(245, 158, 11, 0.08), transparent 70%); }
@@ -115,7 +118,8 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round
 /* Hints that do not fit wrap onto a hidden second line, so the line drops whole hints, never half of one. */
 #hint { flex-wrap: wrap; height: 34px; overflow: hidden; gap: 0 14px; padding: 0 12px; font-size: 11.5px; color: #6a6a76; }
 #hint > span { display: inline-flex; align-items: center; height: 34px; gap: 4px; white-space: nowrap; }
-#hint kbd + kbd { margin-left: -1px; }
+#hint kbd + kbd { margin-left: 1px; }
+#hint .h { margin-left: 2px; }
 #picked { gap: 10px; padding: 0 12px; font-size: 11.5px; color: #6a6a76; white-space: nowrap; }
 #picked-name { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
 #picked .keys { margin-left: auto; display: flex; gap: 4px; }

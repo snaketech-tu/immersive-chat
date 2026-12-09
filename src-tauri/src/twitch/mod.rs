@@ -33,6 +33,12 @@ const JOIN_TIMEOUT: Duration = Duration::from_secs(12);
 pub const MAX_MESSAGE_LENGTH: usize = 500;
 /// Needed to see and decide about messages AutoMod holds back.
 pub const AUTOMOD_SCOPE: &str = "moderator:manage:automod";
+/// Needed for /ban, /unban and /timeout from the reply box.
+pub const BAN_SCOPE: &str = "moderator:manage:banned_users";
+/// Needed for /clear from the reply box.
+pub const CLEAR_SCOPE: &str = "moderator:manage:chat_messages";
+/// Twitch's longest timeout: two weeks.
+const MAX_TIMEOUT_SECS: u64 = 1_209_600;
 const BADGE_TEXT: &[&str] = &["broadcaster", "moderator", "vip", "subscriber", "founder", "staff", "partner"];
 
 #[derive(Default)]
@@ -361,17 +367,18 @@ impl Twitch {
         let login = if m.tag("login").is_empty() { m.nick.clone().unwrap_or_default() } else { m.tag("login").to_string() }.to_lowercase();
         let ranges = irc::parse_emotes_tag(m.tag("emotes"));
         let badges_raw = irc::parse_badges_tag(m.tag("badges"));
-        let settings = *SETTINGS_VIEW.lock();
+        let hide_badges = *HIDE_BADGES.lock();
         let mut d = self.data.lock();
         let mut msg = Message::new(Platform::Twitch, kind, if m.tag("id").is_empty() { unique_id("tw") } else { m.tag("id").to_string() });
         msg.display_name = if m.tag("display-name").is_empty() { login.clone() } else { m.tag("display-name").to_string() };
         msg.color = readable(m.tag("color"), &login);
-        msg.badges = Self::badge_list(&d, &badges_raw, settings.as_ref().is_some_and(|s| s.0));
+        msg.badges = Self::badge_list(&d, &badges_raw, hide_badges);
         msg.parts = if text.is_empty() { vec![] } else { tokenize(&text, &ranges, &d.third_party) };
         msg.action = action;
         msg.timestamp = m.tag("tmi-sent-ts").parse().unwrap_or_else(|_| now_ms());
         msg.is_self = !d.login.is_empty() && login == d.login;
-        msg.mention = settings.as_ref().is_some_and(|s| s.1) && !msg.is_self && !d.login.is_empty() && mentions(&text, &d.login);
+        // (Always detected: the overlay decides whether to highlight it, and the sound needs it.)
+        msg.mention = !msg.is_self && !d.login.is_empty() && mentions(&text, &d.login);
         msg.first_message = m.tag("first-msg") == "1";
         msg.highlighted = m.tag("msg-id") == "highlighted-message";
         if !m.tag("reply-parent-msg-id").is_empty() {
@@ -496,6 +503,46 @@ impl Twitch {
         tokenize(text, &[], &self.data.lock().third_party)
     }
 
+    /// Run a moderator command from the reply box through Helix (Twitch's chat no longer runs
+    /// them for apps) and say in the chat what happened.
+    pub async fn moderate(&self, ctx: &Ctx, cmd: ModCommand) -> Result<(), String> {
+        let (Some(helix), Some(user)) = self.creds() else { return Err(t("send.notLoggedIn", &[])) };
+        let room = self.data.lock().room_id.clone();
+        if room.is_empty() {
+            return Err(t("send.noConnection", &[]));
+        }
+        let fail = |e: String| {
+            log::warn!("moderator command: {e}");
+            let key = match e.split(':').next().unwrap_or_default() {
+                "401" => "mod.scope",
+                "403" => "mod.notModerator",
+                _ => "mod.failed",
+            };
+            t(key, &[("detail", &e)])
+        };
+        let target = async |login: &str| helix.user_id(login).await.map_err(fail)?.ok_or_else(|| t("mod.noUser", &[("detail", login)]));
+        let done = match &cmd {
+            ModCommand::Ban { login, reason } => {
+                helix.ban(&room, &user.user_id, &target(login).await?, None, reason).await.map_err(fail)?;
+                t("mod.banned", &[("user", login)])
+            }
+            ModCommand::Timeout { login, secs, reason } => {
+                helix.ban(&room, &user.user_id, &target(login).await?, Some(*secs), reason).await.map_err(fail)?;
+                t("mod.timedOut", &[("user", login), ("duration", &human_duration(*secs))])
+            }
+            ModCommand::Unban { login } => {
+                helix.unban(&room, &user.user_id, &target(login).await?).await.map_err(fail)?;
+                t("mod.unbanned", &[("user", login)])
+            }
+            ModCommand::Clear => {
+                helix.clear_chat(&room, &user.user_id).await.map_err(fail)?;
+                t("mod.cleared", &[])
+            }
+        };
+        ctx.system(Platform::Twitch, done);
+        Ok(())
+    }
+
     /// Send a chat message and show it right away (Twitch does not echo own messages).
     pub fn send(&self, ctx: &Ctx, text: &str, parent: Option<Message>) -> Result<(), String> {
         let (login, state) = {
@@ -531,7 +578,7 @@ impl Twitch {
         msg.login.clone_from(&login);
         msg.display_name = us.get("display-name").cloned().filter(|x| !x.is_empty()).unwrap_or(login.clone());
         msg.color = readable(us.get("color").map_or("", String::as_str), &login);
-        msg.badges = Self::badge_list(&d, &irc::parse_badges_tag(us.get("badges").map_or("", String::as_str)), s.twitch.hide_badges);
+        msg.badges = Self::badge_list(&d, &irc::parse_badges_tag(us.get("badges").map_or("", String::as_str)), s.general.hide_badges);
         msg.parts = tokenize(&body, &[], &named);
         msg.text = body;
         msg.action = action;
@@ -549,6 +596,71 @@ fn deliver(ctx: &Ctx, a: Answer) {
         Answer::Accepted(id, new_id) => DeliveryUpdate::Sent { id, new_id },
         Answer::Refused(id, reason) => DeliveryUpdate::Rejected { id, reason: Some(reason) },
     }));
+}
+
+/// A moderator command typed in the reply box.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ModCommand {
+    Ban { login: String, reason: String },
+    Timeout { login: String, secs: u64, reason: String },
+    Unban { login: String },
+    Clear,
+}
+
+/// `/ban name [reason]`, `/timeout name [10m] [reason]`, `/unban name` (also `/untimeout`) and
+/// `/clear`. None for anything else, an error for one of these without a valid name.
+pub fn parse_mod_command(text: &str) -> Option<Result<ModCommand, String>> {
+    let mut words = text.split_whitespace();
+    let cmd = words.next()?.strip_prefix('/')?.to_ascii_lowercase();
+    if !matches!(cmd.as_str(), "ban" | "timeout" | "unban" | "untimeout" | "clear") {
+        return None;
+    }
+    if cmd == "clear" {
+        return Some(Ok(ModCommand::Clear));
+    }
+    let login = crate::settings::normalize_channel(words.next().unwrap_or_default(), "twitch.tv");
+    if login.is_empty() {
+        return Some(Err(t("mod.usage", &[("command", &format!("/{cmd}"))])));
+    }
+    let rest: Vec<&str> = words.collect();
+    Some(Ok(match cmd.as_str() {
+        "ban" => ModCommand::Ban { login, reason: rest.join(" ") },
+        "timeout" => {
+            let (secs, reason) = match rest.split_first() {
+                Some((first, more)) if parse_duration(first).is_some() => (parse_duration(first).unwrap_or(600), more.join(" ")),
+                _ => (600, rest.join(" ")),
+            };
+            ModCommand::Timeout { login, secs, reason }
+        }
+        _ => ModCommand::Unban { login },
+    }))
+}
+
+/// "90", "90s", "10m", "2h", "1d", "1w" → seconds (1 s to two weeks).
+fn parse_duration(v: &str) -> Option<u64> {
+    let v = v.to_ascii_lowercase();
+    let (num, unit) = v.find(|c: char| !c.is_ascii_digit()).map_or((v.as_str(), ""), |i| v.split_at(i));
+    let n: u64 = num.parse().ok()?;
+    let mult = match unit {
+        "" | "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        "d" => 86_400,
+        "w" => 604_800,
+        _ => return None,
+    };
+    Some(n.checked_mul(mult)?.clamp(1, MAX_TIMEOUT_SECS))
+}
+
+/// 600 → "10m", 3600 → "1h", 90 → "90s".
+fn human_duration(secs: u64) -> String {
+    match secs {
+        s if s % 604_800 == 0 => format!("{}w", s / 604_800),
+        s if s % 86_400 == 0 => format!("{}d", s / 86_400),
+        s if s % 3600 == 0 => format!("{}h", s / 3600),
+        s if s % 60 == 0 => format!("{}m", s / 60),
+        s => format!("{s}s"),
+    }
 }
 
 /// Checks and normalises an outgoing message. Returns (is_action, body).
@@ -574,9 +686,9 @@ pub fn validate_outgoing(text: &str) -> Result<(bool, String), String> {
     Ok((action, body))
 }
 
-/// (hide_badges, highlight_mentions) – updated by the app whenever settings change,
-/// so rendering in the IRC loop doesn't need to lock the settings.
-pub static SETTINGS_VIEW: Mutex<Option<(bool, bool)>> = Mutex::new(None);
+/// The "hide badges" setting – updated by the app whenever settings change, so rendering in
+/// the IRC loop doesn't need to lock the settings.
+pub static HIDE_BADGES: Mutex<bool> = Mutex::new(false);
 /// Where avatar updates go (set once at startup).
 pub static AVATAR_SINK: Mutex<Option<mpsc::UnboundedSender<Ev>>> = Mutex::new(None);
 
@@ -595,6 +707,25 @@ mod tests {
         assert!(validate_outgoing("   ").is_err());
         assert!(validate_outgoing(&"x".repeat(501)).is_err());
         assert!(validate_outgoing(&"ä".repeat(500)).is_ok());
+    }
+
+    #[test]
+    fn moderator_commands() {
+        let ok = |s: &str| parse_mod_command(s).unwrap().unwrap();
+        assert_eq!(ok("/ban @Troll99 spam links"), ModCommand::Ban { login: "troll99".into(), reason: "spam links".into() });
+        assert_eq!(ok("/timeout troll 10m be nice"), ModCommand::Timeout { login: "troll".into(), secs: 600, reason: "be nice".into() });
+        assert_eq!(ok("/TIMEOUT troll"), ModCommand::Timeout { login: "troll".into(), secs: 600, reason: String::new() });
+        assert_eq!(ok("/timeout troll 90"), ModCommand::Timeout { login: "troll".into(), secs: 90, reason: String::new() });
+        assert_eq!(ok("/timeout troll later please"), ModCommand::Timeout { login: "troll".into(), secs: 600, reason: "later please".into() });
+        assert_eq!(ok("/timeout troll 9w"), ModCommand::Timeout { login: "troll".into(), secs: MAX_TIMEOUT_SECS, reason: String::new() });
+        assert_eq!(ok("/untimeout troll"), ModCommand::Unban { login: "troll".into() });
+        assert_eq!(ok("/clear"), ModCommand::Clear);
+        assert!(parse_mod_command("/ban").unwrap().is_err());
+        assert!(parse_mod_command("/me waves").is_none());
+        assert!(parse_mod_command("hello /ban x").is_none());
+        assert_eq!(human_duration(600), "10m");
+        assert_eq!(human_duration(90), "90s");
+        assert_eq!(human_duration(86_400), "1d");
     }
 
     #[test]

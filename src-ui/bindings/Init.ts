@@ -18,4 +18,8 @@ focusHelper: boolean, windows: boolean, version: string,
 /**
  * language code → key → text
  */
-strings: { [key in string]: { [key in string]: string } }, themes: ThemeInfo, sampleBadges: { [key in string]: Badge }, update: Update | null, configPath: string, };
+strings: { [key in string]: { [key in string]: string } }, themes: ThemeInfo, sampleBadges: { [key in string]: Badge }, update: Update | null, configPath: string, 
+/**
+ * This build has a Twitch client ID of its own: logging in needs no setup.
+ */
+builtInClientId: boolean, };

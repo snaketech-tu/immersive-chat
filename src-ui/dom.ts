@@ -241,6 +241,47 @@ export function setHeld(row: HTMLElement, held: Held, t: Translate): void {
   }
 }
 
+// ------------------------------------------------------------------ sample chat
+const KAPPA: Part = { type: 'emote', name: 'Kappa', url: 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0', url2x: '', provider: 'twitch', zeroWidth: false };
+
+interface Sample {
+  platform: Platform;
+  displayName: string;
+  color: string;
+  badges: string[];
+  parts: Part[];
+  system?: string;
+}
+
+/**
+ * Sample chat in the current language: the theme previews, and the overlay while it is being
+ * placed before any real chat came in. `badges` are the images the app has for each set.
+ */
+export function sampleChat(t: Translate, badges: Partial<Record<string, Badge>>): Message[] {
+  const text = (n: number): Part => ({ type: 'text', text: t(`sample.${String(n)}`) });
+  const make = ({ platform, displayName, color, badges: sets, parts, system = '' }: Sample): Message => ({
+    platform, id: `sample-${displayName}`, login: displayName.toLowerCase(), displayName, color, parts, system,
+    badges: sets.map((set) => badges[set] ?? { set }), text: '', action: false, timestamp: Date.now(), isSelf: false, mention: false,
+    firstMessage: false, highlighted: false, avatar: '', canReply: false, fadeAfter: 0,
+    ...(system ? { kind: 'event', eventCategory: 'subscriptions' } : { kind: 'chat' }),
+    delivery: 'delivered',
+  });
+  return [
+    make({ platform: 'twitch', displayName: 'SnakeTech', color: '#A970FF', badges: ['broadcaster', 'subscriber'], parts: [text(1), KAPPA] }),
+    make({ platform: 'youtube', displayName: 'Mia', color: '#2BA640', badges: ['member'], parts: [text(2)] }),
+    make({ platform: 'twitch', displayName: 'Gamer42', color: '#FF7F50', badges: [], parts: [text(4)], system: t('sample.3') }),
+    make({ platform: 'twitch', displayName: 'NightOwl', color: '#4DA8FF', badges: ['vip'], parts: [text(5), KAPPA] }),
+    make({ platform: 'kick', displayName: 'Lena', color: '#53FC18', badges: ['moderator'], parts: [{ type: 'mention', text: '@SnakeTech', login: 'snaketech' }, text(6)] }),
+  ];
+}
+
+/** Two one-line messages for the small theme cards (nothing wraps or gets cut off). */
+export function sampleCard(t: Translate, badges: Partial<Record<string, Badge>>): Message[] {
+  const [first, , , owl] = sampleChat(t, badges);
+  const short = (m: Message | undefined, parts: Part[]): Message[] => (m ? [{ ...m, parts }] : []);
+  return [...short(owl, [{ type: 'text', text: 'GG! ' }, KAPPA]), ...short(first, [{ type: 'text', text: t('sample.8') }])];
+}
+
 /** Apply a theme as CSS variables and classes, to the page or to one preview element. */
 export function applyTheme(t: Theme, target: HTMLElement = document.documentElement): void {
   const px = (n: number): string => `${String(n)}px`;
@@ -288,10 +329,22 @@ const KEY_NAMES: Partial<Record<string, [string, string]>> = {
   End: ['Ende', 'End'],
   Escape: ['Esc', 'Esc'],
   Space: ['Leertaste', 'Space'],
+  Insert: ['Einfg', 'Insert'],
+  Pause: ['Pause', 'Pause'],
+  ScrollLock: ['Rollen', 'Scroll Lock'],
+  NumAdd: ['Num +', 'Num +'],
+  NumSubtract: ['Num −', 'Num −'],
+  NumMultiply: ['Num ×', 'Num ×'],
+  NumDivide: ['Num ÷', 'Num ÷'],
+  NumDecimal: ['Num ,', 'Num .'],
+  NumEnter: ['Num Enter', 'Num Enter'],
 };
 export function keyName(k: string, german: boolean): string {
   const n = KEY_NAMES[k];
-  return n ? n[german ? 0 : 1] : k;
+  if (n) return n[german ? 0 : 1];
+  // Number pad digits: "Num3" (also "num3", as older versions saved them) → "Num 3".
+  const digit = /^num(\d)$/i.exec(k);
+  return digit ? `Num ${digit[1] ?? ''}` : k;
 }
 
 /** Links in the pages open in the browser, never inside the app. */

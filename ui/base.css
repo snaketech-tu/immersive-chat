@@ -89,6 +89,8 @@ body { font-family: var(--font); font-size: var(--font-size); color: var(--text)
   text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 -1px 0 #000, 0 1px 0 #000, -1px 0 0 #000, 1px 0 0 #000, 0 0 4px #000;
 }
 .msg.is-mention { box-shadow: inset 3px 0 0 var(--mention); background-image: linear-gradient(rgba(255, 77, 109, 0.32), rgba(255, 77, 109, 0.32)); }
+/* Mentions are always marked (the sound alert needs them); the setting only decides the look. */
+.no-mention-highlight .msg.is-mention { box-shadow: none; background-image: none; }
 .msg.is-highlighted { box-shadow: inset 3px 0 0 var(--accent); background-image: linear-gradient(rgba(169, 112, 255, 0.3), rgba(169, 112, 255, 0.3)); }
 .msg.is-first { box-shadow: inset 3px 0 0 #38bdf8; }
 .msg.kind-event { box-shadow: inset 3px 0 0 #c084fc; background-image: linear-gradient(rgba(88, 28, 135, 0.5), rgba(88, 28, 135, 0.5)); }

@@ -16,4 +16,16 @@ openSettingsOnStart: boolean, showPlatformIcons: boolean,
 /**
  * Show how many people watch each live channel (off by default).
  */
-showViewerCount: boolean, };
+showViewerCount: boolean, 
+/**
+ * Fade messages out after `fade_timeout` seconds (every platform; per platform before 0.9).
+ */
+fade: boolean, fadeTimeout: Int, 
+/**
+ * Leave out the badges in front of names (every platform; per platform before 0.9).
+ */
+hideBadges: boolean, 
+/**
+ * A soft sound when someone mentions you or AutoMod holds a message back (off by default).
+ */
+soundAlerts: boolean, };

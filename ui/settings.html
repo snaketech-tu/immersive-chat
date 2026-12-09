@@ -61,6 +61,12 @@
         <label class="toggle"><input type="checkbox" data-s="general.showViewerCount" /><span data-t="settings.general.viewerCount"></span></label>
         <p class="hint indent" data-t="settings.general.viewerCountHint"></p>
         <label class="toggle"><input type="checkbox" data-s="general.highlightMentions" /><span data-t="settings.general.mentions"></span></label>
+        <label class="toggle"><input type="checkbox" data-s="general.soundAlerts" /><span data-t="settings.general.soundAlerts"></span></label>
+        <div class="fade-row">
+          <label class="toggle"><input type="checkbox" data-s="general.fade" /><span data-t="settings.common.fade"></span></label>
+          <label class="field small"><span data-t="settings.common.fadeTimeout"></span><input type="number" min="1" max="3600" data-s="general.fadeTimeout" /></label>
+        </div>
+        <label class="toggle"><input type="checkbox" data-s="general.hideBadges" /><span data-t="settings.common.hideBadges"></span></label>
       </div>
       <div class="card">
         <h2 data-t="settings.general.behaviour"></h2>
@@ -97,6 +103,7 @@
           <tr><td><kbd data-key="Control"></kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></td><td data-t="settings.keys.ctrlUp"></td></tr>
           <tr><td><kbd data-key="PageUp"></kbd>/<kbd data-key="PageDown"></kbd></td><td data-t="settings.keys.pageUp"></td></tr>
           <tr><td><kbd>↑</kbd></td><td data-t="settings.keys.up"></td></tr>
+          <tr><td><code>/ban</code></td><td data-t="settings.keys.modCommands"></td></tr>
         </table>
       </div>
     </section>
@@ -106,14 +113,8 @@
       <h1>Twitch</h1>
       <div class="card">
         <h2 data-t="settings.twitch.login"></h2>
-        <p class="hint" data-t="settings.twitch.loginHint"></p>
-        <ol class="steps">
-          <li data-t="settings.twitch.step1"></li>
-          <li data-t="settings.twitch.step2"></li>
-          <li data-t="settings.twitch.step3"></li>
-        </ol>
-        <label class="field"><span data-t="settings.twitch.clientId"></span><input type="text" id="client-id" data-s="clientId" spellcheck="false" data-tp="settings.ph.clientId" /></label>
-        <div class="row buttons">
+        <p class="hint" id="twitch-login-hint" data-t="settings.twitch.loginHint"></p>
+        <div class="row buttons" id="twitch-login-row">
           <button id="btn-login" class="primary" data-t="settings.twitch.loginBtn"></button>
           <button id="btn-logout" hidden data-t="settings.twitch.logout"></button>
           <span id="auth-status"></span>
@@ -123,11 +124,19 @@
           <div class="code" id="device-code"></div>
           <button id="btn-cancel-login" data-t="settings.twitch.cancel"></button>
         </div>
+        <details class="own-id" id="twitch-own-id">
+          <summary data-t="settings.twitch.ownId"></summary>
+          <ol class="steps">
+            <li data-t="settings.twitch.step1"></li>
+            <li data-t="settings.twitch.step2"></li>
+            <li data-t="settings.twitch.step3"></li>
+          </ol>
+          <label class="field"><span data-t="settings.twitch.clientId"></span><input type="text" id="client-id" data-s="clientId" spellcheck="false" data-tp="settings.ph.clientId" /></label>
+        </details>
       </div>
       <div class="card">
         <h2 data-t="settings.twitch.channel"></h2>
         <label class="field"><span data-t="settings.twitch.defaultChannel"></span><input type="text" data-s="twitch.channel" spellcheck="false" data-tp="settings.ph.ownChannel" /></label>
-        <div data-source="twitch" data-template="tpl-fade"></div>
         <label class="toggle"><input type="checkbox" data-s="twitch.showBots" /><span data-t="settings.twitch.showBots"></span></label>
         <label class="toggle"><input type="checkbox" data-s="twitch.hideCommands" /><span data-t="settings.twitch.hideCommands"></span></label>
         <div data-source="twitch" data-template="tpl-names"></div>
@@ -156,7 +165,6 @@
         <p class="hint" data-t="settings.youtube.hint"></p>
         <label class="field"><span data-t="settings.youtube.source"></span><input type="text" id="yt-channel" data-s="youtube.channel" spellcheck="false" data-tp="settings.ph.ytChannel" /></label>
         <div class="row buttons"><button id="btn-detect" data-t="settings.youtube.detect"></button><span id="detect-status"></span></div>
-        <div data-source="youtube" data-template="tpl-fade"></div>
         <label class="toggle"><input type="checkbox" data-s="youtube.events" /><span data-t="settings.youtube.events"></span></label>
         <div data-source="youtube" data-template="tpl-names"></div>
       </div>
@@ -186,9 +194,7 @@
         <p class="hint indent" id="discord-link-status" hidden></p>
         <label class="field discord-bot-only"><span data-t="settings.discord.channel"></span><select id="discord-channel"></select></label>
         <div class="row buttons discord-bot-only"><button id="btn-discord-refresh" data-t="settings.discord.refresh"></button><span id="discord-list-status"></span></div>
-        <div data-source="discord" data-template="tpl-fade"></div>
         <label class="toggle discord-bot-only"><input type="checkbox" data-s="discord.events" /><span data-t="settings.discord.events"></span></label>
-        <label class="toggle discord-bot-only"><input type="checkbox" data-s="discord.hideBadges" /><span data-t="settings.discord.hideBadges"></span></label>
         <label class="field"><span data-t="settings.common.blacklist"></span><input type="text" data-s="discord.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
       </div>
       <div class="card">
@@ -217,7 +223,6 @@
       <div class="card">
         <p class="hint" data-t="settings.themes.gallery"></p>
         <div id="theme-gallery"></div>
-        <label class="field"><span data-t="settings.themes.active"></span><select id="theme-select"></select></label>
         <div class="row buttons">
           <button id="btn-duplicate" data-t="settings.themes.duplicate"></button>
           <button id="btn-theme-delete" data-t="settings.themes.delete"></button>
@@ -231,7 +236,15 @@
         <div class="card" id="theme-editor"></div>
         <div class="card preview-card">
           <h2 data-t="settings.themes.preview"></h2>
-          <div id="preview"><div id="preview-list"></div></div>
+          <div class="row backdrop" id="backdrop" role="group">
+            <span class="label" data-t="settings.themes.backdrop"></span>
+            <button type="button" data-bg="dark" class="active" data-t="settings.themes.bgDark"></button>
+            <button type="button" data-bg="bright" data-t="settings.themes.bgBright"></button>
+            <button type="button" data-bg="busy" data-t="settings.themes.bgBusy"></button>
+          </div>
+          <div id="preview" data-bg="dark"><div id="preview-list"></div></div>
+          <div class="row buttons"><button type="button" id="btn-test-messages" data-t="settings.themes.test"></button></div>
+          <p class="hint" data-t="settings.themes.testHint"></p>
         </div>
       </div>
     </section>
@@ -285,20 +298,12 @@
       <div class="card">
         <p class="hint" data-t="settings.*.hint"></p>
         <label class="field"><span data-t="settings.*.channel"></span><input type="text" data-s="*.channel" spellcheck="false" data-tp="settings.ph.*" /></label>
-        <div data-source="*" data-template="tpl-fade"></div>
         <label class="toggle"><input type="checkbox" data-s="*.events" /><span data-t="settings.*.events"></span></label>
         <div data-source="*" data-template="tpl-names"></div>
       </div>
     </section>
   </template>
-  <template id="tpl-fade">
-    <div class="fade-row">
-      <label class="toggle"><input type="checkbox" data-s="*.fade" /><span data-t="settings.common.fade"></span></label>
-      <label class="field small"><span data-t="settings.common.fadeTimeout"></span><input type="number" min="1" max="3600" data-s="*.fadeTimeout" /></label>
-    </div>
-  </template>
   <template id="tpl-names">
-    <label class="toggle"><input type="checkbox" data-s="*.hideBadges" /><span data-t="settings.common.hideBadges"></span></label>
     <label class="field"><span data-t="settings.common.blacklist"></span><input type="text" data-s="*.blacklist" data-list spellcheck="false" placeholder="name1, name2" /></label>
   </template>
 

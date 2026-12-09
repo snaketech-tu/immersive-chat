@@ -4,8 +4,8 @@
 
 # Immersive Chat
 
-**Your stream chat, right on top of your game. Only you can see it.**<br>
-Read Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili and a Discord channel in one overlay, and reply without ever leaving the game.
+**The single-monitor stream chat overlay, hidden from OBS.**<br>
+Your chat sits right on top of your game and only you can see it. Read Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili and a Discord channel in one overlay, and reply without ever leaving the game.
 
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
@@ -18,15 +18,16 @@ Read Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili and a Discord channel in one o
 
 <img src="docs/showcase.gif" width="100%" alt="Chat messages from six platforms arrive in the overlay; a hotkey opens the reply box, a reply is typed and sent, and the box closes again">
 
-<sub>Real app, real speed: messages arrive, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> opens the reply box, <kbd>Ctrl</kbd>+<kbd>↑</kbd> picks a message, <kbd>Enter</kbd> sends it and you're back in the game. <a href="docs/showcase.mp4">Watch as MP4</a></sub>
+<sub>Real app, real speed: messages arrive, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> opens the reply box, <kbd>Ctrl</kbd>+<kbd>↑</kbd> picks a message, <kbd>Enter</kbd> sends it and you're back in the game. <a href="docs/showcase.mp4">Watch as MP4</a></sub>
 
 <br>
 
-<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Windows-7c3aed?style=for-the-badge&logo=windows11&logoColor=white" height="40" alt="Download for Windows"></a>
-<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/macOS-7c3aed?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="Download for macOS"></a>
-<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Download for Linux"></a>
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Windows-x64-setup.exe"><img src="https://img.shields.io/badge/Windows-7c3aed?style=for-the-badge&logo=windows11&logoColor=white" height="40" alt="Download for Windows"></a>
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-macOS-universal.dmg"><img src="https://img.shields.io/badge/macOS-7c3aed?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="Download for macOS"></a>
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Linux-x86_64.AppImage"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Download for Linux"></a>
 
-<sub>Free and open source · under 3 MB on Windows · updates itself</sub>
+<sub>Free and open source · under 3 MB on Windows · updates itself · <a href="https://snaketech-tu.github.io/immersive-chat/">Website</a></sub><br>
+<sub>Windows gets every feature. On macOS you click back into the game after replying; on Linux the overlay <b>can</b> be seen by OBS. <a href="#download">Details</a></sub>
 
 </div>
 
@@ -56,6 +57,19 @@ Read Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili and a Discord channel in one o
 </picture>
 </div>
 
+## Why not just…
+
+| | Immersive Chat | Chat on your phone | A second monitor | Other overlay apps |
+| --- | --- | --- | --- | --- |
+| Works with one monitor | ✅ On top of the game | ⚠️ Eyes leave the screen | ❌ Needs a second screen | ✅ Usually |
+| Hidden from your stream | ✅ Windows and macOS | ✅ Off-screen | ✅ If you only capture the game | ⚠️ Depends on the app |
+| Reply without Alt-Tab | ✅ One hotkey, then <kbd>Enter</kbd> | ⚠️ Hands off the controls | ❌ Click or Alt-Tab over | ❌ Usually read-only |
+| Several platforms in one list | ✅ 7 platforms | ❌ One app each | ⚠️ Depends on the tool | ❌ Usually Twitch only |
+| Moderate from the game | ✅ AutoMod, <code>/ban</code>, <code>/timeout</code> | ⚠️ In each platform's app | ⚠️ You leave the game | ❌ Usually not |
+| Cost | Free, open source | Free | A monitor and desk space | Varies |
+
+<sub>"Other overlay apps" describes what's typical, not any one app.</sub>
+
 ## Features
 
 <table>
@@ -66,7 +80,7 @@ Read Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili and a Discord channel in one o
     </td>
     <td width="33%" valign="top">
       <b>Stays where you put it</b><br>
-      Remembers position and size, also across several monitors, and snaps to screen edges.
+      Drag it anywhere and resize it from any edge or corner. It remembers its place, also across several monitors, and snaps to screen edges.
     </td>
     <td width="33%" valign="top">
       <b>11 chat designs</b><br>
@@ -76,7 +90,7 @@ Read Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili and a Discord channel in one o
   <tr>
     <td valign="top">
       <b>Fades out when quiet</b><br>
-      Messages disappear after a while and come back while you reply.
+      Messages disappear after a while and come back while you reply. A soft sound when someone mentions you, if you like.
     </td>
     <td valign="top">
       <b>Filters</b><br>
@@ -84,7 +98,7 @@ Read Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili and a Discord channel in one o
     </td>
     <td valign="top">
       <b>Moderation</b><br>
-      Messages AutoMod holds back show up for you, and you allow or deny them right from the reply box.
+      Allow or deny what AutoMod holds back, and <code>/ban</code>, <code>/timeout</code>, <code>/unban</code> or <code>/clear</code> right from the reply box.
     </td>
   </tr>
   <tr>
@@ -105,24 +119,27 @@ Read Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili and a Discord channel in one o
 
 ## Download
 
-Get the file for your system from [**Releases**](https://github.com/snaketech-tu/immersive-chat/releases/latest). The app updates itself when a new version is out.
-
-| System | File | First start |
+| System | Download | First start |
 | --- | --- | --- |
-| **Windows** 10 (2004) or newer | `…_x64-setup.exe` | No admin rights needed. SmartScreen may warn because the app isn't signed yet: click **More info → Run anyway**. |
-| **macOS** 10.15 or newer | `…_universal.dmg` | Drag the app to Applications. It isn't notarized yet, so macOS blocks the first start: open **System Settings → Privacy & Security** and click **Open Anyway**. |
-| **Linux** (x64) | `.AppImage`, `.deb` or `.rpm` | Make the AppImage executable (`chmod +x`) and run it, or install the `.deb` / `.rpm` package. |
+| **Windows** 10 (2004) or newer | [**Installer (.exe)**](https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Windows-x64-setup.exe) | No admin rights needed. If SmartScreen warns, click **More info → Run anyway**. |
+| **macOS** 10.15 or newer | [**Disk image (.dmg)**](https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-macOS-universal.dmg) | Drag the app to Applications. If macOS blocks the first start, open **System Settings → Privacy & Security** and click **Open Anyway**. |
+| **Linux** (x64) | [**AppImage**](https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Linux-x86_64.AppImage) · [.deb / .rpm](https://github.com/snaketech-tu/immersive-chat/releases/latest) | Make the AppImage executable (`chmod +x`) and run it, or install the `.deb` / `.rpm` package. |
+
+The app updates itself when a new version is out. All files are on the [Releases](https://github.com/snaketech-tu/immersive-chat/releases/latest) page.
+
+> [!IMPORTANT]
+> **Windows** gets every feature. **macOS**: after sending a reply, click back into your game (Windows does that for you), and there's no edge snapping. **Linux**: the overlay **can't** be hidden from screen capture, so OBS will show it; use a window capture of the game instead of a display capture.
 
 ## Quick start
 
-On the first start, a short setup walks you through everything in about a minute: your channels, an optional Twitch login for replying, the hotkeys and where to put the overlay.
+On the first start, a short setup walks you through everything in about a minute: your channels, a one-click Twitch login for replying, and where to put the overlay. It ends with the four hotkeys you need.
 
 <table>
   <tr>
     <td width="25%" align="center"><img src="docs/screenshots/setup-welcome.png" alt="Setup: welcome"><br><sub><b>1</b> · Welcome</sub></td>
     <td width="25%" align="center"><img src="docs/screenshots/setup-channel.png" alt="Setup: pick your channels"><br><sub><b>2</b> · Pick your channels</sub></td>
-    <td width="25%" align="center"><img src="docs/screenshots/setup-hotkeys.png" alt="Setup: hotkeys"><br><sub><b>3</b> · Choose hotkeys</sub></td>
-    <td width="25%" align="center"><img src="docs/screenshots/setup-done.png" alt="Setup: all set"><br><sub><b>4</b> · All set</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-overlay.png" alt="Setup: place the overlay"><br><sub><b>4</b> · Place the overlay</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-done.png" alt="Setup: all set"><br><sub><b>5</b> · All set</sub></td>
   </tr>
 </table>
 
@@ -141,8 +158,8 @@ You can run the setup again any time from the tray icon. Left-click the tray ico
 
 | Key | What it does |
 | --- | --- |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | Reply from the game |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | Show or hide the overlay |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> | Reply from the game |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F8</kbd> | Show or hide the overlay |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | Move and resize the overlay |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Show the chat history over the game: <kbd>Page Up</kbd> / <kbd>Page Down</kbd> scroll, <kbd>Esc</kbd> closes |
 
@@ -163,12 +180,13 @@ The overlay snaps to screen edges. Keep dragging to pull it off again, or hold <
 | <kbd>Page Up</kbd> / <kbd>Page Down</kbd> or mouse wheel | Scroll back through the chat (<kbd>Ctrl</kbd>+<kbd>End</kbd> returns to live chat) |
 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Switch between Twitch, YouTube and Discord |
 | <kbd>↑</kbd> | Bring back what you sent before |
+| `/ban`, `/timeout name 10m`, `/unban`, `/clear` | Moderate Twitch chat (broadcaster and moderators) |
 
 </td>
   </tr>
 </table>
 
-All hotkeys can be changed in the settings.
+All hotkeys can be changed in the settings, also to a single key like <kbd>F9</kbd>, <kbd>Insert</kbd>, <kbd>Pause</kbd> or a number pad key. Updating from an older version keeps the hotkeys you had.
 
 ## A closer look
 
@@ -186,7 +204,7 @@ All hotkeys can be changed in the settings.
 <summary><b>Replying on Twitch, YouTube and Discord</b></summary>
 <br>
 
-Replying works for Twitch, YouTube and Discord. Kick, CHZZK, SOOP and Bilibili are read-only. To reply on Twitch you need a free Twitch Client ID once; the setup shows you how, step by step. To reply on YouTube, log in to YouTube once in the settings (YouTube page). YouTube allows 200 characters per message and has no reply threads, so a reply starts with @name.
+Replying works for Twitch, YouTube and Discord. Kick, CHZZK, SOOP and Bilibili are read-only. To reply on Twitch, log in once with one click; the login happens on twitch.tv. To reply on YouTube, log in to YouTube once in the settings (YouTube page). YouTube allows 200 characters per message and has no reply threads, so a reply starts with @name.
 
 While the reply box is open the game briefly loses focus. Some games pause or show the cursor then.
 </details>
@@ -205,14 +223,14 @@ Replying is optional and needs a bot of your own, because Discord does not allow
 <summary><b>The overlay doesn't show up in a game</b></summary>
 <br>
 
-No overlay can draw over *exclusive* fullscreen, so switch the game to borderless window. Games with anti-cheat that cover all other windows can hide the overlay too. Pressing <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> twice usually brings it back.
+No overlay can draw over *exclusive* fullscreen, so switch the game to borderless window. Games with anti-cheat that cover all other windows can hide the overlay too. Pressing <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F8</kbd> twice usually brings it back.
 </details>
 
 <details>
-<summary><b>AutoMod and channel points</b></summary>
+<summary><b>Moderation, AutoMod and channel points</b></summary>
 <br>
 
-Messages AutoMod holds back show up in the overlay for the broadcaster and moderators. Allow or deny them in the reply box (<kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>D</kbd>). After updating from an older version, log out of Twitch and in again once so the app gets the new permission.
+Messages AutoMod holds back show up in the overlay for the broadcaster and moderators. Allow or deny them in the reply box (<kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>D</kbd>). Broadcasters and moderators can also type `/ban name [reason]`, `/timeout name [10m] [reason]`, `/unban name` and `/clear` in the reply box. After updating from an older version, log out of Twitch and in again once so the app gets the new permissions.
 
 Channel point redemptions only show for your own channel (a Twitch rule).
 </details>

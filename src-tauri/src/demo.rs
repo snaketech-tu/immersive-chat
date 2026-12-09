@@ -19,33 +19,48 @@ fn line(i: usize) -> (Platform, &'static str, &'static str, Vec<Part>) {
     }
 }
 
+/// One sample chat line (the `i`th of a short rotation), with badges and an id of its own.
+fn sample(i: usize, id: String) -> Message {
+    let (p, name, color, parts) = line(i);
+    let mut m = Message::new(p, Kind::Chat, id);
+    m.login = name.to_lowercase();
+    m.color = readable(color, &m.login);
+    m.display_name = name.into();
+    if p == Platform::Twitch {
+        let fb = |set: &str, ver: &str| crate::twitch::badges::fallback(set, ver).unwrap_or_else(|| Badge::text_only(set, set));
+        m.badges = match i % 4 {
+            0 => vec![fb("moderator", "1"), fb("subscriber", "12")],
+            1 => vec![fb("vip", "1"), fb("premium", "1")],
+            2 => vec![fb("subscriber", "3")],
+            _ => vec![],
+        };
+    } else if i % 3 == 2 {
+        m.badges = vec![Badge::text_only("moderator", "Moderator")];
+    }
+    m.mention = parts.iter().any(|p| matches!(p, Part::Mention { .. }));
+    m.text = parts.iter().map(|p| match p {
+        Part::Text { text } | Part::Mention { text, .. } => text.as_str(),
+        Part::Emote { name, .. } => name.as_str(),
+    }).collect();
+    m.parts = parts;
+    m.can_reply = false;
+    m
+}
+
+/// "Send test messages" in the theme settings: a few sample lines in the live overlay, to judge
+/// a theme over the real game. They can't be replied to.
+pub fn test_messages(ctx: &Ctx) {
+    for i in 0..5 {
+        ctx.msg(sample(i, crate::model::unique_id("test")));
+    }
+}
+
 pub fn start(ctx: Ctx) {
     tokio::spawn(async move {
         let mut i: usize = 0;
         loop {
-            let (p, name, color, parts) = line(i);
-            let mut m = Message::new(p, Kind::Chat, format!("demo-{i}"));
-            m.login = name.to_lowercase();
-            m.color = readable(color, &m.login);
-            m.display_name = name.into();
-            if p == Platform::Twitch {
-                let fb = |set: &str, ver: &str| crate::twitch::badges::fallback(set, ver).unwrap_or_else(|| Badge::text_only(set, set));
-                m.badges = match i % 4 {
-                    0 => vec![fb("moderator", "1"), fb("subscriber", "12")],
-                    1 => vec![fb("vip", "1"), fb("premium", "1")],
-                    2 => vec![fb("subscriber", "3")],
-                    _ => vec![],
-                };
-            } else if i % 3 == 2 {
-                m.badges = vec![Badge::text_only("moderator", "Moderator")];
-            }
-            m.mention = parts.iter().any(|p| matches!(p, Part::Mention { .. }));
-            m.text = parts.iter().map(|p| match p {
-                Part::Text { text } | Part::Mention { text, .. } => text.as_str(),
-                Part::Emote { name, .. } => name.as_str(),
-            }).collect();
-            m.parts = parts;
-            m.can_reply = p == Platform::Twitch;
+            let mut m = sample(i, format!("demo-{i}"));
+            m.can_reply = m.platform == Platform::Twitch;
             ctx.msg(m);
             if i == 5 {
                 let mut e = Message::new(Platform::Twitch, Kind::Event { event_category: EventCategory::Subscriptions }, "demo-sub");

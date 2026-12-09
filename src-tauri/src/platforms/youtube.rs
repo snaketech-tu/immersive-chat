@@ -423,7 +423,7 @@ async fn poll(url: &str, body: &Value) -> Result<Value, String> {
 }
 
 fn apply(ctx: &Ctx, items: Vec<Action>, authors: &mut HashMap<String, String>) {
-    let hide = ctx.read(|s| s.youtube.hide_badges);
+    let hide = ctx.read(|s| s.general.hide_badges);
     for it in items {
         match it {
             Action::Remove(id) => ctx.emit(Ev::Remove(Removal::Ids { platform: Platform::Youtube, ids: vec![id] })),

@@ -1,17 +1,14 @@
 /** The settings window: one generic binding for every `data-s` field, plus logins, Discord, themes and help. */
 import { invoke, on, send, type DeepPartial } from './api.js';
-import type { Badge } from './bindings/Badge';
 import type { Channel } from './bindings/Channel';
 import type { ChatState } from './bindings/ChatState';
 import type { Hotkeys } from './bindings/Hotkeys';
 import type { Message } from './bindings/Message';
-import type { Part } from './bindings/Part';
-import type { Platform } from './bindings/Platform';
 import type { Settings } from './bindings/Settings';
 import type { Theme } from './bindings/Theme';
 import type { Update } from './bindings/Update';
 import type { JsonValue } from './bindings/serde_json/JsonValue';
-import { all, applyTheme, byId, el, expandTemplates, openLinksOutside, PLATFORM_NAME, PLATFORMS, renderMessage } from './dom.js';
+import { all, applyTheme, byId, el, expandTemplates, openLinksOutside, PLATFORM_NAME, PLATFORMS, renderMessage, sampleCard, sampleChat } from './dom.js';
 import { prettyKeys, translatePage, translator, type Translate, type Vars } from './i18n.js';
 
 const init = await invoke('app:init');
@@ -128,19 +125,22 @@ byId('btn-reset').addEventListener('click', () => { send('overlay:reset-position
 on('overlay:edit-mode', (active) => byId('btn-edit').classList.toggle('active', active));
 
 // ------------------------------------------------------------------ hotkey recorder
-const KEY_CODES: Partial<Record<string, string>> = { ' ': 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'Enter', Escape: 'Escape', Tab: 'Tab', Backspace: 'Backspace', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', '+': 'Plus' };
+const KEY_CODES: Partial<Record<string, string>> = { ' ': 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'Enter', Escape: 'Escape', Tab: 'Tab', Backspace: 'Backspace', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Pause: 'Pause', ScrollLock: 'ScrollLock', '+': 'Plus' };
+const NUMPAD: Partial<Record<string, string>> = { NumpadAdd: 'NumAdd', NumpadSubtract: 'NumSubtract', NumpadMultiply: 'NumMultiply', NumpadDivide: 'NumDivide', NumpadDecimal: 'NumDecimal', NumpadEnter: 'NumEnter' };
 function keyOf(e: KeyboardEvent): string | undefined {
   if (/^Key[A-Z]$/.test(e.code)) return e.code.slice(3);
   if (/^Digit\d$/.test(e.code)) return e.code.slice(5);
   if (/^F\d{1,2}$/.test(e.key)) return e.key;
-  if (/^Numpad\d$/.test(e.code)) return `num${e.code.slice(6)}`;
-  return KEY_CODES[e.key];
+  if (/^Numpad\d$/.test(e.code)) return `Num${e.code.slice(6)}`;
+  return NUMPAD[e.code] ?? KEY_CODES[e.key];
 }
-/** Without a modifier only F-keys are allowed (Ctrl, Alt or Shift + key otherwise). */
+/** Keys no game or app needs while typing, so they may be a hotkey on their own:
+ *  F1–F24, the number pad, Insert, Pause and Scroll Lock. Any other key needs Ctrl, Alt or Shift. */
+const ALONE = /^(F\d+|Num\w+|Insert|Pause|ScrollLock)$/;
 function accelFrom(e: KeyboardEvent): string | undefined {
   const mods = (['Control', 'Alt', 'Shift', 'Super'] as const).filter((_, i) => [e.ctrlKey, e.altKey, e.shiftKey, e.metaKey][i] === true);
   const key = keyOf(e);
-  if (key === undefined || (!mods.length && !/^F\d+$/.test(key))) return undefined;
+  if (key === undefined || (!mods.length && !ALONE.test(key))) return undefined;
   return [...mods, key].join('+');
 }
 for (const f of hotkeyFields) {
@@ -169,10 +169,19 @@ function renderAuth(): void {
   byId('btn-login').hidden = Boolean(user);
   say('auth-status', user ? tr('loggedIn', { login: user.login }) : tr('loggedOut'), user ? 'ok' : '');
 }
+// With a client ID built into the app, logging in is one click and one's own client ID is
+// folded away under "Advanced". Without one, its steps come first and stay open.
+const ownId = byId('twitch-own-id', HTMLDetailsElement);
+if (!init.builtInClientId) {
+  ownId.open = true;
+  ownId.classList.add('required');
+  byId('twitch-login-row').before(ownId);
+  byId('twitch-login-hint').dataset['t'] = 'settings.twitch.loginHintOwnId';
+} else if (settings.clientId) ownId.open = true; // (an own ID saved earlier still wins; keep it in sight)
 byId('btn-login').addEventListener('click', async () => {
   const clientId = byId('client-id', HTMLInputElement).value.trim();
   if (clientId !== settings.clientId) await save({ clientId });
-  if (!settings.clientId) {
+  if (!settings.clientId && !init.builtInClientId) {
     say('auth-status', tr('needClientId'), 'err');
     return;
   }
@@ -371,7 +380,6 @@ const allThemes = (): Theme[] => [...builtIn, ...settings.themes];
 const [firstTheme] = builtIn;
 if (!firstTheme) throw new Error('no built-in theme');
 const activeTheme = (): Theme => allThemes().find((x) => x.id === settings.theme) ?? firstTheme;
-const themeSelect = byId('theme-select', HTMLSelectElement);
 const deleteButton = byId('btn-theme-delete', HTMLButtonElement);
 
 function themeStatus(text = ''): void {
@@ -379,39 +387,71 @@ function themeStatus(text = ''): void {
   node.textContent = text;
   node.hidden = !text;
 }
-function renderThemeSelect(): void {
-  themeSelect.replaceChildren(...allThemes().map((x) => new Option(x.builtIn ? `${x.name} ★` : x.name, x.id)));
+/** The buttons and the hint under the gallery follow the active theme. */
+function renderThemeActions(): void {
   const active = activeTheme();
-  themeSelect.value = active.id;
   deleteButton.disabled = active.builtIn;
   byId('theme-ro').hidden = !active.builtIn;
+  const name = document.getElementById('theme-name');
+  if (name instanceof HTMLInputElement && document.activeElement !== name) name.value = active.name;
   disarmDelete();
 }
-async function pickTheme(id: string): Promise<void> {
-  await save({ theme: id });
-  renderThemes();
+// Every theme change runs one after the other, so a copy made for a built-in theme is in place
+// before the next change arrives, and two quick clicks can't each save an outdated theme list.
+// A failed save shows its error and doesn't block the changes after it.
+let themeQueue: Promise<void> = Promise.resolve();
+function themeTask(fn: () => Promise<void>): Promise<void> {
+  themeQueue = themeQueue.then(fn).catch((e: unknown) => {
+    themeStatus(errorText(e));
+  });
+  return themeQueue;
 }
-themeSelect.addEventListener('change', () => void pickTheme(themeSelect.value));
+// Counts how often the editor was built. A slider's delayed save from an editor that is gone
+// (the user picked another theme in between) is dropped instead of landing on the new theme.
+let editorGen = 0;
 
-async function saveTheme(changes: Partial<Theme>): Promise<void> {
-  const active = activeTheme();
-  if (active.builtIn) return;
-  await save({ themes: settings.themes.map((x) => (x.id === active.id ? { ...x, ...changes } : x)) });
-  renderPreview();
-  renderGallery();
+function pickTheme(id: string): Promise<void> {
+  return themeTask(async () => {
+    await save({ theme: id });
+    renderThemes();
+  });
 }
 
-byId('btn-duplicate').addEventListener('click', async () => {
+/** A copy of the active theme with `changes`, made active. False when there are too many. */
+async function copyTheme(changes: Partial<Theme> = {}): Promise<boolean> {
   const { max } = init.themes;
   if (settings.themes.length >= max) {
     themeStatus(t('theme.tooMany', { max }));
-    return;
+    return false;
   }
   themeStatus();
   const src = activeTheme();
-  const copy = { ...src, id: `custom-${Date.now().toString(36)}`, name: `${src.name} (${tr('copy')})`, builtIn: false };
+  // (A name in `changes` wins over the generated one.)
+  const copy = { ...src, name: `${src.name} (${tr('copy')})`, ...changes, id: `custom-${Date.now().toString(36)}`, builtIn: false };
   await save({ themes: [...settings.themes, copy], theme: copy.id });
-  renderThemes();
+  return true;
+}
+
+/** Save an editor change. The first change to a built-in theme makes the copy that every
+ * following change (a slider still being dragged) then goes to. */
+function saveTheme(changes: Partial<Theme>, gen: number): Promise<void> {
+  return themeTask(async () => {
+    if (gen !== editorGen) return;
+    const active = activeTheme();
+    // Built-in themes stay as they are: editing one edits a copy of it, made right here.
+    if (active.builtIn) {
+      if (!(await copyTheme(changes))) return;
+      renderThemeActions();
+    } else await save({ themes: settings.themes.map((x) => (x.id === active.id ? { ...x, ...changes } : x)) });
+    renderPreview();
+    renderGallery();
+  });
+}
+
+byId('btn-duplicate').addEventListener('click', () => {
+  void themeTask(async () => {
+    if (await copyTheme()) renderThemes();
+  });
 });
 // Deleting asks on the button itself: the first click turns it into "Delete theme …?", the
 // second one within a few seconds deletes. (Browser dialogs look foreign in the app.)
@@ -434,9 +474,12 @@ deleteButton.addEventListener('click', async () => {
     armedTimer = setTimeout(disarmDelete, 4000);
     return;
   }
-  themeStatus();
-  await save({ themes: settings.themes.filter((x) => x.id !== active.id), theme: 'default' });
-  renderThemes();
+  disarmDelete();
+  await themeTask(async () => {
+    themeStatus();
+    await save({ themes: settings.themes.filter((x) => x.id !== active.id), theme: 'default' });
+    renderThemes();
+  });
 });
 byId('btn-export').addEventListener('click', async () => {
   try {
@@ -446,14 +489,12 @@ byId('btn-export').addEventListener('click', async () => {
     themeStatus(errorText(e));
   }
 });
-byId('btn-import').addEventListener('click', async () => {
-  try {
+byId('btn-import').addEventListener('click', () => {
+  void themeTask(async () => {
     settings = await invoke('theme:import');
     themeStatus();
     renderThemes();
-  } catch (e) {
-    themeStatus(errorText(e));
-  }
+  });
 });
 
 /** The editor shows a colour picker plus an opacity slider for rgba() values. */
@@ -482,12 +523,11 @@ const GROUPS: [string, Key[]][] = [
 ];
 const STEP: Partial<Record<Key, number>> = { lineHeight: 0.05, textWeight: 100, nameWeight: 100 };
 
-function control(type: string, value: string, readOnly: boolean, attrs: Record<string, string | number> = {}): HTMLInputElement {
+function control(type: string, value: string, attrs: Record<string, string | number> = {}): HTMLInputElement {
   const i = el('input');
   i.type = type;
   for (const [k, v] of Object.entries(attrs)) i.setAttribute(k, String(v));
   i.value = value;
-  i.disabled = readOnly;
   return i;
 }
 /** Run `fn` 120 ms after the last call (sliders send many inputs). */
@@ -500,24 +540,24 @@ function debounced(fn: () => void): () => void {
 }
 
 /** One row of the theme editor; its kind comes from the theme fields the app describes. */
-function editorRow(x: Theme, key: Key): HTMLLabelElement {
+function editorRow(x: Theme, key: Key, gen: number): HTMLLabelElement {
   const row = el('label', 'field');
   const label = el('span', '', t(`themeField.${key}`));
   const value = x[key];
   const field = init.themes.fields[key];
   switch (field?.type) {
     case 'boolean': {
-      const box = control('checkbox', '', x.builtIn);
+      const box = control('checkbox', '');
       box.checked = value === true;
-      box.addEventListener('change', () => void saveTheme({ [key]: box.checked }));
+      box.addEventListener('change', () => void saveTheme({ [key]: box.checked }, gen));
       row.className = 'toggle';
       row.append(box, label);
       break;
     }
     case 'number': {
-      const range = control('range', String(value), x.builtIn, { min: field.min, max: field.max, step: STEP[key] ?? 1 });
+      const range = control('range', String(value), { min: field.min, max: field.max, step: STEP[key] ?? 1 });
       const out = el('output', '', String(value));
-      const commit = debounced(() => void saveTheme({ [key]: Number(range.value) }));
+      const commit = debounced(() => void saveTheme({ [key]: Number(range.value) }, gen));
       range.addEventListener('input', () => {
         out.textContent = range.value;
         commit();
@@ -527,10 +567,10 @@ function editorRow(x: Theme, key: Key): HTMLLabelElement {
     }
     case 'color': {
       const c = parseColor(String(value));
-      const picker = control('color', c.hex, x.builtIn);
-      const alpha = control('range', String(c.alpha), x.builtIn, { min: 0, max: 1, step: 0.05 });
+      const picker = control('color', c.hex);
+      const alpha = control('range', String(c.alpha), { min: 0, max: 1, step: 0.05 });
       const out = el('output', '', percent(c.alpha));
-      const commit = debounced(() => void saveTheme({ [key]: toRgba(picker.value, Number(alpha.value)) }));
+      const commit = debounced(() => void saveTheme({ [key]: toRgba(picker.value, Number(alpha.value)) }, gen));
       const changed = (): void => {
         out.textContent = percent(alpha.value);
         commit();
@@ -542,8 +582,8 @@ function editorRow(x: Theme, key: Key): HTMLLabelElement {
     }
     case 'text':
     case undefined: {
-      const text = control('text', String(value), x.builtIn, { list: 'fonts' });
-      text.addEventListener('change', () => void saveTheme({ [key]: text.value }));
+      const text = control('text', String(value), { list: 'fonts' });
+      text.addEventListener('change', () => void saveTheme({ [key]: text.value }, gen));
       row.append(label, text);
       break;
     }
@@ -553,51 +593,24 @@ function editorRow(x: Theme, key: Key): HTMLLabelElement {
 
 function renderEditor(): void {
   const x = activeTheme();
+  const gen = ++editorGen;
   const box = byId('theme-editor');
-  box.classList.toggle('readonly', x.builtIn);
-  const name = control('text', x.name, x.builtIn, { maxlength: 40 });
+  const name = control('text', x.name, { maxlength: 40 });
+  name.id = 'theme-name';
   name.addEventListener('change', async () => {
-    await saveTheme({ name: name.value.trim() || x.name });
-    renderThemeSelect();
+    const wanted = name.value.trim();
+    // (A built-in theme gets a copy; a name typed for it goes to the copy.)
+    await saveTheme(wanted ? { name: wanted } : {}, gen);
+    renderThemeActions();
   });
   const nameRow = el('label', 'field');
   nameRow.append(el('span', '', tr('themeName')), name);
-  box.replaceChildren(nameRow, ...GROUPS.flatMap(([title, keys]) => [el('h3', '', tr(title)), ...keys.map((key) => editorRow(x, key))]));
+  box.replaceChildren(nameRow, ...GROUPS.flatMap(([title, keys]) => [el('h3', '', tr(title)), ...keys.map((key) => editorRow(x, key, gen))]));
 }
 
 // Sample messages for the previews, in the current language.
-const KAPPA: Part = { type: 'emote', name: 'Kappa', url: 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0', url2x: '', provider: 'twitch', zeroWidth: false };
-const badge = (set: string): Badge => init.sampleBadges[set] ?? { set };
-const text = (n: number): Part => ({ type: 'text', text: t(`sample.${String(n)}`) });
-interface Sample {
-  platform: Platform;
-  displayName: string;
-  color: string;
-  badges: string[];
-  parts: Part[];
-  system?: string;
-}
-function sample({ platform, displayName, color, badges, parts, system = '' }: Sample): Message {
-  return {
-    platform, id: displayName, login: displayName.toLowerCase(), displayName, color, parts, system,
-    badges: badges.map(badge), text: '', action: false, timestamp: Date.now(), isSelf: false, mention: false,
-    firstMessage: false, highlighted: false, avatar: '', canReply: false, fadeAfter: 0,
-    ...(system ? { kind: 'event', eventCategory: 'subscriptions' } : { kind: 'chat' }),
-    delivery: 'delivered',
-  };
-}
-const previewMessages = (): Message[] => [
-  sample({ platform: 'twitch', displayName: 'SnakeTech', color: '#A970FF', badges: ['broadcaster', 'subscriber'], parts: [text(1), KAPPA] }),
-  sample({ platform: 'youtube', displayName: 'Mia', color: '#2BA640', badges: ['member'], parts: [text(2)] }),
-  sample({ platform: 'twitch', displayName: 'Gamer42', color: '#FF7F50', badges: [], parts: [text(4)], system: t('sample.3') }),
-  sample({ platform: 'twitch', displayName: 'NightOwl', color: '#1E90FF', badges: ['vip'], parts: [text(5), KAPPA] }),
-  sample({ platform: 'kick', displayName: 'Lena', color: '#53FC18', badges: ['moderator'], parts: [{ type: 'mention', text: '@SnakeTech', login: 'snaketech' }, text(6)] }),
-];
-// The gallery cards show two short lines.
-const cardMessages = (): Message[] => [
-  sample({ platform: 'twitch', displayName: 'NightOwl', color: '#1E90FF', badges: ['moderator'], parts: [{ type: 'text', text: 'GG! ' }, KAPPA] }),
-  sample({ platform: 'twitch', displayName: 'SnakeTech', color: '#A970FF', badges: ['broadcaster'], parts: [text(7)] }),
-];
+const previewMessages = (): Message[] => sampleChat(t, init.sampleBadges);
+const cardMessages = (): Message[] => sampleCard(t, init.sampleBadges);
 /** A square in the user's colour stands in for the profile picture. */
 const withAvatar = (x: Theme, m: Message): Message => ({
   ...m,
@@ -615,10 +628,14 @@ function renderGallery(): void {
     ...allThemes().map((x) => {
       const card = el('button', x.id === active ? 'theme-card active' : 'theme-card');
       card.type = 'button';
+      // The card is a true miniature: the theme at full size on a fixed stage, scaled down
+      // as a whole, so nothing is cut off or wraps differently than in the overlay.
       const stage = el('div', 'stage');
-      applyTheme(x, stage);
-      if (x.topToBottom) stage.style.justifyContent = 'flex-start';
-      renderSamples(x, stage, cardMessages(), false);
+      const inner = el('div', 'stage-in');
+      applyTheme(x, inner);
+      if (x.topToBottom) inner.style.justifyContent = 'flex-start';
+      renderSamples(x, inner, cardMessages(), false);
+      stage.append(inner);
       const label = el('div', 'label');
       label.append(el('span', '', x.name), el('small', '', tr(x.builtIn ? 'builtIn' : 'custom')));
       card.append(stage, label);
@@ -630,6 +647,25 @@ function renderGallery(): void {
   );
 }
 
+/** Scale of the gallery's miniatures: the stage's width over the fixed width they are drawn at. */
+const STAGE_WIDTH = 280;
+const gallery = byId('theme-gallery');
+new ResizeObserver(() => {
+  const stage = gallery.querySelector<HTMLElement>('.stage');
+  // (Hidden tab: no width. Keep the last scale rather than flashing at zero when it shows.)
+  if (stage && stage.clientWidth > 0) gallery.style.setProperty('--k', String(stage.clientWidth / STAGE_WIDTH));
+}).observe(gallery);
+
+// The preview's backdrop: a dark game, a bright one (snow, desert) or a busy one.
+for (const b of all<HTMLButtonElement>('#backdrop [data-bg]'))
+  b.addEventListener('click', () => {
+    for (const o of all('#backdrop [data-bg]')) o.classList.toggle('active', o === b);
+    byId('preview').dataset['bg'] = b.dataset['bg'] ?? 'dark';
+  });
+byId('btn-test-messages').addEventListener('click', () => {
+  send('overlay:test-messages');
+});
+
 function renderPreview(): void {
   const x = activeTheme();
   applyTheme(x, byId('preview'));
@@ -637,7 +673,7 @@ function renderPreview(): void {
 }
 
 function renderThemes(): void {
-  renderThemeSelect();
+  renderThemeActions();
   renderGallery();
   renderEditor();
   renderPreview();

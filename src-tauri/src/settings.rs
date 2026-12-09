@@ -119,6 +119,14 @@ pub struct General {
     pub show_platform_icons: bool,
     /// Show how many people watch each live channel (off by default).
     pub show_viewer_count: bool,
+    /// Fade messages out after `fade_timeout` seconds (every platform; per platform before 0.9).
+    #[default(true)]
+    pub fade: bool,
+    pub fade_timeout: FadeSecs,
+    /// Leave out the badges in front of names (every platform; per platform before 0.9).
+    pub hide_badges: bool,
+    /// A soft sound when someone mentions you or AutoMod holds a message back (off by default).
+    pub sound_alerts: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, SmartDefault, TS)]
@@ -141,12 +149,8 @@ pub struct TwitchEvents {
 pub struct Twitch {
     pub channel: String,
     #[default(true)]
-    pub fade: bool,
-    pub fade_timeout: FadeSecs,
-    #[default(true)]
     pub show_bots: bool,
     pub hide_commands: bool,
-    pub hide_badges: bool,
     pub blacklist: Names,
     pub events: TwitchEvents,
     #[default(true)]
@@ -162,11 +166,7 @@ pub struct Twitch {
 #[serde(default, rename_all = "camelCase")]
 pub struct Source {
     pub channel: String,
-    #[default(true)]
-    pub fade: bool,
-    pub fade_timeout: FadeSecs,
     pub blacklist: Names,
-    pub hide_badges: bool,
     /// Subs, raids, donations and the like.
     #[default(true)]
     pub events: bool,
@@ -266,9 +266,11 @@ fn or_none<'de, D: Deserializer<'de>, T: DeserializeOwned>(d: D) -> Result<Optio
 #[ts(export)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Hotkeys {
-    #[default("Control+Shift+Enter")]
+    /// One hand on the left side of the keyboard, the other stays on the mouse.
+    #[default("Control+Shift+Space")]
     pub reply: String,
-    #[default("Control+Shift+O")]
+    /// (Ctrl+Shift+O, the default before 0.9, is the bookmark manager in Chrome and Edge.)
+    #[default("Control+Shift+F8")]
     pub toggle_overlay: String,
     #[default("Control+Shift+L")]
     pub edit_mode: String,
@@ -387,6 +389,25 @@ pub fn lenient<T: Default + Serialize + DeserializeOwned>(input: &Value) -> T {
 /// Build settings from any JSON value, falling back to defaults field by field.
 pub fn sanitize(input: &Value) -> Settings {
     let mut input = input.clone();
+    // Fading and badges were set per platform before 0.9. The first platform that is in use
+    // decides for all (Twitch first); every platform was saved with its values, also unused ones.
+    if let Some(obj) = input.as_object_mut() {
+        let in_use = |p: &Value| ["channel", "source"].iter().any(|k| p.get(k).and_then(Value::as_str).is_some_and(|c| !c.trim().is_empty()));
+        let from = ["twitch", "youtube", "kick", "chzzk", "soop", "bilibili", "discord"]
+            .iter()
+            .filter_map(|k| obj.get(*k))
+            .find(|p| in_use(p))
+            .or_else(|| obj.get("twitch"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        if let Some(general) = obj.entry("general").or_insert_with(|| json!({})).as_object_mut() {
+            for key in ["fade", "fadeTimeout", "hideBadges"] {
+                if let Some(old) = from.get(key).filter(|_| !general.contains_key(key)) {
+                    general.insert(key.into(), old.clone());
+                }
+            }
+        }
+    }
     // YouTube's channel was saved as "source" before 0.8.
     if let Some(yt) = input.get_mut("youtube").and_then(Value::as_object_mut) {
         if let Some(old) = yt.remove("source") {
@@ -430,7 +451,22 @@ pub fn deep_merge(base: &mut Value, patch: &Value) {
     }
 }
 
+/// The Twitch client ID release builds ship with (`IMMERSIVE_CHAT_TWITCH_CLIENT_ID` at build
+/// time), so logging in is one click. The device code flow has no client secret: a public
+/// client ID is meant to be shipped in desktop apps. Builds without it ask for one.
+pub const BUILT_IN_CLIENT_ID: Option<&str> = option_env!("IMMERSIVE_CHAT_TWITCH_CLIENT_ID");
+
+/// This build has a client ID of its own (see [`BUILT_IN_CLIENT_ID`]).
+pub fn has_built_in_client_id() -> bool {
+    BUILT_IN_CLIENT_ID.is_some_and(|c| !c.trim().is_empty())
+}
+
 impl Settings {
+    /// The client ID to log in with: the one typed in the settings, else the built-in one.
+    pub fn twitch_client_id(&self) -> String {
+        if self.client_id.is_empty() { BUILT_IN_CLIENT_ID.unwrap_or_default().trim().to_string() } else { self.client_id.clone() }
+    }
+
     /// The settings of every source but Twitch.
     pub fn source(&self, p: Platform) -> Option<&Source> {
         match p {
@@ -517,8 +553,9 @@ mod tests {
     fn defaults() {
         let s = Settings::default();
         assert_eq!(s.general.language, Lang::En);
-        assert_eq!(s.twitch.fade_timeout.0, 30);
-        assert_eq!(s.hotkeys.reply, "Control+Shift+Enter");
+        assert_eq!(s.general.fade_timeout.0, 30);
+        assert!(s.general.fade && !s.general.hide_badges && !s.general.sound_alerts);
+        assert_eq!(s.hotkeys.reply, "Control+Shift+Space");
         assert_eq!(s.hotkeys.history, "Control+Shift+H");
         assert!(!s.setup_done);
     }
@@ -536,13 +573,31 @@ mod tests {
 
     #[test]
     fn clamps_and_rejects() {
-        let s = sanitize(&json!({ "general": { "opacity": 5, "maxMessages": "x", "language": "fr" }, "twitch": { "fadeTimeout": 9999, "channel": "https://www.twitch.tv/SnakeTech" }, "overlay": { "bounds": { "x": 1, "y": 2, "width": 10, "height": 10 } } }));
+        let s = sanitize(&json!({ "general": { "opacity": 5, "maxMessages": "x", "language": "fr", "fadeTimeout": 9999 }, "twitch": { "channel": "https://www.twitch.tv/SnakeTech" },"overlay": { "bounds": { "x": 1, "y": 2, "width": 10, "height": 10 } } }));
         assert!((s.general.opacity.0 - 1.0).abs() < f64::EPSILON);
         assert_eq!(s.general.max_messages.0, 60);
         assert_eq!(s.general.language, Lang::En);
-        assert_eq!(s.twitch.fade_timeout.0, 3600);
+        assert_eq!(s.general.fade_timeout.0, 3600);
         assert_eq!(s.twitch.channel, "snaketech");
         assert_eq!(s.overlay.bounds, None);
+    }
+
+    #[test]
+    fn per_platform_fading_becomes_global() {
+        let s = sanitize(&json!({ "twitch": { "fade": false, "fadeTimeout": 90, "hideBadges": true }, "kick": { "fade": true } }));
+        assert!(!s.general.fade && s.general.hide_badges);
+        assert_eq!(s.general.fade_timeout.0, 90);
+        // Once saved globally, the old Twitch values no longer win.
+        let s = sanitize(&json!({ "general": { "fade": true }, "twitch": { "fade": false } }));
+        assert!(s.general.fade);
+        assert!(!s.to_value()["twitch"].as_object().unwrap().contains_key("fade"));
+        // A YouTube-only streamer keeps YouTube's choice, not the untouched Twitch defaults.
+        let s = sanitize(&json!({
+            "twitch": { "channel": "", "fade": true, "fadeTimeout": 30, "hideBadges": false },
+            "youtube": { "channel": "@me", "fade": false, "fadeTimeout": 45, "hideBadges": true },
+        }));
+        assert!(!s.general.fade && s.general.hide_badges);
+        assert_eq!(s.general.fade_timeout.0, 45);
     }
 
     #[test]

@@ -2,18 +2,12 @@
   "bilibili": {
     "blacklist": [],
     "channel": "5440",
-    "events": true,
-    "fade": true,
-    "fadeTimeout": 30,
-    "hideBadges": false
+    "events": true
   },
   "chzzk": {
     "blacklist": [],
     "channel": "0123456789abcdef0123456789abcdef",
-    "events": true,
-    "fade": true,
-    "fadeTimeout": 30,
-    "hideBadges": false
+    "events": true
   },
   "clientId": "abc123",
   "customSource": {
@@ -25,13 +19,13 @@
     "channel": "",
     "channelName": "",
     "events": true,
-    "fade": true,
-    "fadeTimeout": 30,
     "guild": "",
-    "guildName": "",
-    "hideBadges": false
+    "guildName": ""
   },
   "general": {
+    "fade": true,
+    "fadeTimeout": 45,
+    "hideBadges": true,
     "hideFromCapture": true,
     "highlightMentions": false,
     "language": "en",
@@ -44,21 +38,19 @@
     "showPlatformIcons": true,
     "showTimestamps": false,
     "showViewerCount": false,
-    "showWaitingMessage": true
+    "showWaitingMessage": true,
+    "soundAlerts": false
   },
   "hotkeys": {
     "editMode": "Control+Shift+L",
     "history": "Control+Shift+H",
     "reply": "Control+Shift+Enter",
-    "toggleOverlay": "Control+Shift+O"
+    "toggleOverlay": "Control+Shift+F8"
   },
   "kick": {
     "blacklist": [],
     "channel": "some_one",
-    "events": true,
-    "fade": true,
-    "fadeTimeout": 30,
-    "hideBadges": false
+    "events": true
   },
   "overlay": {
     "bounds": {
@@ -78,10 +70,7 @@
   "soop": {
     "blacklist": [],
     "channel": "streamer1",
-    "events": true,
-    "fade": true,
-    "fadeTimeout": 30,
-    "hideBadges": false
+    "events": true
   },
   "theme": "default",
   "themes": [
@@ -128,9 +117,6 @@
       "raids": true,
       "subscriptions": true
     },
-    "fade": true,
-    "fadeTimeout": 45,
-    "hideBadges": true,
     "hideCommands": true,
     "redemptions": true,
     "showBots": true
@@ -142,9 +128,6 @@
       "c"
     ],
     "channel": "https://www.youtube.com/@snake_tech",
-    "events": true,
-    "fade": true,
-    "fadeTimeout": 3600,
-    "hideBadges": false
+    "events": true
   }
 }

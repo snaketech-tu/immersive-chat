@@ -52,7 +52,7 @@ fn twitch_shows(m: &Message, t: &Twitch, login: &str) -> bool {
 
 /// Seconds until the message fades, 0 = never. Notices fade after 15 s at most.
 pub fn fade_after(m: &Message, s: &Settings) -> u32 {
-    let (fade, secs) = s.source(m.platform).map_or((s.twitch.fade, s.twitch.fade_timeout), |k| (k.fade, k.fade_timeout));
+    let (fade, secs) = (s.general.fade, s.general.fade_timeout);
     match (m.kind == Kind::System, fade) {
         (true, true) => secs.0.min(15),
         (true, false) => 15,
@@ -93,8 +93,11 @@ mod tests {
 
     #[test]
     fn fade() {
-        let s = sanitize(&json!({ "kick": { "fade": false }, "youtube": { "fadeTimeout": 12 } }));
-        assert_eq!(fade_after(&msg(Platform::Kick, Kind::Chat, "a", ""), &s), 0);
-        assert_eq!(fade_after(&msg(Platform::Youtube, Kind::Chat, "a", ""), &s), 12);
+        let s = sanitize(&json!({ "general": { "fadeTimeout": 12 } }));
+        assert_eq!(fade_after(&msg(Platform::Kick, Kind::Chat, "a", ""), &s), 12);
+        assert_eq!(fade_after(&msg(Platform::Youtube, Kind::System, "a", ""), &s), 12);
+        let s = sanitize(&json!({ "general": { "fade": false } }));
+        assert_eq!(fade_after(&msg(Platform::Youtube, Kind::Chat, "a", ""), &s), 0);
+        assert_eq!(fade_after(&msg(Platform::Youtube, Kind::System, "a", ""), &s), 15, "notices always go");
     }
 }

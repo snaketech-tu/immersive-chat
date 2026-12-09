@@ -4,7 +4,7 @@
 
 # Immersive Chat
 
-**Twitch、YouTube、Kick、CHZZK、SOOP、Bilibili のチャットと Discord チャンネルを、ゲーム画面の上にそのまま表示。<br>見えるのはあなただけです。**
+**モニター 1 枚で配信する人のためのチャットオーバーレイ。OBS には映りません。**<br>Twitch、YouTube、Kick、CHZZK、SOOP、Bilibili のチャットと Discord チャンネルを、ゲーム画面の上にそのまま表示。見えるのはあなただけです。
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語** · [한국어](README.ko.md)
 
@@ -13,17 +13,30 @@
 [![Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-7c3aed?style=flat-square)](#ダウンロード)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-7c3aed?style=flat-square)](LICENSE)
 
-<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Windows-7c3aed?style=for-the-badge&logo=windows11&logoColor=white" height="40" alt="Windows 版をダウンロード"></a>
-<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/macOS-7c3aed?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="macOS 版をダウンロード"></a>
-<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Linux 版をダウンロード"></a>
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Windows-x64-setup.exe"><img src="https://img.shields.io/badge/Windows-7c3aed?style=for-the-badge&logo=windows11&logoColor=white" height="40" alt="Windows 版をダウンロード"></a>
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-macOS-universal.dmg"><img src="https://img.shields.io/badge/macOS-7c3aed?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="macOS 版をダウンロード"></a>
+<a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Linux-x86_64.AppImage"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Linux 版をダウンロード"></a>
 
-オーバーレイは配信、録画、スクリーンショットには映りません。<br>
-ホットキーを押せば、ゲームを離れずに返信できます。入力して Enter を押せば、すぐにゲームに戻ります。**Alt-Tab は不要です。**<br>
+Windows と macOS では、オーバーレイは配信、録画、スクリーンショットに映りません。<br>
+ホットキーを押せば、ゲームを離れずに返信できます。入力して Enter を押せば、すぐにゲームに戻ります（Windows では自動）。**Alt-Tab は不要です。**<br>
 とても軽量：Windows 版のダウンロードは **3 MB** 未満。ブラウザーを丸ごと同梱せず、システムに組み込まれた WebView を使います。
 
 <img src="docs/showcase.gif" width="100%" alt="6つのプラットフォームのチャットがオーバーレイに流れ、ホットキーで返信ボックスを開いて返信を送信する様子">
 
 </div>
+
+## ほかの方法との違い
+
+| | Immersive Chat | スマホでチャットを見る | セカンドモニター | ほかのオーバーレイアプリ |
+| --- | --- | --- | --- | --- |
+| モニター 1 枚で使える | ✅ ゲームの上に表示 | ⚠️ 視線が画面から離れる | ❌ 2 枚目の画面が必要 | ✅ たいてい可能 |
+| 配信に映らない | ✅ Windows と macOS | ✅ 画面の外 | ✅ ゲーム画面だけを取り込むなら | ⚠️ アプリによる |
+| Alt-Tab なしで返信 | ✅ ホットキーと <kbd>Enter</kbd> | ⚠️ 操作から手が離れる | ❌ クリックか Alt-Tab が必要 | ❌ たいてい閲覧のみ |
+| 複数プラットフォームを 1 つのリストに | ✅ 7 つ | ❌ プラットフォームごとにアプリ | ⚠️ ツールによる | ❌ たいてい Twitch のみ |
+| ゲーム中にモデレーション | ✅ AutoMod、<code>/ban</code>、<code>/timeout</code> | ⚠️ 各プラットフォームのアプリで | ⚠️ ゲームを離れる | ❌ たいてい不可 |
+| 費用 | 無料、オープンソース | 無料 | モニターと机のスペース | さまざま |
+
+<sub>「ほかのオーバーレイアプリ」は一般的な傾向で、特定のアプリを指すものではありません。</sub>
 
 ## 機能
 
@@ -65,7 +78,7 @@
     </td>
     <td valign="top">
       <b>置いた場所をそのまま記憶</b><br>
-      複数のモニターでも位置とサイズを覚えていて、画面の端に吸着します。
+      端や角のどこからでもサイズを変えられます。複数のモニターでも位置とサイズを覚えていて、画面の端に吸着します。
     </td>
   </tr>
   <tr>
@@ -88,6 +101,16 @@
       スリープからの復帰や Wi-Fi の切り替え後も自動で再接続します。
     </td>
   </tr>
+  <tr>
+    <td valign="top">
+      <b>ゲーム中にモデレーション</b><br>
+      AutoMod が保留したメッセージを許可・拒否し、返信ボックスから <code>/ban</code>、<code>/timeout</code>、<code>/unban</code>、<code>/clear</code> も使えます。
+    </td>
+    <td valign="top">
+      <b>メンションを音でお知らせ</b><br>
+      オプション：メンションされたときや AutoMod がメッセージを保留したときに小さな音が鳴るので、チャットを見続けなくても大丈夫です。
+    </td>
+  </tr>
 </table>
 
 ## ダウンロード
@@ -96,20 +119,23 @@
 
 | システム | ファイル | 初回起動 |
 | --- | --- | --- |
-| **Windows** 10 (2004) 以降 | `…_x64-setup.exe` | 管理者権限は不要です。アプリはまだ署名されていないため、SmartScreen が警告を出すことがあります。**詳細情報 → 実行** をクリックしてください。 |
-| **macOS** 10.15 以降 | `…_universal.dmg` | アプリを「アプリケーション」にドラッグします。まだ公証されていないため、初回起動は macOS にブロックされます。**システム設定 → プライバシーとセキュリティ** を開き、**このまま開く** をクリックしてください。 |
-| **Linux** (x64) | `.AppImage`、`.deb`、`.rpm` | AppImage に実行権限を付けて（`chmod +x`）起動するか、`.deb` / `.rpm` パッケージをインストールしてください。 |
+| **Windows** 10 (2004) 以降 | [**インストーラー (.exe)**](https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Windows-x64-setup.exe) | 管理者権限は不要です。SmartScreen が警告を出したら **詳細情報 → 実行** をクリックしてください。 |
+| **macOS** 10.15 以降 | [**ディスクイメージ (.dmg)**](https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-macOS-universal.dmg) | アプリを「アプリケーション」にドラッグします。初回起動が macOS にブロックされたら、**システム設定 → プライバシーとセキュリティ** を開き、**このまま開く** をクリックしてください。 |
+| **Linux** (x64) | [**AppImage**](https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Linux-x86_64.AppImage) · [.deb / .rpm](https://github.com/snaketech-tu/immersive-chat/releases/latest) | AppImage に実行権限を付けて（`chmod +x`）起動するか、`.deb` / `.rpm` パッケージをインストールしてください。 |
+
+> [!IMPORTANT]
+> **Windows** ではすべての機能が使えます。**macOS：** 返信を送ったらゲームをクリックして戻ってください（Windows では自動）。端への吸着もありません。**Linux：** 画面キャプチャからオーバーレイを隠せないため、OBS に映ります。画面全体ではなくゲームのウィンドウキャプチャを使ってください。
 
 ## はじめかた
 
-初回起動時に短いセットアップが表示され、約 1 分ですべてを案内します。Twitch、YouTube、Kick、CHZZK、SOOP、Bilibili のチャンネル、返信用の Twitch ログイン（任意）、ホットキー、オーバーレイの配置です。
+初回起動時に短いセットアップが表示され、約 1 分ですべてを案内します。Twitch、YouTube、Kick、CHZZK、SOOP、Bilibili、Discord のチャンネル、ワンクリックの Twitch ログイン（返信用）、オーバーレイの配置です。最後に必要な 4 つのホットキーを確認できます。
 
 <table>
   <tr>
     <td width="25%" align="center"><img src="docs/screenshots/setup-welcome.png" alt="セットアップ：ようこそ"><br><sub>1. ようこそ</sub></td>
     <td width="25%" align="center"><img src="docs/screenshots/setup-channel.png" alt="セットアップ：チャンネルを選ぶ"><br><sub>2. チャンネルを選ぶ</sub></td>
-    <td width="25%" align="center"><img src="docs/screenshots/setup-hotkeys.png" alt="セットアップ：ホットキー"><br><sub>3. ホットキーを決める</sub></td>
-    <td width="25%" align="center"><img src="docs/screenshots/setup-done.png" alt="セットアップ：準備完了"><br><sub>4. 準備完了</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-overlay.png" alt="セットアップ：オーバーレイの配置"><br><sub>4. オーバーレイを配置</sub></td>
+    <td width="25%" align="center"><img src="docs/screenshots/setup-done.png" alt="セットアップ：準備完了"><br><sub>5. 準備完了</sub></td>
   </tr>
 </table>
 
@@ -129,8 +155,8 @@
 
 | キー | 動作 |
 | --- | --- |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | ゲームから返信 |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | オーバーレイの表示 / 非表示 |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> | ゲームから返信 |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F8</kbd> | オーバーレイの表示 / 非表示 |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | オーバーレイの移動とサイズ変更 |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | ゲーム上でチャット履歴を表示（<kbd>Page Up</kbd> / <kbd>Page Down</kbd> でスクロール、<kbd>Esc</kbd> で閉じる） |
 
@@ -151,12 +177,13 @@
 | <kbd>Page Up</kbd> / <kbd>Page Down</kbd> またはマウスホイール | チャット履歴をさかのぼる（<kbd>Ctrl</kbd>+<kbd>End</kbd> でライブに戻る） |
 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Twitch、YouTube、Discord を切り替える |
 | <kbd>↑</kbd> | 以前に送った内容を呼び出す |
+| `/ban`、`/timeout 名前 10m`、`/unban`、`/clear` | Twitch チャットのモデレーション（配信者とモデレーター） |
 
 </td>
   </tr>
 </table>
 
-ホットキーはすべて設定で変更できます。
+ホットキーはすべて設定で変更できます。<kbd>F9</kbd>、<kbd>Insert</kbd>、<kbd>Pause</kbd>、テンキーなどのキー単体も使えます。旧バージョンから更新しても、使っていたホットキーはそのままです。
 
 <table>
   <tr>
@@ -168,12 +195,12 @@
 
 ## 知っておきたいこと
 
-- **返信** は Twitch、YouTube、Discord で使えます。Kick、CHZZK、SOOP、Bilibili は閲覧のみです。Bilibili はログインしていない視聴者には送信者の名前を伏せて表示します。Twitch で返信するには無料の Twitch クライアント ID が一度だけ必要です。セットアップで手順を一つずつ説明します。YouTube で返信するには、設定（YouTube のページ）で一度 YouTube にログインします。YouTube は 1 メッセージ 200 文字までで、返信スレッドがないため、返信は @名前 で始まります。
+- **返信** は Twitch、YouTube、Discord で使えます。Kick、CHZZK、SOOP、Bilibili は閲覧のみです。Bilibili はログインしていない視聴者には送信者の名前を伏せて表示します。Twitch で返信するには、一度だけワンクリックでログインします。ログインは twitch.tv 上で行われます。YouTube で返信するには、設定（YouTube のページ）で一度 YouTube にログインします。YouTube は 1 メッセージ 200 文字までで、返信スレッドがないため、返信は @名前 で始まります。
 - **Discord：** Discord でチャンネルを右クリックして「リンクをコピー」を選び、**設定 → プラットフォーム → Discord**（またはセットアップ）に貼り付けます。Immersive Chat は Discord 公式の StreamKit オーバーレイ（OBS で使われているもの）を通して表示するので、ボットは不要です。ただし Discord デスクトップアプリを起動してログインしておく必要があり、初回は StreamKit の許可を求められることがあります。表示されるのは新しいメッセージだけです。返信は任意で、自分で作るボットが必要です（Discord は自分のアカウントでの自動投稿を禁止しているため）。Discord Developer Portal で一度作成して「Message Content Intent」をオンにし、トークンを「ボットで返信」欄に貼り付けてサーバーに招待します。ボットがある場合はボット経由で読み取り（Discord アプリ不要）、返信はボットの名前で投稿されます（最大 2000 文字）。合計 10,000 人を超えるユーザーが見られるボットは、Discord にメッセージアクセスの申請を求められることがあります。
 - 返信ボックスを開いている間、ゲームは一時的にフォーカスを失います。ゲームによっては一時停止したり、カーソルが表示されたりします。
-- 他のすべてのウィンドウを覆うアンチチート付きのゲームでは、オーバーレイが隠れることがあります。たいていは <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> を 2 回押すと戻ります。
+- 他のすべてのウィンドウを覆うアンチチート付きのゲームでは、オーバーレイが隠れることがあります。たいていは <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F8</kbd> を 2 回押すと戻ります。
 - チャンネルポイントの引き換えは自分のチャンネルでのみ表示されます（Twitch のルール）。
-- AutoMod が保留したメッセージは、配信者とモデレーターのオーバーレイに表示されます。返信ボックスで許可・拒否できます（<kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>D</kbd>）。旧バージョンから更新した場合は、新しい権限のために Twitch から一度ログアウトして再ログインしてください。
+- AutoMod が保留したメッセージは、配信者とモデレーターのオーバーレイに表示されます。返信ボックスで許可・拒否できます（<kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>D</kbd>）。配信者とモデレーターは返信ボックスで `/ban`、`/timeout`、`/unban`、`/clear` も使えます。旧バージョンから更新した場合は、新しい権限のために Twitch から一度ログアウトして再ログインしてください。
 - **macOS と Linux：** 返信を送ったあと、ゲームをクリックして戻ってください（Windows では自動でフォーカスが戻ります）。端への吸着は Windows のみです。
 - **Linux：** Linux では画面キャプチャからオーバーレイを隠せないため、OBS に映ります。
 - 不具合を見つけたら **設定 → ヘルプ → 不具合を報告** を使ってください。診断情報を自動で集めます。

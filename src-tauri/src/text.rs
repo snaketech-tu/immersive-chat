@@ -87,12 +87,27 @@ fn hsl_to_hex((h, s, l): (f64, f64, f64)) -> String {
     format!("#{:02X}{:02X}{:02X}", to(r), to(g), to(b))
 }
 
-/// A username colour that stays readable on a dark, see-through background.
+/// WCAG relative luminance of an sRGB colour (0 black … 1 white).
+fn luminance((r, g, b): (f64, f64, f64)) -> f64 {
+    let lin = |c: f64| if c <= 0.039_28 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+    0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+/// The lowest luminance a name may have: 4.5:1 contrast (WCAG AA) against the dark message
+/// backgrounds. HSL lightness alone is not enough, since pure blue at 55 % lightness is
+/// still darker than yellow at 30 %.
+const MIN_LUMINANCE: f64 = 0.2;
+
+/// A username colour that stays readable on a dark, see-through background: as light as
+/// `min_lightness` at least, and lighter still until it has enough contrast.
 pub fn readable_color(color: &str, login: &str, min_lightness: f64) -> String {
     let rgb = hex_to_rgb(color).or_else(|| hex_to_rgb(default_color_for(login))).unwrap_or((0.5, 0.5, 0.5));
     let (h, s, mut l) = rgb_to_hsl(rgb);
     if l < min_lightness {
         l = min_lightness;
+    }
+    while l < 0.97 && luminance(hex_to_rgb(&hsl_to_hex((h, s, l))).unwrap_or(rgb)) < MIN_LUMINANCE {
+        l += 0.01;
     }
     hsl_to_hex((h, s, l))
 }
@@ -338,6 +353,13 @@ mod tests {
     fn colors() {
         assert_eq!(readable("#FFFFFF", "x"), "#FFFFFF");
         assert_ne!(readable("#000080", "x"), "#000080");
+        // Dark blues and purples Twitch allows get light enough to read (4.5:1 on black).
+        for dark in ["#0000FF", "#4B0082", "#8A2BE2", "#000080", "#1E1E1E"] {
+            let l = luminance(hex_to_rgb(&readable(dark, "x")).unwrap());
+            assert!(l >= MIN_LUMINANCE, "{dark} → {} ({l})", readable(dark, "x"));
+        }
+        // Colours that are already readable keep their look.
+        assert_eq!(readable("#FF7F50", "x"), "#FF7F50");
         assert!(readable("", "someone").starts_with('#'));
     }
 
