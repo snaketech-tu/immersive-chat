@@ -138,6 +138,14 @@ function updateWaiting(): void {
   const show = body.contains('edit') ? !chat.some((n) => !n.classList.contains('faded')) : !chat.length && Date.now() < waitingUntil;
   waiting.textContent = t('overlay.waiting');
   waiting.hidden = !settings.general.showWaitingMessage || !active().length || !show;
+  updateQuiet();
+}
+
+// The viewer counter goes with the chat: once every message has faded out it fades too, so
+// a quiet chat leaves nothing over the game. The next message brings both back.
+function updateQuiet(): void {
+  const visible = nodes().some((n) => !n.classList.contains('faded'));
+  body.toggle('chat-faded', settings.general.fade && !visible);
 }
 
 function scheduleFade(node: HTMLElement, from: number): void {
@@ -157,6 +165,7 @@ function scheduleFade(node: HTMLElement, from: number): void {
 
 const restartFades = (): void => {
   for (const n of nodes()) if (!n.classList.contains('faded')) scheduleFade(n, Date.now());
+  updateQuiet();
 };
 
 function drop(n: HTMLElement): void {

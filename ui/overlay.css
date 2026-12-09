@@ -108,5 +108,8 @@ body.top-to-bottom #viewers { top: auto; bottom: 6px; }
 body.has-status #viewers, body.top-to-bottom.has-status #viewers { position: static; align-self: flex-end; margin: 6px 6px 0; }
 body.edit #viewers { top: 44px; }
 body.top-to-bottom.edit #viewers { top: auto; bottom: 28px; }
+/* Faded out with the last message (see updateQuiet); back while placing or replying. */
+#viewers { transition: opacity 0.8s ease, visibility 0s; }
+body.chat-faded:not(.edit):not(.reply-mode) #viewers { opacity: 0; visibility: hidden; transition: opacity 0.8s ease, visibility 0s 0.8s; }
 /* Reading back puts a bar at the top; the custom source has its own page. */
 body.history #viewers, body.peek #viewers, body.custom-mode #viewers { display: none; }
