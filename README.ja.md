@@ -115,7 +115,7 @@ Windows と macOS では、オーバーレイは配信、録画、スクリー�
 
 ## ダウンロード
 
-[**Releases**](https://github.com/snaketech-tu/immersive-chat/releases/latest) からお使いのシステム用のファイルをダウンロードしてください。新しいバージョンが出るとアプリは自動で更新されます。
+[**Releases**](https://github.com/snaketech-tu/immersive-chat/releases/latest) からお使いのシステム用のファイルをダウンロードしてください。新しいバージョンが出ると、インストールするかどうかアプリが確認します。
 
 | システム | ファイル | 初回起動 |
 | --- | --- | --- |

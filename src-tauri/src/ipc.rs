@@ -253,7 +253,7 @@ impl App {
             Request::OpenConfigFolder => self.unit(|a| a.open_config_folder()),
             Request::UpdateInstall => self.unit(|a| {
                 let me = Arc::clone(a);
-                let _ = a.handle.run_on_main_thread(move || me.install_update(false));
+                let _ = a.handle.run_on_main_thread(move || me.offer_update(true));
             }),
             Request::OpenExternal(link) => self.unit(|a| a.open_link(&link)),
         })

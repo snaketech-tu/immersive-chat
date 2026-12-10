@@ -125,7 +125,7 @@ Your chat sits right on top of your game and only you can see it. Read Twitch, Y
 | **macOS** 10.15 or newer | [**Disk image (.dmg)**](https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-macOS-universal.dmg) | Drag the app to Applications. If macOS blocks the first start, open **System Settings → Privacy & Security** and click **Open Anyway**. |
 | **Linux** (x64) | [**AppImage**](https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Linux-x86_64.AppImage) · [.deb / .rpm](https://github.com/snaketech-tu/immersive-chat/releases/latest) | Make the AppImage executable (`chmod +x`) and run it, or install the `.deb` / `.rpm` package. |
 
-The app updates itself when a new version is out. All files are on the [Releases](https://github.com/snaketech-tu/immersive-chat/releases/latest) page.
+When a new version is out, the app asks whether to install it. All files are on the [Releases](https://github.com/snaketech-tu/immersive-chat/releases/latest) page.
 
 > [!IMPORTANT]
 > **Windows** gets every feature. **macOS**: after sending a reply, click back into your game (Windows does that for you), and there's no edge snapping. **Linux**: the overlay **can't** be hidden from screen capture, so OBS will show it; use a window capture of the game instead of a display capture.
