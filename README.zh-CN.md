@@ -115,7 +115,7 @@
 
 ## 下载
 
-从 [**Releases**](https://github.com/snaketech-tu/immersive-chat/releases/latest) 下载适合你系统的文件。有新版本时应用会自动更新。
+从 [**Releases**](https://github.com/snaketech-tu/immersive-chat/releases/latest) 下载适合你系统的文件。有新版本时应用会询问是否安装。
 
 | 系统 | 文件 | 首次启动 |
 | --- | --- | --- |

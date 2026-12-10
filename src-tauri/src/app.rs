@@ -22,13 +22,14 @@ use crate::twitch::auth::{self, TokenFile, Tokens, User};
 use crate::twitch::{Login, Twitch, MAX_MESSAGE_LENGTH};
 use crate::updates::{self, Update};
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use parking_lot::{Mutex, RwLock};
 use std::time::Duration;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::mpsc;
@@ -144,6 +145,10 @@ pub struct App {
     pub(crate) update: Mutex<Option<Update>>,
     /// The signed update behind `update`, when it can be installed in place.
     pub(crate) pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
+    /// The version the user was last asked about, so the prompt comes once per version.
+    update_asked: Mutex<Option<String>>,
+    /// True while the "install the update?" dialog is open.
+    update_dialog: AtomicBool,
     pub(crate) device: Mutex<Option<JoinHandle<()>>>,
     pub(crate) tray: Mutex<Option<TrayIcon>>,
     shortcuts: Mutex<Vec<(Shortcut, Action)>>,
@@ -705,6 +710,7 @@ impl App {
                 self.emit(&Event::SettingsTab(tab.into()));
             }
         }
+        self.offer_update(false);
     }
 
     // ------------------------------------------------------------------ first-run setup
@@ -910,29 +916,68 @@ impl App {
         }
     }
 
-    /// Downloads and installs the update, then restarts. Without a signed update (or when
-    /// installing fails) it opens the release page instead.
-    ///
-    /// `auto` is the background install right after an update was found: it waits while the
-    /// user is placing the overlay or typing a reply, and never opens the browser.
-    pub(crate) fn install_update(self: &Arc<Self>, auto: bool) {
+    /// Asks whether to install the update now. `clicked` is the user picking it in the tray
+    /// or the settings banner. Otherwise it only asks while the settings window is open, once
+    /// per version: a dialog popping up over a game would take its focus. Without a signed
+    /// update there is nothing to install in place, so a click opens the release page.
+    pub(crate) fn offer_update(self: &Arc<Self>, clicked: bool) {
         let Some(info) = self.update.lock().clone() else { return };
         if info.installing {
             return;
         }
-        if auto {
-            let ui = self.ui.lock();
-            if ui.edit_mode || ui.reply_open {
-                return;
-            }
-        }
-        let Some(pending) = self.pending_update.lock().clone() else {
-            if !auto {
+        if !info.installable {
+            if clicked {
                 self.open_link(&info.url);
             }
             return;
+        }
+        let settings = self.win("settings").filter(|w| w.is_visible().unwrap_or(false));
+        if !clicked && settings.is_none() {
+            return;
+        }
+        {
+            let mut asked = self.update_asked.lock();
+            if !clicked && asked.as_deref() == Some(info.version.as_str()) {
+                return;
+            }
+            *asked = Some(info.version.clone());
+        }
+        if self.update_dialog.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let current = self.handle.package_info().version.to_string();
+        let mut dialog = self
+            .handle
+            .dialog()
+            .message(t("update.ask", &[("version", &info.version), ("current", &current)]))
+            .title(t("update.title", &[]))
+            .kind(MessageDialogKind::Info)
+            .buttons(MessageDialogButtons::OkCancelCustom(t("update.install", &[]), t("update.later", &[])));
+        if let Some(w) = &settings {
+            dialog = dialog.parent(w);
+        }
+        let me = Arc::clone(self);
+        dialog.show(move |yes| {
+            me.update_dialog.store(false, Ordering::SeqCst);
+            if yes {
+                let m = Arc::clone(&me);
+                let _ = me.handle.run_on_main_thread(move || m.install_update());
+            }
+        });
+    }
+
+    /// Downloads and installs the update the user agreed to, then restarts. Without a signed
+    /// update (or when installing fails) it opens the release page instead.
+    fn install_update(self: &Arc<Self>) {
+        let Some(info) = self.update.lock().clone() else { return };
+        if info.installing {
+            return;
+        }
+        let Some(pending) = self.pending_update.lock().clone() else {
+            self.open_link(&info.url);
+            return;
         };
-        log::info!("installing update {}{}", info.version, if auto { " (automatic)" } else { "" });
+        log::info!("installing update {}", info.version);
         self.set_update(Some(Update { installing: true, ..info.clone() }));
         let me = Arc::clone(self);
         tauri::async_runtime::spawn(async move {
@@ -943,9 +988,7 @@ impl App {
                     let m = Arc::clone(&me);
                     let _ = me.handle.run_on_main_thread(move || {
                         m.set_update(Some(Update { installing: false, ..info.clone() }));
-                        if !auto {
-                            m.open_link(&info.url);
-                        }
+                        m.open_link(&info.url);
                     });
                 }
             }
@@ -965,7 +1008,7 @@ impl App {
 
     fn on_menu(self: &Arc<Self>, id: &str) {
         match id {
-            "update" => self.install_update(false),
+            "update" => self.offer_update(true),
             "reply" => self.act(Action::Reply),
             "show" => self.act(Action::ToggleOverlay),
             "vanish" => self.act(Action::EditMode),
@@ -1430,6 +1473,8 @@ fn setup(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         viewers_now: tokio::sync::Notify::new(),
         update: Mutex::new(None),
         pending_update: Mutex::new(None),
+        update_asked: Mutex::new(None),
+        update_dialog: AtomicBool::new(false),
         device: Mutex::new(None),
         tray: Mutex::new(None),
         shortcuts: Mutex::new(vec![]),
@@ -1583,22 +1628,23 @@ async fn keep_on_top(me: Shared) {
     }
 }
 
-/// Look for updates now and then every six hours. A signed update is downloaded and installed
-/// right away (the app restarts by itself). While an update is known but not installed yet
-/// (the release is still being built, or the user is busy in edit mode or the reply box), look
-/// again every ten minutes.
+/// Look for updates now and then every six hours. An update is only installed once the user
+/// agrees (`offer_update`); until then the tray and the settings window offer it. While a
+/// release is known but cannot be installed in place yet (its signed files are still being
+/// built), look again every ten minutes.
 async fn update_loop(me: Shared) {
     let version = me.handle.package_info().version.to_string();
     loop {
         let busy = me.update.lock().as_ref().is_some_and(|u| u.installing);
         let found = if busy { None } else { updates::check(&me.handle, REPO, &version).await };
-        let wait = if found.is_some() { 10 * 60 } else { 6 * 3600 };
+        let building = found.as_ref().is_some_and(|(u, _)| !u.installable);
+        let wait = if building { 10 * 60 } else { 6 * 3600 };
         if let Some((u, pending)) = found {
             *me.pending_update.lock() = pending;
             let m = Arc::clone(&me);
             let _ = me.handle.run_on_main_thread(move || {
                 m.set_update(Some(u));
-                m.install_update(true);
+                m.offer_update(false);
             });
         }
         tokio::time::sleep(Duration::from_secs(wait)).await;

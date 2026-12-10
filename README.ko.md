@@ -115,7 +115,7 @@ Windows와 macOS에서는 오버레이가 방송, 녹화, 스크린샷에 나타
 
 ## 다운로드
 
-[**Releases**](https://github.com/snaketech-tu/immersive-chat/releases/latest)에서 사용하는 시스템에 맞는 파일을 받으세요. 새 버전이 나오면 앱이 스스로 업데이트됩니다.
+[**Releases**](https://github.com/snaketech-tu/immersive-chat/releases/latest)에서 사용하는 시스템에 맞는 파일을 받으세요. 새 버전이 나오면 앱이 설치할지 물어봅니다.
 
 | 시스템 | 파일 | 처음 실행 |
 | --- | --- | --- |
