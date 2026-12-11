@@ -53,6 +53,10 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: .
         run: npm ci && npm run lint
+      - name: Page tests (Vitest)
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: npm run test:ui
 
   windows:
     needs: test

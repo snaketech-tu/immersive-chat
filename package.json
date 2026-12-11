@@ -18,7 +18,7 @@
     "test:ui": "vitest run",
     "lint": "tsc --noEmit && tsc --noEmit -p tests && eslint && knip && jscpd",
     "icons": "tauri icon src-tauri/icons/source.png",
-    "test": "cd src-tauri && cargo test"
+    "test": "vitest run && cd src-tauri && cargo test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
