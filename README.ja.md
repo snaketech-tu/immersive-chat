@@ -209,6 +209,10 @@ Windows と macOS では、オーバーレイは配信、録画、スクリー�
 
 ビルド方法、デモモード、仕組み（英語）：[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
+## プライバシーとセキュリティ
+
+アカウント不要、テレメトリなし、独自のサーバーもありません。アプリが通信するのは、設定したチャットプラットフォームと、アップデート用の GitHub だけです。ログイン情報は暗号化して、またはシステムのキーチェーンに、あなたの PC 内に保存されます。詳しくは [PRIVACY.md](PRIVACY.md)（英語）を、セキュリティ上の問題は [SECURITY.md](SECURITY.md) をご覧ください。各バージョンの変更点：[CHANGELOG.md](CHANGELOG.md)。
+
 ## ライセンス
 
 Immersive Chat は [Apache License 2.0](LICENSE) で提供されています。著作権表示は [NOTICE](NOTICE) をご覧ください。

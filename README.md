@@ -255,6 +255,10 @@ Found a bug? Use **Settings → Help → Report a bug**, which collects diagnost
 
 Build instructions, demo mode and how it all works: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
+## Privacy and security
+
+No account, no telemetry, no server of its own: the app talks only to the chat platforms you set up and to GitHub for updates. Logins stay on your computer, encrypted or in the system keychain. Details in [PRIVACY.md](PRIVACY.md); found a security problem? See [SECURITY.md](SECURITY.md). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
 Immersive Chat is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for the copyright notice.

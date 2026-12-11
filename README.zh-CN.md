@@ -209,6 +209,10 @@
 
 构建说明、演示模式以及工作原理（英文）：[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
+## 隐私与安全
+
+无需账号，没有遥测，也没有自己的服务器：应用只连接你设置的聊天平台，以及用于更新的 GitHub。登录信息加密保存在你的电脑上或系统钥匙串中。详见 [PRIVACY.md](PRIVACY.md)（英文）；发现安全问题请参阅 [SECURITY.md](SECURITY.md)。各版本的变更：[CHANGELOG.md](CHANGELOG.md)。
+
 ## 许可证
 
 Immersive Chat 采用 [Apache License 2.0](LICENSE) 许可证。版权声明见 [NOTICE](NOTICE)。

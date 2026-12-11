@@ -209,6 +209,10 @@ Windows와 macOS에서는 오버레이가 방송, 녹화, 스크린샷에 나타
 
 빌드 방법, 데모 모드, 작동 원리(영어): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
+## 개인정보와 보안
+
+계정도, 원격 측정도, 자체 서버도 없습니다. 앱은 설정한 채팅 플랫폼과 업데이트용 GitHub에만 연결합니다. 로그인 정보는 암호화되거나 시스템 키체인에 담겨 내 PC에만 저장됩니다. 자세한 내용은 [PRIVACY.md](PRIVACY.md)(영어), 보안 문제는 [SECURITY.md](SECURITY.md)를 참고하세요. 버전별 변경 사항: [CHANGELOG.md](CHANGELOG.md).
+
 ## 라이선스
 
 Immersive Chat은 [Apache License 2.0](LICENSE)에 따라 배포됩니다. 저작권 고지는 [NOTICE](NOTICE)를 참고하세요.
