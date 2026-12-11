@@ -240,35 +240,21 @@ pub async fn ensure_valid(client_id: &str, tokens: &Tokens, on_refresh: &(dyn Fn
 
 // ------------------------------------------------------------------ token file (encrypted)
 
+/// The Twitch login, kept by `crate::secret` (encrypted file on Windows, keychain elsewhere).
 pub struct TokenFile {
     pub path: PathBuf,
 }
 
 impl TokenFile {
     pub fn load(&self) -> Option<Tokens> {
-        let data = std::fs::read(&self.path).ok()?;
-        let plain = crate::secret::unprotect(&data)?;
-        serde_json::from_slice(&plain).ok()
+        serde_json::from_slice(&crate::secret::load(&self.path)?).ok()
     }
 
     pub fn save(&self, t: Option<&Tokens>) {
         match t {
-            None => {
-                let _ = std::fs::remove_file(&self.path);
-            }
+            None => crate::secret::delete(&self.path),
             Some(t) => {
-                let json = serde_json::to_vec(t).unwrap_or_default();
-                let Some(data) = crate::secret::protect(&json) else {
-                    log::error!("Twitch login could not be encrypted, it is not saved");
-                    return;
-                };
-                // Write next to the file and swap, so a crash never leaves half a token file.
-                let tmp = self.path.with_extension("bin.tmp");
-                let written = std::fs::write(&tmp, data).and_then(|()| {
-                    crate::secret::owner_only(&tmp);
-                    std::fs::rename(&tmp, &self.path)
-                });
-                if let Err(e) = written {
+                if let Err(e) = crate::secret::save(&self.path, &serde_json::to_vec(t).unwrap_or_default()) {
                     log::error!("Twitch login could not be saved: {e}");
                 }
             }
@@ -311,8 +297,7 @@ mod tests {
         assert_eq!(f.load().unwrap().refresh_token, "secret-r");
         assert_eq!(f.load().unwrap().client_id, "cid");
         // A token file from an older version has no client ID: it still loads.
-        let old = crate::secret::protect(br#"{"accessToken":"a","refreshToken":"r"}"#).unwrap();
-        std::fs::write(&f.path, old).unwrap();
+        crate::secret::save(&f.path, br#"{"accessToken":"a","refreshToken":"r"}"#).unwrap();
         assert_eq!(f.load().unwrap().client_id, "");
         f.save(None);
         assert!(f.load().is_none());

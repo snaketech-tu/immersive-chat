@@ -45,7 +45,7 @@ fn pull(v: i32, lines: [i32; 2], max: i32) -> Option<i32> {
 
 /// The screen the middle of `r` is on, or the closest one.
 fn screen_for(r: Rect, screens: &[Screen]) -> Option<Screen> {
-    let (cx, cy) = ((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    let (cx, cy) = (i32::midpoint(r.left, r.right), i32::midpoint(r.top, r.bottom));
     let dist = |s: &Screen| {
         let dx = i64::from((s.full.left - cx).max(cx - s.full.right + 1).max(0));
         let dy = i64::from((s.full.top - cy).max(cy - s.full.bottom + 1).max(0));

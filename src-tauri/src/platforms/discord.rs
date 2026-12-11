@@ -131,7 +131,7 @@ pub struct Discord {
 
 impl Discord {
     pub fn new(file: PathBuf) -> Discord {
-        let bot = std::fs::read(&file).ok().and_then(|d| crate::secret::unprotect(&d)).and_then(|p| serde_json::from_slice(&p).ok());
+        let bot = crate::secret::load(&file).and_then(|p| serde_json::from_slice(&p).ok());
         Discord { file, bot: Mutex::new(bot), me: Mutex::new(String::new()) }
     }
 
@@ -141,22 +141,12 @@ impl Discord {
 
     pub fn set_bot(&self, bot: Option<Bot>) {
         match &bot {
-            None => {
-                let _ = std::fs::remove_file(&self.file);
-            }
-            Some(b) => match crate::secret::protect(&serde_json::to_vec(b).unwrap_or_default()) {
-                Some(data) => {
-                    let tmp = self.file.with_extension("bin.tmp");
-                    let written = std::fs::write(&tmp, data).and_then(|()| {
-                        crate::secret::owner_only(&tmp);
-                        std::fs::rename(&tmp, &self.file)
-                    });
-                    if let Err(e) = written {
-                        log::error!("Discord bot could not be saved: {e}");
-                    }
+            None => crate::secret::delete(&self.file),
+            Some(b) => {
+                if let Err(e) = crate::secret::save(&self.file, &serde_json::to_vec(b).unwrap_or_default()) {
+                    log::error!("Discord bot could not be saved: {e}");
                 }
-                None => log::error!("Discord bot could not be encrypted, it is not saved"),
-            },
+            }
         }
         *self.bot.lock() = bot;
     }

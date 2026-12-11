@@ -5,7 +5,7 @@ description = "Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili and Discord chat as 
 authors = ["SnakeTech"]
 license = "Apache-2.0"
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.88"
 
 [lib]
 name = "immersive_chat_lib"
@@ -37,6 +37,10 @@ log = "0.4"
 parking_lot = "0.12"
 smart-default = "0.7"
 ts-rs = { version = "12.0.1", features = ["serde-json-impl", "no-serde-warnings"] }
+
+# The system keychain for the logins (on Windows they are DPAPI-encrypted files instead).
+[target.'cfg(not(windows))'.dependencies]
+keyring = "4.2"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [
