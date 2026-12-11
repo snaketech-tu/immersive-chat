@@ -101,7 +101,7 @@ pub use imp::*;
 pub fn hwnd_of(w: &tauri::WebviewWindow) -> Hwnd {
     #[cfg(windows)]
     {
-        w.hwnd().map(|h| h.0 as Hwnd).unwrap_or(0)
+        w.hwnd().map_or(0, |h| h.0 as Hwnd)
     }
     #[cfg(not(windows))]
     {

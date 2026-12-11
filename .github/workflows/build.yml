@@ -8,32 +8,51 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Each system compiles its own platform code (focus, edge snapping, DPAPI on Windows), so
+    # tests and clippy run on all three: on Linux alone, the Windows-only code was never checked.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        # Cargo reads src-tauri/.cargo/config.toml only when run from inside src-tauri: from the
+        # repository root the TypeScript bindings land in src-tauri/bindings and the check below
+        # would never see a change.
+        working-directory: src-tauri
+        shell: bash
     steps:
       - uses: actions/checkout@v5
       - name: Linux packages for Tauri
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
       - uses: actions/setup-node@v5
+        if: runner.os == 'Linux'
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-      - run: cargo test --manifest-path src-tauri/Cargo.toml
-      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test
+      - run: cargo clippy --all-targets -- -D warnings
       - name: TypeScript bindings match the Rust types
+        if: runner.os == 'Linux'
         run: |
-          git status --porcelain src-ui/bindings
-          test -z "$(git status --porcelain src-ui/bindings)" || { echo "::error::Run cargo test and commit src-ui/bindings"; exit 1; }
+          git status --porcelain ../src-ui/bindings
+          test -z "$(git status --porcelain ../src-ui/bindings)" || { echo "::error::Run cargo test in src-tauri and commit src-ui/bindings"; exit 1; }
+          test ! -e bindings || { echo "::error::Bindings were written to src-tauri/bindings: run cargo from inside src-tauri"; exit 1; }
       - name: Type check, ESLint, knip, jscpd
-        run: npm run lint
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: npm ci && npm run lint
 
   windows:
     needs: test
