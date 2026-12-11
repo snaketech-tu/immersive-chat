@@ -8,6 +8,7 @@ import type { Platform } from './bindings/Platform';
 import type { Removal } from './bindings/Removal';
 import type { Scroll } from './bindings/Scroll';
 import { all, button, byId, el, img, PLATFORM_NAME, renderParts } from './dom.js';
+import { matchByName, recallIndex, sentLength, wordAt, withReplaced } from './text.js';
 import { translator, type Strings, type Translate } from './i18n.js';
 
 const panel = byId('panel');
@@ -131,19 +132,6 @@ function renderPlatforms(list: Sendable[], st: ChatState): void {
 }
 
 // ------------------------------------------------------------------ search
-function matchByName<T>(list: readonly T[], query: string, name: (item: T) => string, limit: number): T[] {
-  const q = query.toLowerCase();
-  const pre: T[] = [];
-  const sub: T[] = [];
-  for (const item of list) {
-    const n = name(item).toLowerCase();
-    if (n.startsWith(q)) pre.push(item);
-    else if (q && n.includes(q)) sub.push(item);
-  }
-  const byLen = (a: T, b: T): number => name(a).length - name(b).length;
-  return [...pre.toSorted(byLen), ...sub.toSorted(byLen)].slice(0, limit);
-}
-
 const emojiCandidate = (e: Emoji): Candidate => ({ label: `:${e.name}:`, insert: e.char, char: e.char });
 
 /** Candidates for the word being typed: emotes, :emoji: shortcodes or @chatters. */
@@ -160,18 +148,13 @@ function candidatesFor(word: string): Candidate[] {
 }
 
 function currentWord(): { start: number; end: number; word: string } {
-  const pos = input.selectionStart ?? input.value.length;
-  const before = input.value.slice(0, pos);
-  const word = before.split(/\s/).at(-1) ?? '';
-  return { start: pos - word.length, end: pos, word };
+  return wordAt(input.value, input.selectionStart ?? input.value.length);
 }
 
 // ------------------------------------------------------------------ input helpers
 function replaceRange(start: number, end: number, text: string): void {
-  const v = input.value;
-  const after = v.slice(end);
-  input.value = v.slice(0, start) + text + (after.startsWith(' ') ? '' : ' ') + after;
-  const caret = start + text.length + 1;
+  const { value, caret } = withReplaced(input.value, start, end, text);
+  input.value = value;
   input.setSelectionRange(caret, caret);
   updateCount();
 }
@@ -187,12 +170,8 @@ function insertAtCaret(text: string): void {
 
 function updateCount(): void {
   const maxLength = limitFor(platform);
-  let n = Array.from(input.value).length;
-  // YouTube has no reply threads: a reply goes out as "@Name text", and that counts too.
   const target = currentTarget();
-  if (platform === 'youtube' && target && !input.value.trim().toLowerCase().startsWith(`@${target.displayName}`.toLowerCase())) {
-    n += Array.from(target.displayName).length + 2;
-  }
+  const n = sentLength(input.value, platform === 'youtube' ? target?.displayName : undefined);
   input.maxLength = maxLength + 50;
   sendBtn.classList.toggle('ready', input.value.trim() !== '');
   count.hidden = n < maxLength - 100;
@@ -641,8 +620,7 @@ async function submit(keepOpen: boolean): Promise<void> {
 
 /** Up and Down step through the messages sent before. */
 function recall(dir: number): void {
-  sentIndex = dir < 0 ? (sentIndex === -1 ? sent.length - 1 : Math.max(0, sentIndex - 1)) : sentIndex + 1;
-  if (sentIndex >= sent.length) sentIndex = -1;
+  sentIndex = recallIndex(sentIndex, sent.length, dir);
   input.value = sent[sentIndex] ?? '';
   updateCount();
 }

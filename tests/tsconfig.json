@@ -1,0 +1,6 @@
+{
+  // The tests: type-checked like the pages (npm run lint), never compiled into ui/js.
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "rootDir": "..", "noEmit": true },
+  "include": ["./**/*.ts", "../src-ui"]
+}

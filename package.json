@@ -15,18 +15,21 @@
     "dev": "tauri dev",
     "build": "tauri build",
     "build:ui": "tsc",
-    "lint": "tsc --noEmit && eslint && knip && jscpd",
+    "test:ui": "vitest run",
+    "lint": "tsc --noEmit && tsc --noEmit -p tests && eslint && knip && jscpd",
     "icons": "tauri icon src-tauri/icons/source.png",
-    "test": "cd src-tauri && cargo test"
+    "test": "vitest run && cd src-tauri && cargo test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@tauri-apps/cli": "^2.9.0",
     "eslint": "^10.16.0",
     "eslint-plugin-sonarjs": "^4.2.3",
+    "happy-dom": "^21.0.4",
     "jscpd": "^5.4.3",
     "knip": "^6.53.0",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
   }
 }
