@@ -5,7 +5,7 @@ use crate::app::{App, Page};
 use crate::links::issue_link;
 use crate::hub::Ev;
 use crate::pages::{AuthStatus, DeviceCode, DiscordChannels, DiscordState, EmoteList, Event, Init, SettingsSaved, ThemeInfo, View};
-use crate::settings::Settings;
+use crate::settings::{toggled_favorite, Settings};
 use crate::i18n::{self, t};
 use crate::model::{HeldState, HeldUpdate, Platform};
 use crate::platforms::{discord, youtube};
@@ -116,6 +116,10 @@ pub enum Request {
     ReplyScroll(Scroll),
     #[serde(rename = "reply:open-settings")]
     ReplyOpenSettings { tab: Option<Platform> },
+    /// Pin an emote (by name) or emoji (by character) to the picker's favorites, or take it
+    /// off. Answers with the favorites as they are now.
+    #[serde(rename = "reply:favorite")]
+    ReplyFavorite { name: String, on: bool },
     #[serde(rename = "discord:set-token")]
     DiscordSetToken(String),
     #[serde(rename = "discord:remove")]
@@ -165,7 +169,7 @@ impl Request {
         use Request as R;
         match self {
             R::OverlaySetSize(_) | R::OverlayEditDone | R::ChatHistory => page == Overlay,
-            R::ReplySend(_) | R::ReplyHeldDecide { .. } | R::ReplyResize(_) | R::ReplyPrewarm | R::ReplyScroll(_) => page == Reply,
+            R::ReplySend(_) | R::ReplyHeldDecide { .. } | R::ReplyResize(_) | R::ReplyPrewarm | R::ReplyScroll(_) | R::ReplyFavorite { .. } => page == Reply,
             R::DiscordSetToken(_) | R::DiscordRemove | R::DiscordChannels | R::SettingsUpdate(_) | R::AuthStart => matches!(page, Settings | Setup),
             R::YoutubeLogin | R::YoutubeLogout | R::AuthLogout | R::ThemeImport | R::ThemeExport(_) | R::UpdateInstall | R::OverlayTestMessages => page == Settings,
             R::SetupFinish { .. } => page == Setup,
@@ -221,6 +225,7 @@ impl App {
                 a.close_reply(false);
                 a.open_settings(Some(tab.unwrap_or(Platform::Twitch).key()));
             }),
+            Request::ReplyFavorite { name, on } => to(self.set_favorite(&name, on)),
             Request::DiscordSetToken(token) => to(self.set_discord_token(&token).await?),
             Request::DiscordRemove => to(self.set_discord_bot(None)),
             Request::DiscordChannels => to(self.discord_channels().await?),
@@ -411,6 +416,15 @@ impl App {
         if let Some((tk, _)) = old {
             tokio::spawn(async move { auth::revoke(&cid, &tk.access_token).await });
         }
+    }
+
+    /// The reply box may not change settings, only this one list: new favorites go last, and
+    /// when there are too many the oldest make room. Only the reply box shows favorites, so
+    /// the change is saved without telling the other pages (they would redraw for nothing),
+    /// and they only ever send patches, which leave the list alone.
+    fn set_favorite(&self, name: &str, on: bool) -> Vec<String> {
+        let s = self.update_settings_with(|s| toggled_favorite(&s.favorite_emotes, name, on).map_or_else(|| json!({}), |list| json!({ "favoriteEmotes": list })));
+        s.favorite_emotes
     }
 
     fn change_settings(&self, patch: &Value) -> SettingsSaved {

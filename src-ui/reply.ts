@@ -412,6 +412,9 @@ interface Tab {
   test?: (e: Emote) => boolean;
 }
 const provider = (id: string, label: string): Tab => ({ id, label, test: (e) => e.provider === id });
+const FAVORITES: Tab = { id: 'favorites', label: 'reply.favorites' };
+const EMOJI: Tab = { id: 'emoji', label: 'Emoji' };
+/** The emote tabs, between the favorites and the emoji. */
 const TABS: Tab[] = [
   { id: 'all', label: 'reply.all', test: () => true },
   { id: 'channel', label: 'reply.channel', test: (e) => e.scope === 'channel' },
@@ -419,18 +422,33 @@ const TABS: Tab[] = [
   provider('7tv', '7TV'),
   provider('bttv', 'BTTV'),
   provider('ffz', 'FFZ'),
-  { id: 'emoji', label: 'Emoji' },
 ];
-let activeTab = 'all';
+let activeTab = ''; // none yet: the first opening picks the favorites when there are some
 let cells: { label: string; insert: string; node: HTMLElement }[] = [];
 let cellSel = 0;
+/** Emote names and emoji characters, in the order they were added (kept in the settings). */
+let favorites: string[] = [];
 
-/** The tabs with something in them. YouTube and Discord only take emoji (emotes would arrive as words). */
-const visibleTabs = (): Tab[] => (platform === 'twitch' ? TABS : []).filter((x) => x.id === 'all' || (x.test !== undefined && emotes.some(x.test))).concat(TABS.filter((x) => x.id === 'emoji'));
+/** The favorites the current platform takes and the current channel has, in their order. */
+function favoriteItems(): (Emote | Emoji)[] {
+  const byName = new Map<string, Emote | Emoji>(platform === 'twitch' ? emotes.map((e) => [e.name, e]) : []);
+  for (const e of emoji) byName.set(e.char, e);
+  return favorites.flatMap((f) => byName.get(f) ?? []);
+}
+
+/** The tabs with something in them, favorites first. YouTube and Discord only take emoji (emotes would arrive as words). */
+const visibleTabs = (): Tab[] => [
+  ...(favoriteItems().length ? [FAVORITES] : []),
+  ...(platform === 'twitch' ? TABS.filter((x) => x.id === 'all' || (x.test !== undefined && emotes.some(x.test))) : []),
+  EMOJI,
+];
+
+/** The tab the picker starts on: the favorites, else all emotes, else the emoji. */
+const homeTab = (): string => (favoriteItems().length ? 'favorites' : platform === 'twitch' && emotes.length ? 'all' : 'emoji');
 
 function pickTab(): void {
-  if (platform !== 'twitch' || !emotes.length) activeTab = 'emoji';
-  else if (activeTab === 'emoji' && !pickerSearch.value) activeTab = 'all';
+  const visible = visibleTabs().some((x) => x.id === activeTab);
+  if (!visible || (activeTab === 'all' && !emotes.length) || (activeTab === 'emoji' && !pickerSearch.value)) activeTab = homeTab();
 }
 
 function renderTabs(): void {
@@ -463,29 +481,55 @@ function emojiGrid(q: string, add: (e: Emoji) => void): void {
   }
 }
 
+/** The active tab's emotes and emoji, or the ones matching the search. */
+function fillGrid(q: string, addEmote: (e: Emote) => void, addEmoji: (e: Emoji) => void): void {
+  if (activeTab === 'favorites' && !q) {
+    for (const x of favoriteItems()) {
+      if ('char' in x) addEmoji(x);
+      else addEmote(x);
+    }
+    return;
+  }
+  // The picker opens on the favorites, so a search there looks through everything (as on "All").
+  const tab = activeTab !== 'favorites' ? activeTab : platform === 'twitch' ? 'all' : 'emoji';
+  if (tab === 'emoji') {
+    emojiGrid(q, addEmoji);
+    return;
+  }
+  const test = TABS.find((x) => x.id === tab)?.test ?? (() => true);
+  const matching = emotes.filter(test);
+  (q ? matchByName(matching, q, (x) => x.name, 400) : matching.slice(0, 400)).forEach(addEmote);
+  if (tab === 'all' && q) matchByName(emoji, q, (x) => x.name, 40).forEach(addEmoji);
+}
+
 function renderGrid(): void {
   const q = pickerSearch.value.trim().replace(/^:/, '');
   grid.replaceChildren();
+  grid.classList.toggle('favorites', activeTab === 'favorites' && !q); // (a search there shows everything)
   cells = [];
+  const favored = new Set(favorites);
   const addCell = (label: string, insert: string, node: Node): void => {
     const index = cells.length;
-    const b = button('cell', node, () => {
+    const b = button(`cell${favored.has(insert) ? ' fav' : ''}`, node, () => {
       choose(index);
     });
     b.title = label;
+    // A right click pins it to the favorites or takes it off (like Ctrl+D).
+    b.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      selectCell(index);
+      toggleFavorite(index);
+    });
     cells.push({ label, insert, node: b });
     grid.append(b);
   };
   const addEmoji = (e: Emoji): void => {
     addCell(`:${e.name}:`, e.char, el('span', 'emo', e.char));
   };
-  if (activeTab === 'emoji') emojiGrid(q, addEmoji);
-  else {
-    const test = TABS.find((x) => x.id === activeTab)?.test ?? (() => true);
-    const matching = emotes.filter(test);
-    for (const e of q ? matchByName(matching, q, (x) => x.name, 400) : matching.slice(0, 400)) addCell(e.name, e.name, img(e.url, e.url2x, e.name));
-    if (activeTab === 'all' && q) matchByName(emoji, q, (x) => x.name, 40).forEach(addEmoji);
-  }
+  const addEmote = (e: Emote): void => {
+    addCell(e.name, e.name, img(e.url, e.url2x, e.name));
+  };
+  fillGrid(q, addEmote, addEmoji);
   pickedName.textContent = '';
   if (!cells.length) grid.append(el('div', 'empty', t(emotesLoaded ? 'reply.nothing' : 'reply.loading')));
   selectCell(0);
@@ -497,7 +541,46 @@ function selectCell(i: number): void {
   cells.forEach((c, k) => c.node.classList.toggle('sel', k === cellSel));
   cells[cellSel]?.node.scrollIntoView({ block: 'nearest' });
   // The footer line names the chosen emote, since the grid shows only pictures.
-  pickedName.textContent = cells[cellSel]?.label ?? '';
+  const cell = cells[cellSel];
+  pickedName.textContent = cell?.label ?? '';
+  pickedName.classList.toggle('fav', cell !== undefined && favorites.includes(cell.insert));
+}
+
+/** Toggles run one after another: each decides "on" or "off" from what the one before left. */
+let favoriteQueue = Promise.resolve();
+
+/** Pin the cell's emote or emoji to the favorites, or take it off. */
+function toggleFavorite(i: number): void {
+  const name = cells[i]?.insert;
+  if (name === undefined) return;
+  favoriteQueue = favoriteQueue
+    .then(async () => {
+      applyFavorites(await invoke('reply:favorite', { name, on: !favorites.includes(name) }));
+    })
+    .catch((e: unknown) => {
+      console.warn('reply:favorite', e);
+    });
+}
+
+/** Back to the first tab when the active one has emptied (it shows only what it has). */
+function keepTab(): boolean {
+  if (visibleTabs().some((x) => x.id === activeTab)) return false;
+  activeTab = homeTab();
+  return true;
+}
+
+/** New favorites (from this box or the settings): the open picker shows them in place. */
+function applyFavorites(list: string[]): void {
+  if (list.length === favorites.length && list.every((f, i) => f === favorites[i])) return;
+  favorites = list;
+  if (picker.hidden) return;
+  // The favorites tab comes and goes with its first and last favorite.
+  const tabGone = keepTab();
+  const sel = tabGone ? 0 : cellSel;
+  renderTabs();
+  if (tabGone || activeTab === 'favorites') renderGrid();
+  else for (const c of cells) c.node.classList.toggle('fav', favorites.includes(c.insert));
+  selectCell(sel);
 }
 
 const gridColumns = (): number => Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').length);
@@ -536,32 +619,45 @@ const PICKER_MOVES: Partial<Record<string, () => number>> = {
   ArrowDown: () => cellSel + gridColumns(),
   ArrowUp: () => cellSel - gridColumns(),
 };
+/** The keys of the picker's search field: the first rule that matches runs (after the arrows). */
+const PICKER_KEYS: [matches: (e: KeyboardEvent) => boolean, run: (e: KeyboardEvent) => void][] = [
+  [
+    (e) => e.key === 'Enter',
+    (e) => {
+      choose(cellSel);
+      if (e.shiftKey) pickerSearch.focus(); // Shift+Enter: insert and keep picking
+      else togglePicker(false);
+    },
+  ],
+  // Ctrl+D pins the chosen emote to the favorites (by the key's place, so on every layout).
+  // Held down, it would flip back and forth: only the first press counts.
+  [(e) => e.ctrlKey && !e.altKey && e.code === 'KeyD', (e) => { if (!e.repeat) toggleFavorite(cellSel); }],
+  [
+    (e) => e.key === 'Escape' || (e.ctrlKey && e.key.toLowerCase() === 'e'),
+    (e) => {
+      e.stopPropagation();
+      togglePicker(false);
+    },
+  ],
+  [(e) => e.key === 'Tab' && e.ctrlKey, (e) => { cyclePlatform(e.shiftKey ? -1 : 1); }],
+  [(e) => e.key === 'Tab', (e) => { cycleTab(e.shiftKey ? -1 : 1); }],
+];
 pickerSearch.addEventListener('keydown', (e) => {
   const move = PICKER_MOVES[e.key];
-  if (move) {
-    e.preventDefault();
-    selectCell(move());
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    choose(cellSel);
-    if (e.shiftKey) pickerSearch.focus(); // Shift+Enter: insert and keep picking
-    else togglePicker(false);
-  } else if (e.key === 'Escape' || (e.ctrlKey && e.key.toLowerCase() === 'e')) {
-    e.preventDefault();
-    e.stopPropagation();
-    togglePicker(false);
-  } else if (e.key === 'Tab' && e.ctrlKey) {
-    e.preventDefault();
-    cyclePlatform(e.shiftKey ? -1 : 1);
-  } else if (e.key === 'Tab') {
-    e.preventDefault();
-    const tabs = visibleTabs();
-    const cur = tabs.findIndex((x) => x.id === activeTab);
-    activeTab = tabs[(cur + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length]?.id ?? 'all';
-    renderTabs();
-    renderGrid();
-  }
+  const rule = move ? undefined : PICKER_KEYS.find(([matches]) => matches(e));
+  if (!move && !rule) return;
+  e.preventDefault();
+  if (move) selectCell(move());
+  else rule?.[1](e);
 });
+
+function cycleTab(dir: number): void {
+  const tabs = visibleTabs();
+  const cur = tabs.findIndex((x) => x.id === activeTab);
+  activeTab = tabs[(cur + dir + tabs.length) % tabs.length]?.id ?? homeTab();
+  renderTabs();
+  renderGrid();
+}
 
 async function loadEmotes(force = false): Promise<void> {
   if (emotesLoaded && !force) return;
@@ -570,6 +666,7 @@ async function loadEmotes(force = false): Promise<void> {
   emoji = r.emoji;
   emotesLoaded = emotes.length > 0;
   if (!picker.hidden) {
+    keepTab(); // (the channel's new emotes may have none of the favorites)
     renderTabs();
     renderGrid();
   }
@@ -771,9 +868,11 @@ on('chat:remove', (r: Removal) => {
 });
 on('settings:changed', (v) => {
   applyLanguage(v.settings.general.language);
+  applyFavorites(v.settings.favoriteEmotes);
 });
 
 const init = await invoke('app:init');
 strings = init.strings;
 state = init.state;
+favorites = init.settings.favoriteEmotes;
 applyLanguage(init.settings.general.language);

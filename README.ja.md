@@ -173,6 +173,7 @@ Windows（と macOS 14 以前）では、オーバーレイは配信、録画、
 | <kbd>Esc</kbd> | キャンセル（下書きは残ります） |
 | <kbd>Tab</kbd> | エモート、`:emoji`、`@名前` を補完 |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | エモートと絵文字の選択 |
+| <kbd>Ctrl</kbd>+<kbd>D</kbd> または右クリック（選択画面で） | エモートや絵文字をお気に入りに追加・削除（お気に入りは最初のタブ） |
 | <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd> | 返信するメッセージを選ぶ |
 | <kbd>Page Up</kbd> / <kbd>Page Down</kbd> またはマウスホイール | チャット履歴をさかのぼる（<kbd>Ctrl</kbd>+<kbd>End</kbd> でライブに戻る） |
 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Twitch、YouTube、Discord を切り替える |

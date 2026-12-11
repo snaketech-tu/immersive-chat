@@ -13,4 +13,9 @@ export type Settings = { clientId: string,
 /**
  * The first-run setup was finished or skipped; it opens by itself only until then.
  */
-setupDone: boolean, general: General, twitch: Twitch, youtube: Source, kick: Source, chzzk: Source, soop: Source, bilibili: Source, discord: Discord, customSource: CustomSource, theme: string, themes: Array<Theme>, overlay: Overlay, hotkeys: Hotkeys, providers: Providers, };
+setupDone: boolean, general: General, twitch: Twitch, youtube: Source, kick: Source, chzzk: Source, soop: Source, bilibili: Source, discord: Discord, customSource: CustomSource, theme: string, themes: Array<Theme>, overlay: Overlay, hotkeys: Hotkeys, providers: Providers, 
+/**
+ * Emotes (by name) and emoji (by character) on the first tab of the reply box's picker,
+ * in the order they were added.
+ */
+favoriteEmotes: Array<string>, };

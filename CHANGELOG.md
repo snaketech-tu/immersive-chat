@@ -4,6 +4,7 @@ What changed in each version, for people using the app. The [release page](https
 
 ## Unreleased
 
+- **Favorite emotes:** in the emote picker, <kbd>Ctrl</kbd>+<kbd>D</kbd> or a right-click adds an emote or emoji to your favorites (or removes it). Favorites are the first tab, and the picker opens on them.
 - **Updates ask first:** a new version is no longer installed on its own. The app asks before installing it, and only while the settings window is open or when you click the update in the tray or the settings.
 - **Viewer counter** fades out together with the chat.
 

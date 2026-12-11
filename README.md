@@ -176,6 +176,7 @@ The overlay snaps to screen edges. Keep dragging to pull it off again, or hold <
 | <kbd>Esc</kbd> | Cancel (your draft is kept) |
 | <kbd>Tab</kbd> | Complete emotes, `:emoji` and `@names` |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Emote and emoji picker |
+| <kbd>Ctrl</kbd>+<kbd>D</kbd> or right-click (in the picker) | Add an emote or emoji to your favorites, or remove it. Favorites are the first tab |
 | <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd> | Pick a message to reply to |
 | <kbd>Page Up</kbd> / <kbd>Page Down</kbd> or mouse wheel | Scroll back through the chat (<kbd>Ctrl</kbd>+<kbd>End</kbd> returns to live chat) |
 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Switch between Twitch, YouTube and Discord |
