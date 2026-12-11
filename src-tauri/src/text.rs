@@ -41,7 +41,7 @@ fn hex_to_rgb(hex: &str) -> Option<(f64, f64, f64)> {
 fn rgb_to_hsl((r, g, b): (f64, f64, f64)) -> (f64, f64, f64) {
     let max = r.max(g).max(b);
     let min = r.min(g).min(b);
-    let l = (max + min) / 2.0;
+    let l = f64::midpoint(max, min);
     if (max - min).abs() < f64::EPSILON {
         return (0.0, 0.0, l);
     }
@@ -288,7 +288,7 @@ pub fn group_digits(n: i64) -> String {
     let digits = n.unsigned_abs().to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
