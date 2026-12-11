@@ -1,0 +1,73 @@
+name: Live platform check
+
+# YouTube, Kick, CHZZK, SOOP and Bilibili are read the way their own websites do it, without an
+# official API, so a change on their side can break them at any time. Every day this connects to
+# a busy live channel on each and fails when no chat arrives; a failure opens (or comments on) an
+# issue labelled `live-check`, so the breakage is known before users report it.
+# Run by hand from Actions → Live platform check → Run workflow.
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [live_youtube, live_kick, live_chzzk, live_soop, live_bilibili, live_viewers]
+    name: ${{ matrix.test }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v5
+      - name: Linux packages for Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: live
+      - run: cargo test --lib --no-run
+      # A live channel can go quiet or offline in the middle of the check: one more try,
+      # with whatever channel is live then, before calling it broken.
+      - name: Check
+        run: |
+          test="platforms::live_tests::${{ matrix.test }}"
+          cargo test --lib "$test" -- --ignored --exact --nocapture && exit 0
+          echo "::warning::First try failed, trying again in 2 minutes"
+          sleep 120
+          cargo test --lib "$test" -- --ignored --exact --nocapture
+
+  report:
+    needs: check
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      actions: read
+    steps:
+      - name: Open or update the live-check issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          failed=$(gh run view "${{ github.run_id }}" --json jobs --jq '[.jobs[] | select(.conclusion == "failure") | .name] | join(", ")')
+          body="Failed today: **${failed:-see the run}**. A site change probably broke reading this chat; the run has the details: $RUN"
+          gh label create live-check --color B60205 --description "A chat platform stopped working (daily live check)" 2>/dev/null || true
+          issue=$(gh issue list --label live-check --state open --json number --jq '.[0].number')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$body"
+          else
+            gh issue create --label live-check --title "Live platform check failed: $failed" --body "$body"
+          fi
