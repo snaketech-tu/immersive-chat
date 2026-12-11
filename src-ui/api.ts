@@ -25,6 +25,7 @@ interface Answers {
   'app:init': Init;
   'chat:history': Message[];
   'reply:get-emotes': EmoteList;
+  'reply:favorite': string[];
   'discord:set-token': DiscordState;
   'discord:remove': DiscordState;
   'discord:channels': DiscordChannels;

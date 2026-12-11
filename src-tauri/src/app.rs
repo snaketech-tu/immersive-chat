@@ -133,9 +133,16 @@ impl App {
     }
 
     pub(crate) fn update_settings(&self, patch: &Value) -> Settings {
+        self.update_settings_with(|_| patch.clone())
+    }
+
+    /// Like `update_settings`, with the patch made from the settings as they are right now:
+    /// no other change can come between reading them and writing the patch.
+    pub(crate) fn update_settings_with(&self, make_patch: impl FnOnce(&Settings) -> Value) -> Settings {
         let s = {
             let mut w = self.settings.write();
-            *w = w.patched(patch);
+            let patch = make_patch(&w);
+            *w = w.patched(&patch);
             w.clone()
         };
         *crate::twitch::HIDE_BADGES.lock() = s.general.hide_badges;

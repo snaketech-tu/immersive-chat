@@ -173,6 +173,7 @@
 | <kbd>Esc</kbd> | 取消（草稿会保留） |
 | <kbd>Tab</kbd> | 补全表情、`:emoji` 和 `@名字` |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | 表情和 Emoji 选择器 |
+| <kbd>Ctrl</kbd>+<kbd>D</kbd> 或右键（在选择器中） | 将表情或 Emoji 加入或移出收藏（收藏位于第一个标签页） |
 | <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd> | 选择要回复的消息 |
 | <kbd>Page Up</kbd> / <kbd>Page Down</kbd> 或鼠标滚轮 | 向上翻看聊天记录（按 <kbd>Ctrl</kbd>+<kbd>End</kbd> 返回实时聊天） |
 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | 在 Twitch、YouTube 和 Discord 之间切换 |

@@ -173,6 +173,7 @@ Windows(그리고 macOS 14 이하)에서는 오버레이가 방송, 녹화, 스�
 | <kbd>Esc</kbd> | 취소 (초안은 유지됨) |
 | <kbd>Tab</kbd> | 이모티콘, `:emoji`, `@이름` 자동 완성 |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | 이모티콘 및 이모지 선택 |
+| <kbd>Ctrl</kbd>+<kbd>D</kbd> 또는 우클릭 (선택 창에서) | 이모티콘이나 이모지를 즐겨찾기에 추가/제거 (즐겨찾기는 첫 번째 탭) |
 | <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd> | 답장할 메시지 선택 |
 | <kbd>Page Up</kbd> / <kbd>Page Down</kbd> 또는 마우스 휠 | 채팅 기록 스크롤 (<kbd>Ctrl</kbd>+<kbd>End</kbd>로 실시간 채팅으로 돌아가기) |
 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> | Twitch, YouTube, Discord 사이 전환 |

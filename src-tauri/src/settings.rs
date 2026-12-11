@@ -313,6 +313,51 @@ pub struct Settings {
     pub overlay: Overlay,
     pub hotkeys: Hotkeys,
     pub providers: Providers,
+    /// Emotes (by name) and emoji (by character) on the first tab of the reply box's picker,
+    /// in the order they were added.
+    #[serde(deserialize_with = "favorites")]
+    pub favorite_emotes: Vec<String>,
+}
+
+/// The most favorites kept, and the longest name (emote names are short; this only stops junk).
+const MAX_FAVORITES: usize = 200;
+const MAX_FAVORITE_LEN: usize = 100;
+
+/// A name the favorites can hold (trimmed already).
+fn favorite_fits(name: &str) -> bool {
+    !name.is_empty() && name.chars().count() <= MAX_FAVORITE_LEN
+}
+
+/// `list` with `name` added last (the oldest making room when it is full) or taken out.
+/// `None` for a name the favorites cannot hold: it changes nothing, and costs no old favorite.
+pub fn toggled_favorite(list: &[String], name: &str, on: bool) -> Option<Vec<String>> {
+    let name = name.trim();
+    if !favorite_fits(name) {
+        return None;
+    }
+    let mut out: Vec<String> = list.iter().filter(|n| *n != name).cloned().collect();
+    if on {
+        out.push(name.into());
+        let over = out.len().saturating_sub(MAX_FAVORITES);
+        out.drain(..over);
+    }
+    Some(out)
+}
+
+/// Unique non-empty names from a list; anything else is left out. Emote names are
+/// case-sensitive ("Kappa" is not "kappa"), so unlike `Names` they are kept as they are.
+/// Too many: the newest (last) stay, as when the reply box adds one.
+fn favorites<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let v = Value::deserialize(d)?;
+    let mut out: Vec<String> = vec![];
+    for name in v.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::trim) {
+        if favorite_fits(name) && !out.iter().any(|n| n == name) {
+            out.push(name.into());
+        }
+    }
+    let over = out.len().saturating_sub(MAX_FAVORITES);
+    out.drain(..over);
+    Ok(out)
 }
 
 /// Normalise a channel name: strip "#", "@", URLs and whitespace.
@@ -638,6 +683,37 @@ mod tests {
         assert_eq!(parse_list(&json!("Nightbot, @Foo  foo;bar")), vec!["nightbot", "foo", "bar"]);
         assert_eq!(sanitize_url("javascript:alert(1)"), "");
         assert_eq!(sanitize_url("https://example.com/x"), "https://example.com/x");
+    }
+
+    #[test]
+    fn favorite_emotes_are_read_leniently() {
+        let s = sanitize(&json!({ "favoriteEmotes": ["Kappa", " kappa ", 5, "", "Kappa", "😀", "x".repeat(101)] }));
+        assert_eq!(s.favorite_emotes, vec!["Kappa", "kappa", "😀"]);
+        // Not a list: no favorites, and nothing else is lost.
+        let s = sanitize(&json!({ "favoriteEmotes": "Kappa", "twitch": { "channel": "foo" } }));
+        assert_eq!(s.favorite_emotes, Vec::<String>::new());
+        assert_eq!(s.twitch.channel, "foo");
+        let many: Vec<String> = (0..MAX_FAVORITES + 5).map(|i| format!("e{i}")).collect();
+        let kept = sanitize(&json!({ "favoriteEmotes": many })).favorite_emotes;
+        assert_eq!(kept.len(), MAX_FAVORITES);
+        assert_eq!((kept[0].as_str(), kept[MAX_FAVORITES - 1].as_str()), ("e5", "e204"), "the newest stay");
+    }
+
+    #[test]
+    fn toggling_favorites() {
+        let list = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
+        let start = list(&["Kappa", "😀"]);
+        assert_eq!(toggled_favorite(&start, " LUL ", true), Some(list(&["Kappa", "😀", "LUL"])));
+        // Again: it moves to the end, once.
+        assert_eq!(toggled_favorite(&start, "Kappa", true), Some(list(&["😀", "Kappa"])));
+        assert_eq!(toggled_favorite(&start, "Kappa", false), Some(list(&["😀"])));
+        assert_eq!(toggled_favorite(&start, "LUL", false), Some(start.clone()));
+        assert_eq!(toggled_favorite(&start, "  ", true), None);
+        // Full: the oldest makes room, but never for a name that cannot be kept.
+        let full: Vec<String> = (0..MAX_FAVORITES).map(|i| format!("e{i}")).collect();
+        let added = toggled_favorite(&full, "new", true).unwrap();
+        assert_eq!((added.len(), added[0].as_str(), added[MAX_FAVORITES - 1].as_str()), (MAX_FAVORITES, "e1", "new"));
+        assert_eq!(toggled_favorite(&full, &"x".repeat(MAX_FAVORITE_LEN + 1), true), None);
     }
 
     #[test]
