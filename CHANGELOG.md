@@ -2,10 +2,13 @@
 
 What changed in each version, for people using the app. The [release page](https://github.com/snaketech-tu/immersive-chat/releases) of each version has the full notes and the downloads. Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 0.10.0 (2026-12-12)
 
 - **Favorite emotes:** in the emote picker, <kbd>Ctrl</kbd>+<kbd>D</kbd> or a right-click adds an emote or emoji to your favorites (or removes it). Favorites are the first tab, and the picker opens on them.
-- **Updates ask first:** a new version is no longer installed on its own. The app asks before installing it, and only while the settings window is open or when you click the update in the tray or the settings.
+- **Updates ask first:** a new version is no longer installed on its own. The app asks before installing it, and only while the settings window is open or when you click the update in the tray or the settings. The question lists what is new.
+- **Safer logins on macOS and Linux:** the Twitch login and the Discord bot token are kept in the system keychain.
+- **Crash reports:** the app writes its log to a file and notes when it crashed, so bug reports can say what happened.
+- **Linux on Wayland:** the app starts under XWayland, so hotkeys and always-on-top work.
 - **Viewer counter** fades out together with the chat.
 
 ## 0.9.0 (2026-12-09)
