@@ -212,6 +212,8 @@
  "settings.general.reset": "위치 초기화",
  "settings.general.hideFromCapture": "방송과 녹화에서 숨기기 (OBS, Discord, 스크린샷)",
  "settings.general.hideFromCaptureHint": "오버레이는 나만 볼 수 있습니다. Ghost Chat처럼 창 캡처로 OBS에 채팅을 보여 주려면 끄세요.",
+ "platform.captureMac": "macOS 15 이상에서는 OBS의 ‘macOS 화면 캡처’에 오버레이가 보입니다. Apple이 더 이상 앱이 캡처에서 숨는 것을 허용하지 않기 때문입니다. OBS에서는 게임 창만 캡처하세요.",
+ "platform.captureLinux": "Linux에서는 화면 캡처에서 오버레이를 숨길 수 없어 OBS의 화면 캡처에 보입니다. OBS에서는 게임 창만 캡처하세요.",
  "settings.general.opacity": "불투명도",
  "settings.general.maxMessages": "최대 메시지 수",
  "settings.general.display": "표시",

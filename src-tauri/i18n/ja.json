@@ -212,6 +212,8 @@
  "settings.general.reset": "位置をリセット",
  "settings.general.hideFromCapture": "配信と録画から隠す（OBS、Discord、スクリーンショット）",
  "settings.general.hideFromCaptureHint": "オーバーレイはあなたにしか見えません。Ghost Chat のようにウィンドウキャプチャで OBS にチャットを映したい場合はオフにしてください。",
+ "platform.captureMac": "macOS 15 以降では、OBS の「macOS 画面キャプチャ」にオーバーレイが映ります（Apple がアプリによる非表示を認めなくなったため）。OBS ではゲームのウィンドウだけをキャプチャしてください。",
+ "platform.captureLinux": "Linux では画面キャプチャからオーバーレイを隠せません。OBS の画面キャプチャには映ります。OBS ではゲームのウィンドウだけをキャプチャしてください。",
  "settings.general.opacity": "不透明度",
  "settings.general.maxMessages": "最大メッセージ数",
  "settings.general.display": "表示",

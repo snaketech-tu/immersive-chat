@@ -358,8 +358,8 @@ footer .prompt { font-family: var(--mono); color: var(--accent); font-weight: 70
         <article class="card">
           <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></div>
           <h3>Invisible to your stream</h3>
-          <p>Hidden from OBS, Discord, recordings and screenshots on Windows and macOS. Your viewers see the game, you see the chat.</p>
-          <p class="fine">On Linux this isn't possible, so the overlay shows up in captures there.</p>
+          <p>Hidden from OBS, Discord, recordings and screenshots on Windows. Your viewers see the game, you see the chat.</p>
+          <p class="fine">On macOS this works up to version 14: from macOS 15 on, OBS's screen capture sees the overlay. On Linux it isn't possible. There, capture only the game window.</p>
         </article>
         <article class="card">
           <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 8l3 2.5L8 13"/><path d="M13 13h3"/></svg></div>
@@ -439,7 +439,7 @@ footer .prompt { font-family: var(--mono); color: var(--accent); font-weight: 70
             </tr>
             <tr>
               <th scope="row">Hidden from your stream</th>
-              <td class="us" data-label="Immersive Chat"><span class="v yes">Yes</span><span>On Windows and macOS (not Linux)</span></td>
+              <td class="us" data-label="Immersive Chat"><span class="v yes">Yes</span><span>On Windows (macOS up to 14, not Linux)</span></td>
               <td data-label="Your phone"><span class="v yes">Yes</span><span>It's off-screen</span></td>
               <td data-label="Second monitor"><span class="v yes">Yes</span><span>If you only capture the game screen</span></td>
               <td data-label="Other overlays"><span class="v part">Varies</span><span>Depends on the app</span></td>
@@ -515,7 +515,9 @@ footer .prompt { font-family: var(--mono); color: var(--accent); font-weight: 70
         <details>
           <summary>What's different on macOS and Linux?</summary>
           <div class="answer">
-            <p>After sending a reply, click back into your game (on Windows it gets the focus back by itself). Snapping to screen edges is Windows-only. On Linux the overlay can't be hidden from screen capture, so it will show up in OBS.</p>
+            <p>After sending a reply, click back into your game (on Windows it gets the focus back by itself). Snapping to screen edges is Windows-only.</p>
+            <p>From macOS 15 on, Apple no longer lets apps hide from screen capture, so OBS's <em>macOS Screen Capture</em> shows the overlay: capture only the game window there.</p>
+            <p>Linux is experimental. The overlay can't be hidden from screen capture, so it will show up in OBS. Hotkeys and staying on top need X11: on Wayland the app runs under XWayland by itself, and the hotkeys work while an X11 window (most games, including Proton) has the focus.</p>
           </div>
         </details>
       </div>
@@ -562,11 +564,11 @@ footer .prompt { font-family: var(--mono); color: var(--accent); font-weight: 70
     },
     mac: {
       label: 'Download for macOS', meta: '— free, Intel and Apple silicon', url: base + '/download/Immersive-Chat-macOS-universal.dmg', alt: 'macOS',
-      note: "macOS 10.15 or newer. If macOS blocks the first start, open <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>. After replying, click back into your game."
+      note: "macOS 10.15 or newer. If macOS blocks the first start, open <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>. After replying, click back into your game. From macOS 15 on, OBS's screen capture can see the overlay."
     },
     linux: {
       label: 'Download for Linux', meta: '— free, AppImage', url: base + '/download/Immersive-Chat-Linux-x86_64.AppImage', alt: 'Linux (AppImage)',
-      note: "On Linux the overlay can't be hidden from screen capture, so it will show up in OBS. After replying, click back into your game."
+      note: "Experimental. On Linux the overlay can't be hidden from screen capture, so it will show up in OBS. Hotkeys need X11 or XWayland. After replying, click back into your game."
     }
   };
   var all = { url: base, alt: 'All files (.deb, .rpm)' };

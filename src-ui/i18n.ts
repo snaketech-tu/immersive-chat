@@ -20,9 +20,15 @@ export function translator(strings: Strings, lang: Lang, html = false): Translat
   };
 }
 
-/** Fill `data-t` (HTML), `data-tp` (placeholder) and `kbd[data-key]` from the table. */
+/** The system the page runs on, for notes that only apply to one (`data-os`). */
+const UA = navigator.userAgent;
+const OS = UA.includes('Mac') ? 'mac' : UA.includes('Linux') || UA.includes('X11') ? 'linux' : 'windows';
+
+/** Fill `data-t` (HTML), `data-tp` (placeholder) and `kbd[data-key]` from the table, and show
+ *  `data-os` elements only on their system. */
 export function translatePage(strings: Strings, lang: Lang): void {
   const t = translator(strings, lang);
+  for (const node of all('[data-os]')) node.hidden = node.dataset['os'] !== OS;
   for (const node of all('[data-t]')) node.innerHTML = t(node.dataset['t'] ?? '');
   for (const node of all<HTMLInputElement>('[data-tp]')) node.placeholder = t(node.dataset['tp'] ?? '');
   for (const node of all('kbd[data-key]')) node.textContent = keyName(node.dataset['key'] ?? '', lang === 'de');

@@ -212,6 +212,8 @@
  "settings.general.reset": "重置位置",
  "settings.general.hideFromCapture": "在直播和录制中隐藏（OBS、Discord、截图）",
  "settings.general.hideFromCaptureHint": "只有你能看到叠加层。如果想像 Ghost Chat 那样通过窗口捕获在 OBS 中显示聊天，请关闭此选项。",
+ "platform.captureMac": "在 macOS 15 及更新版本上，OBS 的“macOS 屏幕采集”仍能看到浮窗：Apple 已不再允许应用对其隐藏。请在 OBS 中只采集游戏窗口。",
+ "platform.captureLinux": "在 Linux 上无法对屏幕采集隐藏浮窗：OBS 的显示器采集会显示它。请在 OBS 中只采集游戏窗口。",
  "settings.general.opacity": "不透明度",
  "settings.general.maxMessages": "最多消息数",
  "settings.general.display": "显示",

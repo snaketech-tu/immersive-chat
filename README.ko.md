@@ -17,7 +17,7 @@
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-macOS-universal.dmg"><img src="https://img.shields.io/badge/macOS-7c3aed?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="macOS용 다운로드"></a>
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Linux-x86_64.AppImage"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Linux용 다운로드"></a>
 
-Windows와 macOS에서는 오버레이가 방송, 녹화, 스크린샷에 나타나지 않습니다.<br>
+Windows(그리고 macOS 14 이하)에서는 오버레이가 방송, 녹화, 스크린샷에 나타나지 않습니다.<br>
 단축키를 누르면 게임을 떠나지 않고 답장할 수 있습니다. 입력하고 Enter를 누르면 바로 게임으로 돌아갑니다(Windows에서는 자동). **Alt-Tab이 필요 없습니다.**<br>
 아주 가볍습니다. Windows 다운로드는 **3 MB** 미만이며, 브라우저를 통째로 넣지 않고 시스템에 이미 있는 WebView를 사용합니다.
 
@@ -30,7 +30,7 @@ Windows와 macOS에서는 오버레이가 방송, 녹화, 스크린샷에 나타
 | | Immersive Chat | 휴대폰으로 채팅 보기 | 보조 모니터 | 다른 오버레이 앱 |
 | --- | --- | --- | --- | --- |
 | 모니터 한 대로 충분 | ✅ 게임 바로 위에 | ⚠️ 시선이 화면을 떠남 | ❌ 화면이 하나 더 필요 | ✅ 대개 가능 |
-| 방송에 안 보임 | ✅ Windows와 macOS | ✅ 화면 밖 | ✅ 게임 화면만 캡처하면 | ⚠️ 앱에 따라 다름 |
+| 방송에 안 보임 | ✅ Windows · ⚠️ macOS 14 이하 | ✅ 화면 밖 | ✅ 게임 화면만 캡처하면 | ⚠️ 앱에 따라 다름 |
 | Alt-Tab 없이 답장 | ✅ 단축키 하나, 그리고 <kbd>Enter</kbd> | ⚠️ 손이 조작을 떠남 | ❌ 클릭하거나 Alt-Tab | ❌ 대개 읽기 전용 |
 | 여러 플랫폼을 한 목록에 | ✅ 7개 플랫폼 | ❌ 플랫폼마다 앱 하나 | ⚠️ 도구에 따라 다름 | ❌ 대개 Twitch만 |
 | 게임 중 채팅 관리 | ✅ AutoMod, <code>/ban</code>, <code>/timeout</code> | ⚠️ 각 플랫폼 앱에서 | ⚠️ 게임을 떠나야 함 | ❌ 대개 불가 |
@@ -54,7 +54,7 @@ Windows와 macOS에서는 오버레이가 방송, 녹화, 스크린샷에 나타
   <tr>
     <td valign="top">
       <b>방송에는 보이지 않음</b><br>
-      Windows와 macOS에서 OBS, Discord, 녹화에 숨겨집니다. 캡처하고 싶다면 끌 수 있습니다.
+      Windows(그리고 macOS 14 이하)에서 OBS, Discord, 녹화에 숨겨집니다. 캡처하고 싶다면 끌 수 있습니다.
     </td>
     <td width="50%" valign="top">
       <b>Alt-Tab 없이 답장</b><br>
@@ -124,7 +124,7 @@ Windows와 macOS에서는 오버레이가 방송, 녹화, 스크린샷에 나타
 | **Linux** (x64) | [**AppImage**](https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Linux-x86_64.AppImage) · [.deb / .rpm](https://github.com/snaketech-tu/immersive-chat/releases/latest) | AppImage에 실행 권한을 주고(`chmod +x`) 실행하거나, `.deb` / `.rpm` 패키지를 설치하세요. |
 
 > [!IMPORTANT]
-> **Windows**에서는 모든 기능을 쓸 수 있습니다. **macOS:** 답장을 보낸 뒤 게임을 클릭해서 돌아가세요(Windows에서는 자동). 가장자리 달라붙기도 없습니다. **Linux:** 화면 캡처에서 오버레이를 숨길 수 없어 OBS에 보입니다. 디스플레이 캡처 대신 게임 창 캡처를 쓰세요.
+> **Windows**에서는 모든 기능을 쓸 수 있습니다. **macOS:** 답장을 보낸 뒤 게임을 클릭해서 돌아가세요(Windows에서는 자동). 가장자리 달라붙기도 없습니다. macOS 15부터는 Apple이 앱이 화면 캡처에서 숨는 것을 허용하지 않아 OBS의 ‘macOS 화면 캡처’에 오버레이가 보입니다. 게임 창만 캡처하세요. **Linux(실험적):** 화면 캡처에서 오버레이를 숨길 수 없으니 게임 창 캡처를 쓰세요. 단축키와 항상 위 표시는 X11이 필요합니다. Wayland 데스크톱에서는 앱이 자동으로 XWayland로 실행되며, X11 창(Proton을 포함한 대부분의 게임)에 포커스가 있을 때 단축키가 동작합니다.
 
 ## 빠른 시작
 
@@ -202,7 +202,9 @@ Windows와 macOS에서는 오버레이가 방송, 녹화, 스크린샷에 나타
 - 채널 포인트 교환은 내 채널에서만 표시됩니다 (Twitch 규칙).
 - AutoMod가 보류한 메시지는 스트리머와 모더레이터의 오버레이에 표시됩니다. 답장 창에서 허용하거나 거부할 수 있습니다 (<kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>D</kbd>). 스트리머와 모더레이터는 답장 창에서 `/ban`, `/timeout`, `/unban`, `/clear`도 쓸 수 있습니다. 이전 버전에서 업데이트했다면 새 권한을 위해 Twitch에서 한 번 로그아웃한 후 다시 로그인하세요.
 - **macOS와 Linux:** 답장을 보낸 뒤 게임을 클릭해서 돌아가세요 (Windows에서는 포커스가 자동으로 돌아옵니다). 가장자리 달라붙기는 Windows에서만 됩니다.
-- **Linux:** Linux에서는 화면 캡처에서 오버레이를 숨길 수 없어 OBS에 나타납니다.
+- **macOS 15 이상:** Apple이 앱이 화면 캡처에서 숨는 방법을 없앴기 때문에 OBS의 ‘macOS 화면 캡처’와 디스플레이 캡처에 오버레이가 보입니다. OBS에서는 게임 창만 캡처하세요. (macOS 14 이하에서는 숨겨집니다.)
+- **Linux(실험적):** 화면 캡처에서 오버레이를 숨길 수 없어 OBS에 나타납니다. 전역 단축키와 항상 위 표시는 X11 창에만 있습니다. Wayland 데스크톱에서는 앱이 자동으로 XWayland로 실행되며(`GDK_BACKEND`를 설정하지 않은 경우), X11 창에 포커스가 있을 때 단축키가 전달됩니다. 대부분의 게임과 Proton·Wine으로 실행하는 프로그램이 해당됩니다.
+- **비공식 방식:** YouTube, Kick, 치지직, SOOP, Bilibili는 쓸 수 있는 공식 API가 없어서 Immersive Chat은 각 사이트가 하는 방식 그대로 채팅을 읽습니다. 사이트가 바뀌면 다음 업데이트까지 해당 플랫폼이 동작하지 않을 수 있습니다(매일 자동 점검으로 빠르게 알아챕니다). YouTube 답장은 앱 안의 YouTube 로그인을 통해 youtube.com에서 입력한 것처럼 전송됩니다. 공식 API가 아니므로 내 계정으로 사용할지는 직접 판단하세요.
 - 버그를 찾았나요? **설정 → 도움말 → 버그 신고**를 사용하면 진단 정보를 대신 모아 줍니다.
 
 ## 개발자용
