@@ -17,6 +17,7 @@
  "update.ask": "Version {version} is available (you have {current}). Install it now? Immersive Chat restarts afterwards.",
  "update.install": "Install and restart",
  "update.later": "Later",
+ "update.whatsNew": "What's new:",
  "tray.quit": "Quit",
  "overlay.waiting": "Waiting for chat messages …",
  "overlay.noSource": "No source configured – right-click the tray icon → Settings.",

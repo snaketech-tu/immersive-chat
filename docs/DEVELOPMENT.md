@@ -38,6 +38,11 @@ Repository secrets (**Settings → Secrets and variables → Actions**):
 
 Signing switches on by itself once its secrets exist; without them the build stays unsigned and the job logs a warning.
 
+> [!WARNING]
+> **Back up the updater key outside GitHub.** Every installed copy only accepts updates signed with the key behind the `pubkey` in `tauri.conf.json`. GitHub secrets cannot be read back, so if the only other copy (the `.key` file from `tauri signer generate`) is lost, no installed app can update itself again: users would have to download a new version by hand. Keep the key file and its password in a password manager.
+
+The release notes (the release's description) also go into `latest.json`: when the app asks whether to install an update, it lists the bullets of the notes' "What's new" section (each cut to its bold title, see `updates::dialog_notes`). So write the notes before the publish job runs, or re-run it after editing them.
+
 ### Website
 
 [`docs/index.html`](index.html) is the download page (no build step). To publish it, open **Settings → Pages** and choose *Deploy from a branch*, branch `main`, folder `/docs`. It then lives at `https://snaketech-tu.github.io/immersive-chat/`. The page picks the download for the visitor's system and links the fixed release file names above.

@@ -17,6 +17,7 @@
  "update.ask": "バージョン {version} があります（現在：{current}）。今すぐインストールしますか？インストール後に Immersive Chat が再起動します。",
  "update.install": "インストールして再起動",
  "update.later": "後で",
+ "update.whatsNew": "このバージョンの変更点：",
  "tray.quit": "終了",
  "overlay.waiting": "チャットメッセージを待っています…",
  "overlay.noSource": "ソースが設定されていません。トレイアイコンを右クリック → 設定。",

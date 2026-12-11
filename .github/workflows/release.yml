@@ -185,9 +185,12 @@ jobs:
           win=$(entry -setup.exe)
           mac=$(entry .app.tar.gz)
           linux=$(entry .AppImage)
-          jq -n --arg v "${TAG#v}" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+          # The release notes go into latest.json too: the app shows their "What's new" bullets
+          # when it asks whether to install the update.
+          notes=$(gh release view "$TAG" --json body --jq .body)
+          jq -n --arg v "${TAG#v}" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg notes "${notes:-See the release page for what is new.}" \
             --argjson win "$win" --argjson mac "$mac" --argjson linux "$linux" \
-            '{version: $v, notes: "See the release page for what is new.", pub_date: $d,
+            '{version: $v, notes: $notes, pub_date: $d,
               platforms: {"windows-x86_64": $win, "darwin-aarch64": $mac, "darwin-x86_64": $mac, "linux-x86_64": $linux}}' > ../latest.json
           cd ..
           cat latest.json
