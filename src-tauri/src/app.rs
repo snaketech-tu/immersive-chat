@@ -981,6 +981,9 @@ impl App {
         self.set_update(Some(Update { installing: true, ..info.clone() }));
         let me = Arc::clone(self);
         tauri::async_runtime::spawn(async move {
+            // On Windows the installer ends the app while installing: no exit event follows.
+            // (Should the install fail, the lines logged after the mark undo it.)
+            crate::logbuf::clean_exit();
             match updates::install(pending).await {
                 Ok(()) => me.handle.restart(),
                 Err(e) => {
@@ -1048,6 +1051,10 @@ impl App {
         lines.push(format!("Capture protection: {} · focus helper: {} · language: {}", s.general.hide_from_capture, focus::AVAILABLE, s.general.language.code()));
         lines.push("--- Log ---".into());
         lines.extend(crate::logbuf::lines(40));
+        if let Some(previous) = crate::logbuf::previous() {
+            lines.push("--- Previous session ---".into());
+            lines.push(previous);
+        }
         lines.join("\n")
     }
 }
@@ -1420,6 +1427,7 @@ pub fn run() {
         } else if let (tauri::RunEvent::Exit, Some(a)) = (&ev, handle.try_state::<Shared>()) {
             a.file.save(&a.settings());
             let _ = handle.global_shortcut().unregister_all();
+            crate::logbuf::clean_exit();
         }
     });
 }
@@ -1441,6 +1449,10 @@ fn on_hotkey(app: &AppHandle, sc: &Shortcut, ev: tauri_plugin_global_shortcut::S
 }
 
 fn setup(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    match handle.path().app_log_dir() {
+        Ok(logs) => crate::logbuf::attach_file(&logs),
+        Err(e) => log::warn!("no log folder: {e}"),
+    }
     let dir = handle.path().app_config_dir()?;
     let local = handle.path().app_local_data_dir()?;
     std::fs::create_dir_all(&dir)?;
