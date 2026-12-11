@@ -946,10 +946,15 @@ impl App {
             return;
         }
         let current = self.handle.package_info().version.to_string();
+        let mut message = t("update.ask", &[("version", &info.version), ("current", &current)]);
+        let notes = self.pending_update.lock().as_ref().and_then(|u| u.body.as_deref()).map(updates::dialog_notes).unwrap_or_default();
+        if !notes.is_empty() {
+            message = format!("{message}\n\n{}\n{notes}", t("update.whatsNew", &[]));
+        }
         let mut dialog = self
             .handle
             .dialog()
-            .message(t("update.ask", &[("version", &info.version), ("current", &current)]))
+            .message(message)
             .title(t("update.title", &[]))
             .kind(MessageDialogKind::Info)
             .buttons(MessageDialogButtons::OkCancelCustom(t("update.install", &[]), t("update.later", &[])));

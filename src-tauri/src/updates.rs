@@ -73,6 +73,65 @@ async fn latest_release(repo: &str, current: &str) -> Option<Update> {
     })
 }
 
+/// Release notes (Markdown, as on the release page) → a few plain lines for the update dialog:
+/// the bullets of the "What's new" section (the whole notes when there is none), each cut to its
+/// bold title when it has one ("**Themes:** full gallery…" → "• Themes").
+pub fn dialog_notes(body: &str) -> String {
+    const MAX: usize = 8;
+    let lines: Vec<&str> = body.lines().map(str::trim).collect();
+    let is_heading = |l: &str| l.starts_with('#');
+    let section = lines.iter().position(|l| is_heading(l) && { let l = l.to_lowercase(); l.contains("new") || l.contains("changed") });
+    let from = section.map_or(0, |i| i + 1);
+    let mut bullets = vec![];
+    for l in lines.iter().skip(from).take_while(|l| !is_heading(l)) {
+        let Some(item) = l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")) else { continue };
+        // GitHub's generated notes end each item with " by @user in https://…".
+        let item = item.split(" by @").next().unwrap_or(item);
+        let title = item.strip_prefix("**").and_then(|rest| rest.split_once("**")).map_or(item, |(t, _)| t);
+        let text = plain(title).trim().trim_end_matches(':').trim().to_owned();
+        if !text.is_empty() {
+            bullets.push(format!("• {}", shorten(&text, 90)));
+        }
+    }
+    if bullets.len() > MAX {
+        bullets.truncate(MAX);
+        bullets.push("• …".into());
+    }
+    bullets.join("\n")
+}
+
+/// Markdown marks out: `**`, backticks, `<kbd>`, and links reduced to their text.
+fn plain(s: &str) -> String {
+    let s = s.replace("**", "").replace('`', "").replace("<kbd>", "").replace("</kbd>", "");
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s.as_str();
+    while let Some(open) = rest.find('[') {
+        out.push_str(rest.get(..open).unwrap_or_default());
+        let inner = rest.get(open + 1..).unwrap_or_default();
+        // "[text](url)": this bracket's own "]" must be followed by "(".
+        let link = inner.find(']').and_then(|close| {
+            let url = inner.get(close + 1..)?.strip_prefix('(')?;
+            Some((inner.get(..close)?, url.get(url.find(')')? + 1..)?))
+        });
+        if let Some((text, after)) = link {
+            out.push_str(text);
+            rest = after;
+        } else {
+            out.push('[');
+            rest = inner;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn shorten(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_owned();
+    }
+    format!("{}…", s.chars().take(max - 1).collect::<String>().trim_end())
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -80,5 +139,21 @@ mod tests {
         assert!(super::newer("v1.10.0", "1.9.9"));
         assert!(!super::newer("1.0", "1.0.0"));
         assert!(!super::newer("0.1.9", "0.2.0"));
+    }
+
+    #[test]
+    fn notes_for_the_dialog() {
+        use super::dialog_notes;
+        let written = "Immersive Chat 0.9.0: lots.\n\n## What's new\n- **One-click Twitch login:** no more creating your own app.\n- **Hotkeys:** <kbd>Ctrl</kbd> works.\n\nIf something breaks, open an issue.\n\n## Download\n- **Windows:** `setup.exe`\n";
+        assert_eq!(dialog_notes(written), "• One-click Twitch login\n• Hotkeys");
+        let generated = "## What's Changed\n* Write the log to a file by @someone in https://github.com/o/r/pull/59\n* Use [the keychain](https://x.y) for `tokens` by @someone in https://github.com/o/r/pull/62\n\n**Full Changelog**: https://github.com/o/r/compare/v1...v2";
+        assert_eq!(dialog_notes(generated), "• Write the log to a file\n• Use the keychain for tokens");
+        assert_eq!(dialog_notes("See the release page for what is new."), "", "no bullets, no notes");
+        let many = (0..12).map(|i| format!("- item {i}")).collect::<Vec<_>>().join("\n");
+        let n = dialog_notes(&many);
+        assert_eq!(n.lines().count(), 9);
+        assert!(n.ends_with("• …"));
+        assert!(dialog_notes(&format!("- {}", "x".repeat(200))).chars().count() < 95);
+        assert_eq!(super::plain("a [b] c [d](e) f"), "a [b] c d f");
     }
 }
