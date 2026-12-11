@@ -2,8 +2,7 @@
 //! channels the pages use, Twitch login, and wiring the chat sources to the UI.
 
 use crate::focus::{self, Hwnd};
-use crate::ipc::{Scroll, ScrollEnd};
-use crate::pages::{Avatar, BusyHotkey, ChatState, DiscordBot, DiscordState, Event, History, MaxLength, ReplyOpen, User as PageUser, View, YoutubeState};
+use crate::pages::{Avatar, ChatState, DiscordBot, DiscordState, Event, MaxLength, ReplyOpen, User as PageUser, View, YoutubeState};
 use crate::hub::{Ctx, Ev, Hub};
 use crate::i18n::{self, t};
 use crate::model::{DeliveryUpdate, Platform, Removal, SourceState};
@@ -27,20 +26,23 @@ use std::sync::Arc;
 use parking_lot::{Mutex, RwLock};
 use std::time::Duration;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::TrayIcon;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use crate::hotkeys::{on_hotkey, Action};
+use crate::links::safe_link;
+use crate::placement::{place_window, reply_bounds};
+use crate::windows::{build_tray, build_windows};
+
 /// The argument the system start entry passes, so a start at login stays quiet.
 const AUTOSTART_ARG: &str = "--autostart";
 
-const REPO: &str = "snaketech-tu/immersive-chat";
-const REPLY_WIDTH_MIN: f64 = 400.0;
-const REPLY_WIDTH_MAX: f64 = 640.0;
+pub(crate) const REPO: &str = "snaketech-tu/immersive-chat";
 /// The pages that may talk to the Rust side. Every other window (the hidden one that loads
 /// Kick's channel data) shows a web page from the internet and gets no access.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,30 +64,11 @@ impl Page {
         }
     }
 }
-/// Windows refuses to open longer links (ShellExecute limit), so bug reports stay below it.
-const MAX_LINK: usize = 2000;
-
-/// A monitor's usable area in physical pixels, plus its scaling.
-#[derive(Clone, Copy)]
-struct Area {
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
-    scale: f64,
-}
-
-impl Area {
-    fn of(m: &tauri::Monitor) -> Self {
-        let wa = m.work_area();
-        Self { x: f64::from(wa.position.x), y: f64::from(wa.position.y), w: f64::from(wa.size.width), h: f64::from(wa.size.height), scale: m.scale_factor() }
-    }
-}
 
 #[derive(Default)]
 pub(crate) struct Ui {
     pub(crate) edit_mode: bool,
-    reply_open: bool,
+    pub(crate) reply_open: bool,
     game_hwnd: Hwnd,
     /// The window that was in front when edit mode started; it gets the focus back after.
     edit_return_hwnd: Hwnd,
@@ -94,32 +77,10 @@ pub(crate) struct Ui {
     /// from there).
     pub(crate) resize_from: Option<(u32, snap::Rect)>,
     /// The chat history hotkey is on: Page Up/Down etc. are taken from the game meanwhile.
-    history: bool,
+    pub(crate) history: bool,
     /// Counts history key presses, so only the latest one's idle timer closes it.
-    history_gen: u64,
+    pub(crate) history_gen: u64,
 }
-
-/// What a hotkey or tray entry does.
-#[derive(Clone, Copy, PartialEq)]
-enum Action {
-    Reply,
-    ToggleOverlay,
-    EditMode,
-    History,
-    /// One of the keys of the open chat history: scroll it, or close it (`None`).
-    HistoryKey(Option<Scroll>),
-}
-
-/// While the chat history is open these keys scroll it; they go back to the game after.
-const HISTORY_KEYS: [(&str, Option<Scroll>); 5] = [
-    ("PageUp", Some(Scroll::Page { page: -1 })),
-    ("PageDown", Some(Scroll::Page { page: 1 })),
-    ("Control+Home", Some(Scroll::To { to: ScrollEnd::Oldest })),
-    ("Control+End", Some(Scroll::To { to: ScrollEnd::Newest })),
-    ("Escape", None),
-];
-/// The chat history closes by itself after this long without one of its keys.
-const HISTORY_IDLE: Duration = Duration::from_secs(10);
 
 pub struct App {
     pub(crate) handle: AppHandle,
@@ -151,7 +112,7 @@ pub struct App {
     update_dialog: AtomicBool,
     pub(crate) device: Mutex<Option<JoinHandle<()>>>,
     pub(crate) tray: Mutex<Option<TrayIcon>>,
-    shortcuts: Mutex<Vec<(Shortcut, Action)>>,
+    pub(crate) shortcuts: Mutex<Vec<(Shortcut, Action)>>,
     pub(crate) save_tx: mpsc::UnboundedSender<()>,
     /// Only one login check at a time: refresh tokens are single-use, two checks running
     /// together would make the second one fail and log the user out.
@@ -164,7 +125,7 @@ pub struct App {
     pub(crate) history_keys: tokio::sync::Mutex<()>,
 }
 
-type Shared = Arc<App>;
+pub(crate) type Shared = Arc<App>;
 
 impl App {
     pub fn settings(&self) -> Settings {
@@ -450,7 +411,7 @@ impl App {
         }
     }
 
-    fn system(&self, text: &str) {
+    pub(crate) fn system(&self, text: &str) {
         self.ctx.system(Platform::Twitch, text);
     }
 
@@ -460,78 +421,7 @@ impl App {
     // monitor's scaling, so with two monitors at 100 % and 150 % the overlay would come back
     // in the wrong place.
 
-    fn monitors(&self) -> Vec<Area> {
-        self.handle.available_monitors().map(|l| l.iter().map(Area::of).collect()).unwrap_or_default()
-    }
-
-    fn primary_area(&self) -> Area {
-        let primary = self.handle.primary_monitor().ok().flatten().map(|m| Area::of(&m));
-        primary
-            .or_else(|| self.monitors().first().copied())
-            .unwrap_or(Area { x: 0.0, y: 0.0, w: 1920.0, h: 1040.0, scale: 1.0 })
-    }
-
-    /// The monitor the middle of `b` is on.
-    fn area_for(&self, b: Bounds) -> Area {
-        let (cx, cy) = (f64::from(b.x) + f64::from(b.width) / 2.0, f64::from(b.y) + f64::from(b.height) / 2.0);
-        self.monitors().into_iter().find(|a| cx >= a.x && cx < a.x + a.w && cy >= a.y && cy < a.y + a.h).unwrap_or_else(|| self.primary_area())
-    }
-
-    /// Monitors for edge snapping: Windows' own list, else the one from the window library.
-    pub(crate) fn snap_screens(&self) -> Vec<snap::Screen> {
-        let live = snap::current_screens();
-        if !live.is_empty() {
-            return live;
-        }
-        let rect = |x: i32, y: i32, w: u32, h: u32| snap::Rect { left: x, top: y, right: x + w as i32, bottom: y + h as i32 };
-        let list = self.handle.available_monitors().unwrap_or_default();
-        list.iter()
-            .map(|m| {
-                let (p, s, wa) = (m.position(), m.size(), m.work_area());
-                snap::Screen { full: rect(p.x, p.y, s.width, s.height), work: rect(wa.position.x, wa.position.y, wa.size.width, wa.size.height), scale: m.scale_factor() }
-            })
-            .collect()
-    }
-
-    pub(crate) fn default_bounds(&self) -> Bounds {
-        default_bounds_in(self.primary_area())
-    }
-
-    /// Keep saved bounds usable when monitors changed since the last run.
-    fn visible_bounds(&self, b: Option<Bounds>) -> Bounds {
-        match b {
-            Some(b) if on_any_monitor(b, &self.monitors()) => b,
-            _ => self.default_bounds(),
-        }
-    }
-
-    fn overlay_bounds(&self) -> Bounds {
-        let Some(w) = self.win("overlay") else { return self.default_bounds() };
-        match (w.outer_position(), w.inner_size()) {
-            (Ok(p), Ok(s)) if s.width > 0 && s.height > 0 => Bounds { x: p.x, y: p.y, width: s.width, height: s.height },
-            _ => self.default_bounds(),
-        }
-    }
-
-    pub(crate) fn set_overlay_bounds(&self, b: Bounds) {
-        if let Some(w) = self.win("overlay") {
-            place_window(&w, b);
-        }
-        self.save_overlay_bounds(Some(b));
-    }
-
-    fn save_overlay_bounds(&self, b: Option<Bounds>) {
-        let b = b.unwrap_or_else(|| self.overlay_bounds());
-        // Windows parks minimised windows at -32000/-32000: never remember that.
-        if b.x <= -30_000 || b.y <= -30_000 {
-            return;
-        }
-        if self.settings().overlay.bounds != Some(b) {
-            self.update_settings(&json!({ "overlay": { "bounds": b } }));
-        }
-    }
-
-    fn overlay_visible(&self) -> bool {
+    pub(crate) fn overlay_visible(&self) -> bool {
         self.win("overlay").and_then(|w| w.is_visible().ok()).unwrap_or(false)
     }
 
@@ -543,13 +433,13 @@ impl App {
     }
 
     /// Show without taking the focus from the game; click-through unless in edit mode.
-    fn show_overlay(&self, w: &WebviewWindow) {
+    pub(crate) fn show_overlay(&self, w: &WebviewWindow) {
         Self::show_inactive(w);
         // (GTK can only set the input shape once the window exists on screen.)
         let _ = w.set_ignore_cursor_events(!self.ui.lock().edit_mode);
     }
 
-    fn set_overlay_visible(&self, visible: bool) {
+    pub(crate) fn set_overlay_visible(&self, visible: bool) {
         let Some(w) = self.win("overlay") else { return };
         if visible {
             self.show_overlay(&w);
@@ -629,7 +519,7 @@ impl App {
         place_window(&w, reply_bounds(ob, self.area_for(ob), height));
     }
 
-    fn open_reply(&self) {
+    pub(crate) fn open_reply(&self) {
         let Some(w) = self.win("reply") else { return };
         if self.ui.lock().reply_open {
             return self.close_reply(true);
@@ -733,148 +623,6 @@ impl App {
 
     // ------------------------------------------------------------------ hotkeys & tray
 
-    pub(crate) fn unregister_hotkeys(&self) {
-        let _ = self.handle.global_shortcut().unregister_all();
-    }
-
-    pub(crate) fn register_hotkeys(&self) -> Vec<BusyHotkey> {
-        self.end_history(false);
-        let gs = self.handle.global_shortcut();
-        let _ = gs.unregister_all();
-        let hk = self.settings().hotkeys;
-        let mut failed = vec![];
-        let mut list = vec![];
-        let keys = [("reply", &hk.reply, Action::Reply), ("toggleOverlay", &hk.toggle_overlay, Action::ToggleOverlay), ("editMode", &hk.edit_mode, Action::EditMode), ("history", &hk.history, Action::History)];
-        for (name, accel, action) in keys.into_iter().filter(|(_, a, _)| !a.is_empty()) {
-            match to_shortcut(accel) {
-                Some(sc) if gs.register(sc).is_ok() => list.push((sc, action)),
-                _ => failed.push(BusyHotkey { name: name.into(), accel: accel.clone() }),
-            }
-        }
-        *self.shortcuts.lock() = list;
-        failed
-    }
-
-    /// Tell the user in the overlay when a hotkey could not be registered.
-    fn report_hotkeys(&self, failed: &[BusyHotkey]) {
-        if failed.is_empty() {
-            return;
-        }
-        log::warn!("hotkeys already in use: {failed:?}");
-        let keys: Vec<&str> = failed.iter().map(|f| f.accel.as_str()).collect();
-        self.system(&t("hotkeys.busy", &[("keys", &keys.join(", "))]));
-    }
-
-    fn on_shortcut(self: &Arc<Self>, sc: &Shortcut) {
-        let action = self.shortcuts.lock().iter().find(|(s, _)| s == sc).map(|(_, a)| *a);
-        if let Some(a) = action {
-            self.act(a);
-        }
-    }
-
-    fn act(self: &Arc<Self>, action: Action) {
-        let (edit, history) = { let ui = self.ui.lock(); (ui.edit_mode, ui.history) };
-        match action {
-            Action::Reply => self.open_reply(),
-            Action::ToggleOverlay => self.set_overlay_visible(!self.overlay_visible()),
-            Action::EditMode => self.set_edit_mode(!edit),
-            Action::History if history => self.end_history(false),
-            Action::History => self.start_history(),
-            Action::HistoryKey(None) => self.end_history(false),
-            Action::HistoryKey(Some(s)) => {
-                self.emit(&Event::Scroll(s));
-                self.arm_history_timer();
-            }
-        }
-    }
-
-    // ------------------------------------------------------------------ chat history hotkey
-
-    /// Show the chat again over the game, faded messages too, without taking the focus:
-    /// the scroll keys are global hotkeys for as long as it is open.
-    fn start_history(self: &Arc<Self>) {
-        {
-            let ui = self.ui.lock();
-            if ui.history || ui.reply_open || ui.edit_mode {
-                return;
-            }
-        }
-        if !self.overlay_visible() || self.settings().custom_source.enabled {
-            return;
-        }
-        self.ui.lock().history = true;
-        self.sync_history_keys();
-        self.emit(&Event::History(History { active: true, keep_view: false }));
-        self.arm_history_timer();
-    }
-
-    /// Give the scroll keys back to the game. `keep_view`: the reply box takes over from here.
-    fn end_history(&self, keep_view: bool) {
-        {
-            let mut ui = self.ui.lock();
-            if !ui.history {
-                return;
-            }
-            ui.history = false;
-            ui.history_gen += 1;
-        }
-        self.sync_history_keys();
-        self.emit(&Event::History(History { active: false, keep_view }));
-    }
-
-    /// Register the scroll keys while the history is open, and only then. This runs apart
-    /// from the caller: it is often a hotkey, and hotkeys can't be (un)registered from within
-    /// one (the hotkey thread would wait for itself).
-    fn sync_history_keys(&self) {
-        let Some(me) = self.handle.try_state::<Shared>().map(|s| Arc::clone(s.inner())) else { return };
-        tauri::async_runtime::spawn(async move {
-            let _one_at_a_time = me.history_keys.lock().await;
-            let want = me.ui.lock().history;
-            let is_key = |a: &Action| matches!(a, Action::HistoryKey(_));
-            let has = me.shortcuts.lock().iter().any(|(_, a)| is_key(a));
-            let gs = me.handle.global_shortcut();
-            if want && !has {
-                // (A key another program holds is left out; the others still work.)
-                let added: Vec<_> = HISTORY_KEYS
-                    .into_iter()
-                    .filter_map(|(accel, s)| to_shortcut(accel).filter(|sc| gs.register(*sc).is_ok()).map(|sc| (sc, Action::HistoryKey(s))))
-                    .collect();
-                me.shortcuts.lock().extend(added);
-            } else if !want && has {
-                let gone: Vec<Shortcut> = {
-                    let mut list = me.shortcuts.lock();
-                    let gone = list.iter().filter(|(_, a)| is_key(a)).map(|(sc, _)| *sc).collect();
-                    list.retain(|(_, a)| !is_key(a));
-                    gone
-                };
-                for sc in gone {
-                    let _ = gs.unregister(sc);
-                }
-            }
-        });
-    }
-
-    /// Close the history once its keys rest for a while.
-    fn arm_history_timer(self: &Arc<Self>) {
-        let gen = {
-            let mut ui = self.ui.lock();
-            ui.history_gen += 1;
-            ui.history_gen
-        };
-        let me = Arc::downgrade(self);
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(HISTORY_IDLE).await;
-            let Some(me) = me.upgrade() else { return };
-            let idle = {
-                let ui = me.ui.lock();
-                ui.history && ui.history_gen == gen
-            };
-            if idle {
-                me.end_history(false);
-            }
-        });
-    }
-
     fn status_line(&self) -> String {
         let p = self.hub.status.lock().clone();
         let on: Vec<String> = p.iter().filter(|(_, s)| s.state != SourceState::Off).map(|(p, s)| format!("{}: {}", p.name(), t(&format!("state.{}", s.state.key()), &[]))).collect();
@@ -885,7 +633,7 @@ impl App {
         }
     }
 
-    fn build_menu(&self) -> tauri::Result<Menu<tauri::Wry>> {
+    pub(crate) fn build_menu(&self) -> tauri::Result<Menu<tauri::Wry>> {
         let h = &self.handle;
         let item = |id: &str, text: String, enabled: bool| MenuItem::with_id(h, id, text, enabled, None::<&str>);
         let entry = |id: &str| item(id, t(&format!("tray.{id}"), &[]), true);
@@ -1006,7 +754,7 @@ impl App {
         let _ = tray.set_tooltip(Some(format!("Immersive Chat – {}", self.status_line())));
     }
 
-    fn on_menu(self: &Arc<Self>, id: &str) {
+    pub(crate) fn on_menu(self: &Arc<Self>, id: &str) {
         match id {
             "update" => self.offer_update(true),
             "reply" => self.act(Action::Reply),
@@ -1051,89 +799,6 @@ impl App {
         lines.join("\n")
     }
 }
-
-/// First start: right edge of the main monitor, vertically centred.
-fn default_bounds_in(a: Area) -> Bounds {
-    let width = (380.0 * a.scale).round().min(a.w);
-    let height = (520.0 * a.scale).min(a.h * 0.55).round();
-    let x = (a.x + a.w - width - 24.0 * a.scale).max(a.x);
-    Bounds { x: x.round() as i32, y: (a.y + (a.h - height) / 2.0).round() as i32, width: width as u32, height: height as u32 }
-}
-
-/// True when enough of the overlay is on some monitor to see and grab it: a strip of its top
-/// bar (where it is dragged in edit mode) must be on screen.
-fn on_any_monitor(b: Bounds, monitors: &[Area]) -> bool {
-    let (bx, by, bw) = (f64::from(b.x), f64::from(b.y), f64::from(b.width));
-    monitors.iter().any(|a| bx + bw > a.x + 60.0 && bx < a.x + a.w - 60.0 && by + 40.0 > a.y && by < a.y + a.h - 40.0)
-}
-
-/// Where the reply box goes for an overlay at `ob` on monitor `a`: below the overlay, above
-/// it when there is no room, and always fully on that monitor. `height` is in scaled pixels.
-fn reply_bounds(ob: Bounds, a: Area, height: f64) -> Bounds {
-    let width = f64::from(ob.width).clamp(REPLY_WIDTH_MIN * a.scale, REPLY_WIDTH_MAX * a.scale).min(a.w).round();
-    let h = (height * a.scale).round().min(a.h);
-    let gap = (6.0 * a.scale).round();
-    let bottom = f64::from(ob.y) + f64::from(ob.height);
-    let x = f64::from(ob.x).min(a.x + a.w - width).max(a.x);
-    let y = if a.y + a.h - bottom >= h + gap { bottom + gap } else { f64::from(ob.y) - h - gap };
-    let y = y.min(a.y + a.h - h).max(a.y);
-    Bounds { x: x.round() as i32, y: y.round() as i32, width: width as u32, height: h as u32 }
-}
-
-/// Move first, then size: moving to a monitor with another scaling makes Windows rescale
-/// the window, and the size set afterwards is the one that counts.
-fn place_window(w: &WebviewWindow, b: Bounds) {
-    let _ = w.set_position(tauri::PhysicalPosition::new(b.x, b.y));
-    let _ = w.set_size(tauri::PhysicalSize::new(b.width, b.height));
-}
-
-/// A link for the browser: https on one of the sites the app itself links to.
-fn safe_link(raw: &str) -> Option<url::Url> {
-    let u = url::Url::parse(raw).ok()?;
-    let host = u.host_str()?;
-    let known = ["twitch.tv", "github.com", "youtube.com", "kick.com", "chzzk.naver.com", "sooplive.co.kr", "bilibili.com", "discord.com"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")));
-    (u.scheme() == "https" && known).then_some(u)
-}
-
-/// The "new issue" link for a bug report. Windows cannot open very long links, so the
-/// diagnostics are cut from the top (oldest log lines first) until it fits.
-pub(crate) fn issue_link(title: &str, text: &str, diagnostics: &str) -> String {
-    let enc = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
-    let title: String = title.chars().take(120).collect();
-    let mut text: String = text.chars().take(1500).collect();
-    let mut lines: Vec<&str> = diagnostics.lines().collect();
-    loop {
-        let body = if lines.is_empty() { text.clone() } else { format!("{text}\n\n<details><summary>Diagnostics</summary>\n\n```\n{}\n```\n</details>", lines.join("\n")) };
-        let link = format!("https://github.com/{REPO}/issues/new?title={}&body={}", enc(&title), enc(&body));
-        if link.len() <= MAX_LINK {
-            return link;
-        }
-        if lines.len() > 5 {
-            lines.remove(5); // keep the five summary lines, drop the oldest log line
-        } else if !lines.is_empty() {
-            lines.clear();
-        } else if text.chars().count() > 20 {
-            text = text.chars().take(text.chars().count() * 3 / 4).collect();
-        } else {
-            return link;
-        }
-    }
-}
-
-/// Settings use Electron-style accelerators ("Control+Shift+Enter", "num5", "Plus").
-pub fn to_shortcut(accel: &str) -> Option<Shortcut> {
-    let mapped: Vec<String> = accel
-        .split('+')
-        .filter(|k| !k.is_empty())
-        .map(|k| match k {
-            "Plus" => "NumpadAdd".to_string(),
-            "CommandOrControl" | "CmdOrCtrl" => "Control".to_string(),
-            k => k.to_string(),
-        })
-        .collect();
-    mapped.join("+").parse().ok()
-}
-
 
 /// Kick sits behind Cloudflare. When the plain request is refused, load the URL in a hidden
 /// browser window (which passes the check like a normal browser) and read the JSON from it.
@@ -1181,115 +846,6 @@ fn browser_json(handle: AppHandle) -> BrowserJson {
             }
         })
     })
-}
-
-/// A see-through, frameless window that stays on top and out of the taskbar.
-fn floating<'a>(app: &'a App, label: &str, title: &str, hide_from_capture: bool) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
-    WebviewWindowBuilder::new(&app.handle, label, WebviewUrl::App(format!("{label}.html").into()))
-        .title(title)
-        .transparent(true)
-        .decorations(false)
-        .shadow(false)
-        .resizable(false)
-        .maximizable(false)
-        .minimizable(false)
-        .skip_taskbar(true)
-        .always_on_top(true)
-        .visible_on_all_workspaces(true)
-        .focused(false)
-        .visible(false)
-        .content_protected(hide_from_capture)
-}
-
-fn build_windows(app: &Shared) -> tauri::Result<()> {
-    let s = app.settings();
-    let b = app.visible_bounds(s.overlay.bounds);
-    let scale = app.area_for(b).scale.max(0.5);
-    let overlay = floating(app, "overlay", "Immersive Chat Overlay", s.general.hide_from_capture)
-        .focusable(false)
-        // Rough size for the first frame; `place_window` then sets the exact pixels.
-        .inner_size(f64::from(b.width) / scale, f64::from(b.height) / scale)
-        .build()?;
-    place_window(&overlay, b);
-    // Stick to the monitor borders while it is dragged in edit mode.
-    snap::install(focus::hwnd_of(&overlay));
-    if cfg!(windows) {
-        let _ = overlay.set_ignore_cursor_events(true);
-    }
-    {
-        let me = Arc::clone(app);
-        overlay.on_window_event(move |e| {
-            // Only what the user does in edit mode is remembered. Windows also moves windows on
-            // its own (monitor unplugged, resolution changed), and that must not overwrite it.
-            if let WindowEvent::Moved(_) | WindowEvent::Resized(_) = e {
-                if me.ui.lock().edit_mode {
-                    me.save_overlay_bounds(None);
-                }
-            }
-            // Alt+F4 in edit mode would destroy the overlay until the next start: it only
-            // ends edit mode.
-            if let WindowEvent::CloseRequested { api, .. } = e {
-                api.prevent_close();
-                if me.ui.lock().edit_mode {
-                    me.set_edit_mode(false);
-                }
-            }
-        });
-    }
-    if s.overlay.visible {
-        // Give the page a moment to paint so it doesn't flash white.
-        let me = Arc::clone(app);
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(400)).await;
-            let h = me.handle.clone();
-            let _ = h.run_on_main_thread(move || {
-                if let Some(w) = me.win("overlay") {
-                    me.show_overlay(&w);
-                }
-                me.update_tray();
-            });
-        });
-    }
-
-    let reply = floating(app, "reply", "Immersive Chat Reply", s.general.hide_from_capture)
-        .inner_size(REPLY_WIDTH_MIN, 120.0)
-        .build()?;
-    let me = Arc::clone(app);
-    reply.on_window_event(move |e| {
-        // Clicking back into the game closes the box without stealing focus again.
-        if let WindowEvent::Focused(false) = e {
-            if me.ui.lock().reply_open {
-                me.close_reply(false);
-            }
-        }
-        // Alt+F4 while typing closes the box like Esc; the window itself stays for next time.
-        if let WindowEvent::CloseRequested { api, .. } = e {
-            api.prevent_close();
-            me.close_reply(true);
-        }
-    });
-    Ok(())
-}
-
-fn build_tray(app: &Shared) -> tauri::Result<()> {
-    let menu = app.build_menu()?;
-    let me = Arc::clone(app);
-    let me2 = Arc::clone(app);
-    let mut b = TrayIconBuilder::with_id("main")
-        .menu(&menu)
-        .tooltip("Immersive Chat")
-        .show_menu_on_left_click(false)
-        .on_menu_event(move |_, ev| me.on_menu(ev.id().as_ref()))
-        .on_tray_icon_event(move |_, ev| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
-                me2.open_settings(None);
-            }
-        });
-    if let Some(icon) = app.handle.default_window_icon() {
-        b = b.icon(icon.clone());
-    }
-    *app.tray.lock() = Some(b.build(&app.handle)?);
-    Ok(())
 }
 
 /// Routes events from the chat sources to the hub and the pages.
@@ -1422,22 +978,6 @@ pub fn run() {
             let _ = handle.global_shortcut().unregister_all();
         }
     });
-}
-
-fn on_hotkey(app: &AppHandle, sc: &Shortcut, ev: tauri_plugin_global_shortcut::ShortcutEvent) {
-    if ev.state() != ShortcutState::Pressed {
-        return;
-    }
-    let Some(a) = app.try_state::<Shared>().map(|s| Arc::clone(s.inner())) else { return };
-    // On Windows hotkeys already arrive on the main thread. Elsewhere they come on the hotkey
-    // thread, which must not wait for the main thread: that one may be waiting for it, to
-    // (un)register the chat history keys.
-    if cfg!(windows) {
-        a.on_shortcut(sc);
-    } else {
-        let sc = *sc;
-        let _ = app.run_on_main_thread(move || a.on_shortcut(&sc));
-    }
 }
 
 fn setup(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
@@ -1648,88 +1188,5 @@ async fn update_loop(me: Shared) {
             });
         }
         tokio::time::sleep(Duration::from_secs(wait)).await;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn accelerators() {
-        assert!(super::to_shortcut("Control+Shift+Enter").is_some());
-        assert!(super::to_shortcut("Alt+num5").is_some());
-        assert!(super::to_shortcut("Control+Plus").is_some());
-        assert!(super::to_shortcut("F9").is_some());
-        assert!(super::to_shortcut("Control+Nope").is_none());
-        for (accel, _) in super::HISTORY_KEYS {
-            assert!(super::to_shortcut(accel).is_some(), "{accel}");
-        }
-    }
-
-    use super::{default_bounds_in, issue_link, on_any_monitor, reply_bounds, safe_link, Area, MAX_LINK};
-    use crate::settings::Bounds;
-
-    const FHD: Area = Area { x: 0.0, y: 0.0, w: 1920.0, h: 1040.0, scale: 1.0 };
-    /// A 4K monitor at 150 % to the left of the main one.
-    const UHD_LEFT: Area = Area { x: -3840.0, y: 0.0, w: 3840.0, h: 2100.0, scale: 1.5 };
-
-    #[test]
-    fn first_start_position() {
-        let b = default_bounds_in(FHD);
-        assert_eq!((b.width, b.height), (380, 520));
-        assert_eq!(b.x, 1920 - 380 - 24);
-        let big = default_bounds_in(UHD_LEFT);
-        assert_eq!(big.width, 570); // 380 scaled by 150 %
-        assert!(on_any_monitor(big, &[UHD_LEFT]));
-    }
-
-    #[test]
-    fn saved_position_is_only_used_when_visible() {
-        let saved = Bounds { x: -3000, y: 300, width: 500, height: 700 };
-        assert!(on_any_monitor(saved, &[FHD, UHD_LEFT]));
-        assert!(!on_any_monitor(saved, &[FHD])); // second monitor unplugged
-        assert!(!on_any_monitor(Bounds { x: 1900, y: 100, width: 400, height: 500 }, &[FHD]));
-        // Placed partly past the left edge (Shift while dragging): still visible, so it is kept.
-        assert!(on_any_monitor(Bounds { x: -150, y: 100, width: 400, height: 500 }, &[FHD]));
-        assert!(!on_any_monitor(Bounds { x: -380, y: 100, width: 400, height: 500 }, &[FHD]));
-        assert!(!on_any_monitor(Bounds { x: 100, y: 1030, width: 400, height: 500 }, &[FHD]));
-    }
-
-    #[test]
-    fn reply_box_stays_on_the_overlay_monitor() {
-        // Room below: directly under the overlay, at least the minimum width.
-        let r = reply_bounds(Bounds { x: 1500, y: 100, width: 380, height: 500 }, FHD, 120.0);
-        assert_eq!((r.x, r.y, r.width, r.height), (1500, 606, 400, 120));
-        // Overlay reaches the bottom: above it.
-        let r = reply_bounds(Bounds { x: 1500, y: 500, width: 380, height: 540 }, FHD, 120.0);
-        assert_eq!(r.y, 500 - 120 - 6);
-        // Scaled monitor: sizes grow with the scaling and stay inside the monitor.
-        let r = reply_bounds(Bounds { x: -400, y: 100, width: 380, height: 500 }, UHD_LEFT, 120.0);
-        assert_eq!((r.width, r.height), (600, 180));
-        assert_eq!(r.x + r.width as i32, 0);
-    }
-
-    #[test]
-    fn links_for_the_browser() {
-        assert!(safe_link("https://github.com/snaketech-tu/immersive-chat/releases/tag/v1").is_some());
-        assert!(safe_link("https://dev.twitch.tv/console/apps/create").is_some());
-        assert!(safe_link("http://github.com/x").is_none());
-        assert!(safe_link("https://github.com.evil.example/x").is_none());
-        assert!(safe_link("file:///C:/Windows/System32/calc.exe").is_none());
-        assert!(safe_link("javascript:alert(1)").is_none());
-    }
-
-    #[test]
-    fn bug_report_link_fits_windows() {
-        let log: Vec<String> = (0..40).map(|i| format!("12:00:{i:02} WARN  something went wrong with a rather long line #{i}")).collect();
-        let diag = format!("Immersive Chat 0.2.0\nTwitch: connected\nYouTube: off\nKick: off\nCapture protection: true\n--- Log ---\n{}", log.join("\n"));
-        let link = issue_link("Overlay ist weg", "Was ist passiert?\nNichts mehr zu sehen.", &diag);
-        assert!(link.len() <= MAX_LINK, "{}", link.len());
-        assert!(link.starts_with("https://github.com/snaketech-tu/immersive-chat/issues/new?title=Overlay"));
-        assert!(link.contains("Immersive+Chat+0.2.0"), "summary lines are kept");
-        assert!(link.contains("%2339"), "newest log line is kept");
-        assert!(!link.contains("%230%0A"), "oldest log line is dropped first");
-        // Even an endless description still gives a link that opens.
-        assert!(issue_link("t", &"äö ".repeat(5000), &diag).len() <= MAX_LINK);
-        assert!(!issue_link("t", "short", "").contains("Diagnostics"));
     }
 }
