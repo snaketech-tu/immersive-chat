@@ -17,7 +17,7 @@
     "build:ui": "tsc",
     "lint": "tsc --noEmit && eslint && knip && jscpd",
     "icons": "tauri icon src-tauri/icons/source.png",
-    "test": "cargo test --manifest-path src-tauri/Cargo.toml"
+    "test": "cd src-tauri && cargo test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

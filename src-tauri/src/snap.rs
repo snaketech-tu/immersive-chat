@@ -144,10 +144,10 @@ mod imp {
     unsafe extern "system" fn collect(m: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
         let out = &mut *(data.0 as *mut Vec<Screen>);
         let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        if GetMonitorInfoW(m, &mut mi).as_bool() {
+        if GetMonitorInfoW(m, &raw mut mi).as_bool() {
             let (mut dx, mut dy) = (96u32, 96u32);
-            let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
-            out.push(Screen { full: rect(mi.rcMonitor), work: rect(mi.rcWork), scale: dx as f64 / 96.0 });
+            let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &raw mut dx, &raw mut dy);
+            out.push(Screen { full: rect(mi.rcMonitor), work: rect(mi.rcWork), scale: f64::from(dx) / 96.0 });
         }
         true.into()
     }
@@ -156,18 +156,18 @@ mod imp {
     fn screens() -> Vec<Screen> {
         let mut out: Vec<Screen> = Vec::new();
         unsafe {
-            let _ = EnumDisplayMonitors(None, None, Some(collect), LPARAM(&mut out as *mut _ as isize));
+            let _ = EnumDisplayMonitors(None, None, Some(collect), LPARAM(&raw mut out as isize));
         }
         out
     }
 
     fn cursor() -> Option<POINT> {
         let mut p = POINT::default();
-        unsafe { GetCursorPos(&mut p).ok().map(|_| p) }
+        unsafe { GetCursorPos(&raw mut p).ok().map(|()| p) }
     }
 
     pub fn bypass() -> bool {
-        unsafe { GetKeyState(VK_SHIFT.0 as i32) < 0 }
+        unsafe { GetKeyState(i32::from(VK_SHIFT.0)) < 0 }
     }
 
     /// WM_MOVING hands over the rectangle Windows is about to use while the window is being
@@ -181,7 +181,7 @@ mod imp {
         match msg {
             WM_ENTERSIZEMOVE => {
                 let mut r = RECT::default();
-                let start = match (GetWindowRect(hwnd, &mut r).is_ok(), cursor()) {
+                let start = match (GetWindowRect(hwnd, &raw mut r).is_ok(), cursor()) {
                     (true, Some(mouse)) => Some(Drag { rect: rect(r), mouse }),
                     _ => None,
                 };
