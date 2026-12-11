@@ -17,7 +17,7 @@
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-macOS-universal.dmg"><img src="https://img.shields.io/badge/macOS-7c3aed?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="下载 macOS 版"></a>
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Linux-x86_64.AppImage"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="下载 Linux 版"></a>
 
-在 Windows 和 macOS 上，叠加层不会出现在你的直播、录像或截图中。<br>
+在 Windows 上（以及 macOS 14 及更早版本），叠加层不会出现在你的直播、录像或截图中。<br>
 按下快捷键即可在游戏中回复：输入、按 Enter，马上回到游戏（Windows 上自动回到游戏）。**无需 Alt-Tab。**<br>
 非常轻量：Windows 安装包不到 **3 MB**，应用使用系统自带的 WebView，而不是自带一整个浏览器。
 
@@ -30,7 +30,7 @@
 | | Immersive Chat | 用手机看聊天 | 第二台显示器 | 其他叠加层应用 |
 | --- | --- | --- | --- | --- |
 | 只用一台显示器 | ✅ 直接在游戏上方 | ⚠️ 视线要离开屏幕 | ❌ 需要第二块屏幕 | ✅ 通常可以 |
-| 直播中看不到 | ✅ Windows 和 macOS | ✅ 不在画面中 | ✅ 只要只采集游戏画面 | ⚠️ 取决于应用 |
+| 直播中看不到 | ✅ Windows · ⚠️ macOS 14 及更早 | ✅ 不在画面中 | ✅ 只要只采集游戏画面 | ⚠️ 取决于应用 |
 | 不用 Alt-Tab 就能回复 | ✅ 一个快捷键，然后 <kbd>Enter</kbd> | ⚠️ 手要离开操作 | ❌ 要点过去或 Alt-Tab | ❌ 通常只读 |
 | 多个平台合在一个列表 | ✅ 7 个平台 | ❌ 每个平台一个应用 | ⚠️ 取决于工具 | ❌ 通常只有 Twitch |
 | 在游戏中管理聊天 | ✅ AutoMod、<code>/ban</code>、<code>/timeout</code> | ⚠️ 在各平台的应用里 | ⚠️ 要离开游戏 | ❌ 通常不行 |
@@ -54,7 +54,7 @@
   <tr>
     <td valign="top">
       <b>直播中不可见</b><br>
-      在 Windows 和 macOS 上对 OBS、Discord 和录像隐藏。如果你确实想捕获它，也可以关闭此功能。
+      在 Windows 上（以及 macOS 14 及更早版本）对 OBS、Discord 和录像隐藏。如果你确实想捕获它，也可以关闭此功能。
     </td>
     <td width="50%" valign="top">
       <b>无需 Alt-Tab 即可回复</b><br>
@@ -124,7 +124,7 @@
 | **Linux** (x64) | [**AppImage**](https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Linux-x86_64.AppImage) · [.deb / .rpm](https://github.com/snaketech-tu/immersive-chat/releases/latest) | 为 AppImage 添加可执行权限（`chmod +x`）后运行，或安装 `.deb` / `.rpm` 软件包。 |
 
 > [!IMPORTANT]
-> **Windows** 支持全部功能。**macOS：** 发送回复后请点击游戏窗口回到游戏（Windows 会自动完成），且没有边缘吸附。**Linux：** 无法对屏幕捕获隐藏叠加层，所以 OBS 会显示它；请对游戏使用窗口捕获，而不是显示器捕获。
+> **Windows** 支持全部功能。**macOS：** 发送回复后请点击游戏窗口回到游戏（Windows 会自动完成），且没有边缘吸附。从 macOS 15 起，Apple 不再允许应用对屏幕捕获隐藏，所以 OBS 的“macOS 屏幕采集”会显示叠加层：请只采集游戏窗口。**Linux（实验性）：** 无法对屏幕捕获隐藏叠加层，请对游戏使用窗口捕获。快捷键和置顶需要 X11；在 Wayland 桌面上应用会自动通过 XWayland 运行，当 X11 窗口（大多数游戏，包括 Proton）处于焦点时快捷键有效。
 
 ## 快速上手
 
@@ -202,7 +202,9 @@
 - 频道积分兑换只会在你自己的频道中显示（Twitch 的规定）。
 - 被 AutoMod 拦截的消息会显示在主播和房管的悬浮窗中，可在回复框中允许或拒绝（<kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>D</kbd>）。主播和房管还可以在回复框中输入 `/ban`、`/timeout`、`/unban` 和 `/clear`。从旧版本更新后，请退出 Twitch 并重新登录一次，以授予新权限。
 - **macOS 和 Linux：** 发送回复后，请点击游戏窗口回到游戏（在 Windows 上会自动恢复焦点）。边缘吸附仅在 Windows 上可用。
-- **Linux：** 在 Linux 上无法对屏幕捕获隐藏叠加层，因此它会出现在 OBS 中。
+- **macOS 15 及更新版本：** Apple 取消了应用对屏幕捕获隐藏的方式，所以 OBS 的“macOS 屏幕采集”和显示器采集会显示叠加层。请在 OBS 中只采集游戏窗口。（macOS 14 及更早版本仍会隐藏。）
+- **Linux（实验性）：** 无法对屏幕捕获隐藏叠加层，因此它会出现在 OBS 中。全局快捷键和置顶只适用于 X11 窗口：在 Wayland 桌面上应用会自动通过 XWayland 运行（除非你设置了 `GDK_BACKEND`），当 X11 窗口处于焦点时快捷键有效，包括大多数游戏以及通过 Proton 或 Wine 运行的程序。
+- **非官方接口：** YouTube、Kick、CHZZK、SOOP 和哔哩哔哩没有提供可用的官方接口，所以 Immersive Chat 以它们网站自身的方式读取聊天。网站变更时，该平台可能在下次更新前无法使用（每日自动检查会很快发现）。YouTube 回复通过你在应用内的 YouTube 登录发送，就像在 youtube.com 上输入一样。这不是官方接口，是否在你的账号上使用由你决定。
 - 发现了问题？使用 **设置 → 帮助 → 报告问题**，它会为你收集诊断信息。
 
 ## 开发者

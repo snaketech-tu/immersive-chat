@@ -213,6 +213,8 @@
  "settings.general.reset": "Reset position",
  "settings.general.hideFromCapture": "Hide from stream and recordings (OBS, Discord, screenshots)",
  "settings.general.hideFromCaptureHint": "Only you can see the overlay. Turn this off if you want to show the chat in OBS with a window capture, like Ghost Chat.",
+ "platform.captureMac": "On macOS 15 and newer, OBS's “macOS Screen Capture” can still see the overlay: Apple no longer lets apps hide from it. In OBS, capture only the game window.",
+ "platform.captureLinux": "On Linux the overlay can't be hidden from screen capture: a display capture in OBS shows it. In OBS, capture only the game window.",
  "settings.general.opacity": "Opacity",
  "settings.general.maxMessages": "Maximum messages",
  "settings.general.display": "Display",

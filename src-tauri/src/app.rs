@@ -1399,8 +1399,23 @@ fn spawn_saver(app: std::sync::Weak<App>, mut rx: mpsc::UnboundedReceiver<()>) {
     });
 }
 
+/// On a Wayland desktop, run under XWayland unless the user chose a backend: global hotkeys
+/// and "always on top" only exist for X11 windows (native Wayland has neither for apps).
+/// Must run first in `main`, before any thread starts (setting the environment is not thread-safe).
+pub fn prefer_x11() {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("DISPLAY").is_some() && std::env::var_os("GDK_BACKEND").is_none() {
+        std::env::set_var("GDK_BACKEND", "x11");
+    }
+}
+
 pub fn run() {
     crate::logbuf::install();
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        let backend = std::env::var("GDK_BACKEND").unwrap_or_default();
+        log::info!("Wayland session, GDK backend: {}", if backend.is_empty() { "wayland (no XWayland: no global hotkeys, no always-on-top)" } else { &backend });
+    }
     // Lets the sources use tokio::spawn from any thread, including the UI thread.
     let tauri::async_runtime::RuntimeHandle::Tokio(rt) = tauri::async_runtime::handle();
     let _guard = rt.enter();

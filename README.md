@@ -27,7 +27,7 @@ Your chat sits right on top of your game and only you can see it. Read Twitch, Y
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Linux-x86_64.AppImage"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Download for Linux"></a>
 
 <sub>Free and open source · under 3 MB on Windows · updates itself · <a href="https://snaketech-tu.github.io/immersive-chat/">Website</a></sub><br>
-<sub>Windows gets every feature. On macOS you click back into the game after replying; on Linux the overlay <b>can</b> be seen by OBS. <a href="#download">Details</a></sub>
+<sub>Windows gets every feature. On macOS you click back into the game after replying, and from macOS 15 on OBS's screen capture can see the overlay; on Linux OBS always can. <a href="#download">Details</a></sub>
 
 </div>
 
@@ -37,7 +37,7 @@ Your chat sits right on top of your game and only you can see it. Read Twitch, Y
   <tr>
     <td width="33%" valign="top">
       <h3>Invisible to your stream</h3>
-      Hidden from OBS, Discord, recordings and screenshots on Windows and macOS. Your viewers see the game, you see the chat.
+      Hidden from OBS, Discord, recordings and screenshots on Windows (and on macOS up to version 14). Your viewers see the game, you see the chat.
     </td>
     <td width="33%" valign="top">
       <h3>Reply without Alt-Tab</h3>
@@ -62,7 +62,7 @@ Your chat sits right on top of your game and only you can see it. Read Twitch, Y
 | | Immersive Chat | Chat on your phone | A second monitor | Other overlay apps |
 | --- | --- | --- | --- | --- |
 | Works with one monitor | ✅ On top of the game | ⚠️ Eyes leave the screen | ❌ Needs a second screen | ✅ Usually |
-| Hidden from your stream | ✅ Windows and macOS | ✅ Off-screen | ✅ If you only capture the game | ⚠️ Depends on the app |
+| Hidden from your stream | ✅ Windows · ⚠️ macOS up to 14 | ✅ Off-screen | ✅ If you only capture the game | ⚠️ Depends on the app |
 | Reply without Alt-Tab | ✅ One hotkey, then <kbd>Enter</kbd> | ⚠️ Hands off the controls | ❌ Click or Alt-Tab over | ❌ Usually read-only |
 | Several platforms in one list | ✅ 7 platforms | ❌ One app each | ⚠️ Depends on the tool | ❌ Usually Twitch only |
 | Moderate from the game | ✅ AutoMod, <code>/ban</code>, <code>/timeout</code> | ⚠️ In each platform's app | ⚠️ You leave the game | ❌ Usually not |
@@ -128,7 +128,7 @@ Your chat sits right on top of your game and only you can see it. Read Twitch, Y
 When a new version is out, the app asks whether to install it. All files are on the [Releases](https://github.com/snaketech-tu/immersive-chat/releases/latest) page.
 
 > [!IMPORTANT]
-> **Windows** gets every feature. **macOS**: after sending a reply, click back into your game (Windows does that for you), and there's no edge snapping. **Linux**: the overlay **can't** be hidden from screen capture, so OBS will show it; use a window capture of the game instead of a display capture.
+> **Windows** gets every feature. **macOS**: after sending a reply, click back into your game (Windows does that for you), and there's no edge snapping. From macOS 15 on, Apple no longer lets apps hide from screen capture, so OBS's *macOS Screen Capture* shows the overlay: capture only the game window. **Linux** (experimental): the overlay **can't** be hidden from screen capture, so use a window capture of the game. The hotkeys and staying on top need X11; on a Wayland desktop the app starts under XWayland by itself, and the hotkeys work while an X11 window (most games, including Proton) has the focus.
 
 ## Quick start
 
@@ -206,6 +206,8 @@ All hotkeys can be changed in the settings, also to a single key like <kbd>F9</k
 
 Replying works for Twitch, YouTube and Discord. Kick, CHZZK, SOOP and Bilibili are read-only. To reply on Twitch, log in once with one click; the login happens on twitch.tv. To reply on YouTube, log in to YouTube once in the settings (YouTube page). YouTube allows 200 characters per message and has no reply threads, so a reply starts with @name.
 
+YouTube, Kick, CHZZK, SOOP and Bilibili offer no official API for this, so Immersive Chat reads their chat the way their own websites do. When a site changes, that platform can stop working until the next update (a daily check here notices it quickly). Replies to YouTube are sent through your YouTube login inside the app, as if you typed them on youtube.com. That is not an official API, so it is up to you whether to use it with your account.
+
 While the reply box is open the game briefly loses focus. Some games pause or show the cursor then.
 </details>
 
@@ -239,7 +241,11 @@ Channel point redemptions only show for your own channel (a Twitch rule).
 <summary><b>macOS and Linux</b></summary>
 <br>
 
-After sending a reply, click back into your game (on Windows it gets the focus back by itself). Edge snapping is Windows-only. On Linux, hiding the overlay from screen capture isn't possible, so it will show up in OBS.
+After sending a reply, click back into your game (on Windows it gets the focus back by itself). Edge snapping is Windows-only.
+
+**macOS 15 and newer:** Apple removed the way apps hide from screen capture, so OBS's *macOS Screen Capture* and display capture show the overlay. Capture only the game window in OBS. (Up to macOS 14 the overlay stays hidden.)
+
+**Linux** is experimental. Hiding the overlay from screen capture isn't possible, so it will show up in OBS. Global hotkeys and "always on top" only exist for X11 windows: on a Wayland desktop the app runs under XWayland by itself (unless you set `GDK_BACKEND`), and the hotkeys reach it while an X11 window has the focus, which includes most games and everything run through Proton or Wine.
 </details>
 
 <details>

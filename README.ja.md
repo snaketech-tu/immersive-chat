@@ -17,7 +17,7 @@
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-macOS-universal.dmg"><img src="https://img.shields.io/badge/macOS-7c3aed?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="macOS 版をダウンロード"></a>
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Linux-x86_64.AppImage"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Linux 版をダウンロード"></a>
 
-Windows と macOS では、オーバーレイは配信、録画、スクリーンショットに映りません。<br>
+Windows（と macOS 14 以前）では、オーバーレイは配信、録画、スクリーンショットに映りません。<br>
 ホットキーを押せば、ゲームを離れずに返信できます。入力して Enter を押せば、すぐにゲームに戻ります（Windows では自動）。**Alt-Tab は不要です。**<br>
 とても軽量：Windows 版のダウンロードは **3 MB** 未満。ブラウザーを丸ごと同梱せず、システムに組み込まれた WebView を使います。
 
@@ -30,7 +30,7 @@ Windows と macOS では、オーバーレイは配信、録画、スクリー�
 | | Immersive Chat | スマホでチャットを見る | セカンドモニター | ほかのオーバーレイアプリ |
 | --- | --- | --- | --- | --- |
 | モニター 1 枚で使える | ✅ ゲームの上に表示 | ⚠️ 視線が画面から離れる | ❌ 2 枚目の画面が必要 | ✅ たいてい可能 |
-| 配信に映らない | ✅ Windows と macOS | ✅ 画面の外 | ✅ ゲーム画面だけを取り込むなら | ⚠️ アプリによる |
+| 配信に映らない | ✅ Windows · ⚠️ macOS 14 以前 | ✅ 画面の外 | ✅ ゲーム画面だけを取り込むなら | ⚠️ アプリによる |
 | Alt-Tab なしで返信 | ✅ ホットキーと <kbd>Enter</kbd> | ⚠️ 操作から手が離れる | ❌ クリックか Alt-Tab が必要 | ❌ たいてい閲覧のみ |
 | 複数プラットフォームを 1 つのリストに | ✅ 7 つ | ❌ プラットフォームごとにアプリ | ⚠️ ツールによる | ❌ たいてい Twitch のみ |
 | ゲーム中にモデレーション | ✅ AutoMod、<code>/ban</code>、<code>/timeout</code> | ⚠️ 各プラットフォームのアプリで | ⚠️ ゲームを離れる | ❌ たいてい不可 |
@@ -54,7 +54,7 @@ Windows と macOS では、オーバーレイは配信、録画、スクリー�
   <tr>
     <td valign="top">
       <b>配信には映らない</b><br>
-      Windows と macOS では OBS、Discord、録画から隠れます。キャプチャしたい場合はオフにできます。
+      Windows（と macOS 14 以前）では OBS、Discord、録画から隠れます。キャプチャしたい場合はオフにできます。
     </td>
     <td width="50%" valign="top">
       <b>Alt-Tab なしで返信</b><br>
@@ -124,7 +124,7 @@ Windows と macOS では、オーバーレイは配信、録画、スクリー�
 | **Linux** (x64) | [**AppImage**](https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Linux-x86_64.AppImage) · [.deb / .rpm](https://github.com/snaketech-tu/immersive-chat/releases/latest) | AppImage に実行権限を付けて（`chmod +x`）起動するか、`.deb` / `.rpm` パッケージをインストールしてください。 |
 
 > [!IMPORTANT]
-> **Windows** ではすべての機能が使えます。**macOS：** 返信を送ったらゲームをクリックして戻ってください（Windows では自動）。端への吸着もありません。**Linux：** 画面キャプチャからオーバーレイを隠せないため、OBS に映ります。画面全体ではなくゲームのウィンドウキャプチャを使ってください。
+> **Windows** ではすべての機能が使えます。**macOS：** 返信を送ったらゲームをクリックして戻ってください（Windows では自動）。端への吸着もありません。macOS 15 以降は Apple がアプリによる画面キャプチャからの非表示を認めなくなったため、OBS の「macOS 画面キャプチャ」に映ります。ゲームのウィンドウだけをキャプチャしてください。**Linux（実験的）：** 画面キャプチャからオーバーレイを隠せないため、ゲームのウィンドウキャプチャを使ってください。ホットキーと最前面表示には X11 が必要です。Wayland のデスクトップでは自動的に XWayland で起動し、X11 のウィンドウ（Proton を含むほとんどのゲーム）にフォーカスがあるときにホットキーが使えます。
 
 ## はじめかた
 
@@ -202,7 +202,9 @@ Windows と macOS では、オーバーレイは配信、録画、スクリー�
 - チャンネルポイントの引き換えは自分のチャンネルでのみ表示されます（Twitch のルール）。
 - AutoMod が保留したメッセージは、配信者とモデレーターのオーバーレイに表示されます。返信ボックスで許可・拒否できます（<kbd>Alt</kbd>+<kbd>A</kbd> / <kbd>Alt</kbd>+<kbd>D</kbd>）。配信者とモデレーターは返信ボックスで `/ban`、`/timeout`、`/unban`、`/clear` も使えます。旧バージョンから更新した場合は、新しい権限のために Twitch から一度ログアウトして再ログインしてください。
 - **macOS と Linux：** 返信を送ったあと、ゲームをクリックして戻ってください（Windows では自動でフォーカスが戻ります）。端への吸着は Windows のみです。
-- **Linux：** Linux では画面キャプチャからオーバーレイを隠せないため、OBS に映ります。
+- **macOS 15 以降：** Apple がアプリによる画面キャプチャからの非表示を廃止したため、OBS の「macOS 画面キャプチャ」や画面全体のキャプチャにオーバーレイが映ります。OBS ではゲームのウィンドウだけをキャプチャしてください（macOS 14 以前では隠れます）。
+- **Linux（実験的）：** 画面キャプチャからオーバーレイを隠せないため、OBS に映ります。グローバルホットキーと最前面表示は X11 のウィンドウにしかありません。Wayland のデスクトップでは自動的に XWayland で動作し（`GDK_BACKEND` を設定していない場合）、X11 のウィンドウにフォーカスがあるときにホットキーが届きます。ほとんどのゲームや Proton・Wine で動くものが該当します。
+- **非公式の方法：** YouTube、Kick、CHZZK、SOOP、Bilibili には使える公式 API がないため、Immersive Chat は各サイト自身と同じ方法でチャットを読み取ります。サイトが変わると、次のアップデートまでそのプラットフォームが使えなくなることがあります（毎日の自動チェックですぐに気づけます）。YouTube への返信は、アプリ内の YouTube ログインを通して youtube.com で入力したのと同じように送られます。公式 API ではないので、自分のアカウントで使うかどうかはご自身で判断してください。
 - 不具合を見つけたら **設定 → ヘルプ → 不具合を報告** を使ってください。診断情報を自動で集めます。
 
 ## 開発者向け
