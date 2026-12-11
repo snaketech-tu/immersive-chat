@@ -1,7 +1,8 @@
 //! What the pages may ask the Rust side. Every request is one variant of `Request`, sent by
 //! the pages as `{ channel, payload }`; `Request::allowed` says which page may send it.
 
-use crate::app::{issue_link, App, Page};
+use crate::app::{App, Page};
+use crate::links::issue_link;
 use crate::hub::Ev;
 use crate::pages::{AuthStatus, DeviceCode, DiscordChannels, DiscordState, EmoteList, Event, Init, SettingsSaved, ThemeInfo, View};
 use crate::settings::Settings;
