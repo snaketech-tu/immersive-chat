@@ -1,4 +1,4 @@
-//! Live end-to-end checks for the read-only sources: look up a channel that is live right
+//! Live end-to-end checks for the chat sources that are read without an official API: look up a channel that is live right
 //! now, connect with the real `Source` code, and count the chat messages that arrive.
 //! They need the network and a busy live channel, so they are ignored by default:
 //!
@@ -7,11 +7,15 @@
 //! ```
 //!
 //! Each test finds a popular live channel itself. To test a given channel instead, set
-//! `LIVE_CHZZK` (channel id), `LIVE_SOOP` (streamer id) or `LIVE_BILIBILI` (room number).
+//! `LIVE_CHZZK` (channel id), `LIVE_SOOP` (streamer id), `LIVE_BILIBILI` (room number),
+//! `LIVE_YOUTUBE` (handle or video) or `LIVE_KICK` (channel).
+//!
+//! `.github/workflows/live.yml` runs them every day and opens an issue when one fails, so a
+//! site change shows up there before users run into it.
 //! `LIVE_SECONDS` sets how long to listen (default 60, Bilibili 120).
 #![expect(clippy::print_stdout, reason = "the report is the point of these tests")]
 
-use super::{bilibili::Bilibili, chzzk::Chzzk, fetch_json, soop::Soop, End, Source, Target};
+use super::{bilibili::Bilibili, chzzk::Chzzk, fetch_json, kick::Kick, soop::Soop, youtube::YouTube, End, Source, Target};
 use crate::hub::{Ctx, Ev};
 use crate::model::Kind;
 use crate::settings::Settings;
@@ -120,6 +124,43 @@ async fn live_bilibili() {
         }
     }
     run(&Bilibili, &pick(&Bilibili, "LIVE_BILIBILI", Some(found)).await, listen_for(120)).await;
+}
+
+#[tokio::test]
+#[ignore = "needs the network and a live YouTube stream"]
+async fn live_youtube() {
+    // A 24/7 stream with a busy chat; its handle finds the running stream.
+    let channel = std::env::var("LIVE_YOUTUBE").ok().filter(|c| !c.trim().is_empty()).unwrap_or_else(|| "@LofiGirl".into());
+    run(&YouTube, channel.trim(), listen_for(60)).await;
+}
+
+#[tokio::test]
+#[ignore = "needs the network and a live Kick channel"]
+async fn live_kick() {
+    // Without the app's hidden browser, Kick's Cloudflare turns away the channel lookup from
+    // many networks (data centres especially). That is not a broken Kick: say so and stop.
+    let blocked = |e: &str| ["403", "429"].iter().any(|code| e.contains(&format!("({code})")));
+    let found = match std::env::var("LIVE_KICK") {
+        Ok(c) if !c.trim().is_empty() => vec![c.trim().to_string()],
+        _ => json("https://kick.com/stream/featured-livestreams/en").await.map(|j| strings(&j["data"], &["channel", "slug"])).unwrap_or_default(),
+    };
+    if found.is_empty() {
+        println!("Kick: no channel to try (the featured list was refused here); set LIVE_KICK to test one");
+        return;
+    }
+    let mut refused = 0;
+    for c in found.iter().take(10) {
+        match Kick::default().lookup(c).await {
+            Ok(_) => return run(&Kick::default(), c, listen_for(60)).await,
+            Err(e) if blocked(&e) => refused += 1,
+            Err(e) => println!("  skipping {c}: {e}"),
+        }
+    }
+    if refused > 0 {
+        println!("Kick: Cloudflare refused the lookup from this network ({refused}x); the app uses its hidden browser then. Not checked.");
+        return;
+    }
+    panic!("Kick: no featured channel could be looked up; set LIVE_KICK");
 }
 
 /// The viewer counter against popular live channels: every source that offers a count must
