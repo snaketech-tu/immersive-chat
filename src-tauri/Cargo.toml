@@ -1,6 +1,6 @@
 [package]
 name = "immersive-chat"
-version = "0.9.0"
+version = "0.10.0"
 description = "Twitch, YouTube, Kick, CHZZK, SOOP, Bilibili and Discord chat as an overlay streams cannot see, with quick reply"
 authors = ["SnakeTech"]
 license = "Apache-2.0"
