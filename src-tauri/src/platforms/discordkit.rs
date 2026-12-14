@@ -70,7 +70,7 @@ impl Source for DiscordKit {
     /// Read the chat until the page stops answering.
     async fn session(&self, ctx: &Ctx, target: &Target, (): &(), connected: &mut bool) -> Session {
         let _page = Page(self.handle.clone());
-        self.open(&overlay_url(&target.id)).map_err(End::Fatal)?;
+        self.open(&overlay_url(&target.id)).await.map_err(End::Fatal)?;
         let started = Instant::now();
         let mut last_ready = Instant::now();
         let mut silent = 0;
@@ -111,23 +111,18 @@ impl Source for DiscordKit {
 }
 
 impl DiscordKit {
-    fn open(&self, url: &str) -> Result<WebviewWindow, String> {
-        let target: url::Url = url.parse().map_err(|e: url::ParseError| e.to_string())?;
-        let w = WebviewWindowBuilder::new(&self.handle, WIN, WebviewUrl::External(target))
-            .data_directory(self.profile.clone())
-            .on_document_title_changed(|_w: WebviewWindow, title: String| crate::ytweb::on_result_title(&title))
-            .title("Immersive Chat – Discord")
-            .inner_size(420.0, 700.0)
-            .position(crate::ytweb::OFFSCREEN, crate::ytweb::OFFSCREEN)
-            .decorations(false)
-            .skip_taskbar(true)
-            .focused(false)
-            .build()
-            .map_err(|e| e.to_string())?;
-        crate::focus::hide_from_alt_tab(crate::focus::hwnd_of(&w));
-        Ok(w)
+    async fn open(&self, url: &str) -> Result<WebviewWindow, String> {
+        let blank: url::Url = crate::ytweb::BLANK.parse().map_err(|e: url::ParseError| e.to_string())?;
+        crate::ytweb::build_offscreen(
+            WebviewWindowBuilder::new(&self.handle, WIN, WebviewUrl::External(blank))
+                .data_directory(self.profile.clone())
+                .on_document_title_changed(|_w: WebviewWindow, title: String| crate::ytweb::on_result_title(&title))
+                .title("Immersive Chat – Discord")
+                .inner_size(420.0, 700.0),
+            url,
+        )
+        .await
     }
-
 }
 
 /// One message as the page script collected it → what the overlay shows.

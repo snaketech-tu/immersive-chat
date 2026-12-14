@@ -13,7 +13,7 @@ mod imp {
     use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_MENU};
     use windows::Win32::UI::WindowsAndMessaging::{
         GetForegroundWindow, GetWindowLongPtrW, IsIconic, IsWindow, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_RESTORE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_RESTORE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
     };
 
     fn h(v: Hwnd) -> HWND {
@@ -77,6 +77,11 @@ mod imp {
         }
     }
 
+    /// Move a window to `x`, `y` (physical pixels) and show it, without activating it.
+    pub fn show_inactive_at(w: Hwnd, x: i32, y: i32) -> bool {
+        w != 0 && unsafe { SetWindowPos(h(w), None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW) }.is_ok()
+    }
+
     pub const AVAILABLE: bool = true;
 }
 
@@ -92,6 +97,9 @@ mod imp {
     }
     pub fn keep_on_top(_: Hwnd) {}
     pub fn hide_from_alt_tab(_: Hwnd) {}
+    pub fn show_inactive_at(_: Hwnd, _: i32, _: i32) -> bool {
+        false
+    }
     pub const AVAILABLE: bool = false;
 }
 
