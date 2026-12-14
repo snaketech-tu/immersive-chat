@@ -126,12 +126,18 @@ async fn live_bilibili() {
     run(&Bilibili, &pick(&Bilibili, "LIVE_BILIBILI", Some(found)).await, listen_for(120)).await;
 }
 
+/// Channels that stream around the clock with the chat open, most reliable first.
+fn youtube_candidates() -> Vec<String> {
+    ["@LofiGirl", "@chillhopdotcom", "@SkyNews", "@aljazeeraenglish"].map(String::from).to_vec()
+}
+
 #[tokio::test]
 #[ignore = "needs the network and a live YouTube stream"]
 async fn live_youtube() {
-    // A 24/7 stream with a busy chat; its handle finds the running stream.
-    let channel = std::env::var("LIVE_YOUTUBE").ok().filter(|c| !c.trim().is_empty()).unwrap_or_else(|| "@LofiGirl".into());
-    run(&YouTube, channel.trim(), listen_for(60)).await;
+    // YouTube has no public list of live streams: try a few 24/7 streams with a busy chat. Even
+    // those go offline now and then (Lofi Girl did for days in December 2026).
+    // If every one of them is "not live", YouTube more likely changed its /live page.
+    run(&YouTube, &pick(&YouTube, "LIVE_YOUTUBE", Some(youtube_candidates())).await, listen_for(60)).await;
 }
 
 #[tokio::test]
@@ -189,16 +195,31 @@ async fn live_viewers() {
             missing.push(format!("SOOP {c}"));
         }
     }
-    let yt = std::env::var("LIVE_YOUTUBE").unwrap_or_else(|_| "@LofiGirl".into());
-    match super::youtube::detect(&yt).await {
-        Ok(video) => {
-            let r = viewers::youtube(&video, "").await;
-            println!("YouTube {yt} ({video}): {r:?}");
-            if !matches!(r, Ok(Some(_))) {
-                missing.push(format!("YouTube {yt}"));
+    let yt_channels = match std::env::var("LIVE_YOUTUBE") {
+        Ok(c) if !c.trim().is_empty() => vec![c.trim().to_string()],
+        _ => youtube_candidates(),
+    };
+    let mut yt_offline = vec![];
+    let mut yt_checked = false;
+    for yt in yt_channels {
+        match super::youtube::detect(&yt).await {
+            Ok(video) => {
+                let r = viewers::youtube(&video, "").await;
+                println!("YouTube {yt} ({video}): {r:?}");
+                if !matches!(r, Ok(Some(_))) {
+                    missing.push(format!("YouTube {yt}"));
+                }
+                yt_checked = true;
+                break;
+            }
+            Err(e) => {
+                println!("  skipping YouTube {yt}: {e}");
+                yt_offline.push(format!("YouTube {yt}: {e}"));
             }
         }
-        Err(e) => missing.push(format!("YouTube {yt}: {e}")),
+    }
+    if !yt_checked {
+        missing.extend(yt_offline);
     }
     let kick = match std::env::var("LIVE_KICK") {
         Ok(c) => vec![c],
