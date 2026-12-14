@@ -126,11 +126,29 @@ async fn live_bilibili() {
     run(&Bilibili, &pick(&Bilibili, "LIVE_BILIBILI", Some(found)).await, listen_for(120)).await;
 }
 
+/// True when YouTube answers this network with its "Sign in to confirm you're not a bot" page
+/// instead of the channel's /live page. It does that to GitHub's servers: the page then has no
+/// stream in it and the app would wrongly call the channel offline. Not checked then, like Kick
+/// behind Cloudflare; at home the page comes through.
+async fn youtube_bot_check(channel: &str) -> bool {
+    let Some(super::youtube::Source::LivePage(url)) = super::youtube::resolve_source(channel) else { return false };
+    let Ok(res) = crate::http::client().get(&url).send().await else { return false };
+    let html = res.text().await.unwrap_or_default();
+    let blocked = html.contains("\"LOGIN_REQUIRED\"") && html.contains("not a bot");
+    if blocked {
+        println!("::warning::YouTube asked this network to sign in to confirm it is not a bot; YouTube not checked.");
+    }
+    blocked
+}
+
 #[tokio::test]
 #[ignore = "needs the network and a live YouTube stream"]
 async fn live_youtube() {
     // A 24/7 stream with a busy chat; its handle finds the running stream.
     let channel = std::env::var("LIVE_YOUTUBE").ok().filter(|c| !c.trim().is_empty()).unwrap_or_else(|| "@LofiGirl".into());
+    if youtube_bot_check(channel.trim()).await {
+        return;
+    }
     run(&YouTube, channel.trim(), listen_for(60)).await;
 }
 
@@ -198,6 +216,7 @@ async fn live_viewers() {
                 missing.push(format!("YouTube {yt}"));
             }
         }
+        Err(_) if youtube_bot_check(&yt).await => {}
         Err(e) => missing.push(format!("YouTube {yt}: {e}")),
     }
     let kick = match std::env::var("LIVE_KICK") {
