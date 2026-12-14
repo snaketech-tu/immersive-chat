@@ -126,42 +126,30 @@ async fn live_bilibili() {
     run(&Bilibili, &pick(&Bilibili, "LIVE_BILIBILI", Some(found)).await, listen_for(120)).await;
 }
 
-/// What a channel's /live page looked like, so a failed check shows whether YouTube changed
-/// the page (or showed a consent or bot check) rather than the channel being offline.
-async fn describe_youtube_live_page(handle: &str) {
-    let url = format!("https://www.youtube.com/{handle}/live");
-    let res = match crate::http::client().get(&url).header("Accept-Language", "en").send().await {
-        Ok(r) => r,
-        Err(e) => return println!("  {url}: {e}"),
-    };
-    let (status, final_url) = (res.status(), res.url().to_string());
+/// True when YouTube answers this network with its "Sign in to confirm you're not a bot" page
+/// instead of the channel's /live page. It does that to GitHub's servers: the page then has no
+/// stream in it and the app would wrongly call the channel offline. Not checked then, like Kick
+/// behind Cloudflare; at home the page comes through.
+async fn youtube_bot_check(channel: &str) -> bool {
+    let Some(super::youtube::Source::LivePage(url)) = super::youtube::resolve_source(channel) else { return false };
+    let Ok(res) = crate::http::client().get(&url).send().await else { return false };
     let html = res.text().await.unwrap_or_default();
-    let around = |needle: &str| html.find(needle).and_then(|i| html.get(i..)).map(|rest| rest.chars().take(160).collect::<String>());
-    println!("  {url}: {status}, ended at {final_url}, {} bytes", html.len());
-    println!("    title: {:?}", around("<title"));
-    println!("    canonical: {:?}", around("rel=\"canonical\""));
-    println!("    isLiveNow: {:?}", around("\"isLiveNow\""));
-    println!("    videoId: {:?}", around("\"videoId\""));
-    for marker in ["consent.youtube.com", "not a bot", "LOGIN_REQUIRED", "isLive\":true", "hlsManifestUrl"] {
-        println!("    contains {marker:?}: {}", html.contains(marker));
+    let blocked = html.contains("\"LOGIN_REQUIRED\"") && html.contains("not a bot");
+    if blocked {
+        println!("::warning::YouTube asked this network to sign in to confirm it is not a bot; YouTube not checked.");
     }
-}
-
-/// Channels that stream around the clock with the chat open, most reliable first.
-fn youtube_candidates() -> Vec<String> {
-    ["@LofiGirl", "@chillhopdotcom", "@SkyNews", "@aljazeeraenglish"].map(String::from).to_vec()
+    blocked
 }
 
 #[tokio::test]
 #[ignore = "needs the network and a live YouTube stream"]
 async fn live_youtube() {
-    // YouTube has no public list of live streams: try a few 24/7 streams with a busy chat. Even
-    // those go offline now and then (Lofi Girl did for days in December 2026).
-    // If every one of them is "not live", YouTube more likely changed its /live page.
-    if std::env::var("LIVE_YOUTUBE").is_err() {
-        describe_youtube_live_page("@LofiGirl").await;
+    // A 24/7 stream with a busy chat; its handle finds the running stream.
+    let channel = std::env::var("LIVE_YOUTUBE").ok().filter(|c| !c.trim().is_empty()).unwrap_or_else(|| "@LofiGirl".into());
+    if youtube_bot_check(channel.trim()).await {
+        return;
     }
-    run(&YouTube, &pick(&YouTube, "LIVE_YOUTUBE", Some(youtube_candidates())).await, listen_for(60)).await;
+    run(&YouTube, channel.trim(), listen_for(60)).await;
 }
 
 #[tokio::test]
@@ -219,31 +207,17 @@ async fn live_viewers() {
             missing.push(format!("SOOP {c}"));
         }
     }
-    let yt_channels = match std::env::var("LIVE_YOUTUBE") {
-        Ok(c) if !c.trim().is_empty() => vec![c.trim().to_string()],
-        _ => youtube_candidates(),
-    };
-    let mut yt_offline = vec![];
-    let mut yt_checked = false;
-    for yt in yt_channels {
-        match super::youtube::detect(&yt).await {
-            Ok(video) => {
-                let r = viewers::youtube(&video, "").await;
-                println!("YouTube {yt} ({video}): {r:?}");
-                if !matches!(r, Ok(Some(_))) {
-                    missing.push(format!("YouTube {yt}"));
-                }
-                yt_checked = true;
-                break;
-            }
-            Err(e) => {
-                println!("  skipping YouTube {yt}: {e}");
-                yt_offline.push(format!("YouTube {yt}: {e}"));
+    let yt = std::env::var("LIVE_YOUTUBE").unwrap_or_else(|_| "@LofiGirl".into());
+    match super::youtube::detect(&yt).await {
+        Ok(video) => {
+            let r = viewers::youtube(&video, "").await;
+            println!("YouTube {yt} ({video}): {r:?}");
+            if !matches!(r, Ok(Some(_))) {
+                missing.push(format!("YouTube {yt}"));
             }
         }
-    }
-    if !yt_checked {
-        missing.extend(yt_offline);
+        Err(_) if youtube_bot_check(&yt).await => {}
+        Err(e) => missing.push(format!("YouTube {yt}: {e}")),
     }
     let kick = match std::env::var("LIVE_KICK") {
         Ok(c) => vec![c],
