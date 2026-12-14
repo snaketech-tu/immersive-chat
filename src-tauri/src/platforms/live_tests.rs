@@ -126,6 +126,27 @@ async fn live_bilibili() {
     run(&Bilibili, &pick(&Bilibili, "LIVE_BILIBILI", Some(found)).await, listen_for(120)).await;
 }
 
+/// What a channel's /live page looked like, so a failed check shows whether YouTube changed
+/// the page (or showed a consent or bot check) rather than the channel being offline.
+async fn describe_youtube_live_page(handle: &str) {
+    let url = format!("https://www.youtube.com/{handle}/live");
+    let res = match crate::http::client().get(&url).header("Accept-Language", "en").send().await {
+        Ok(r) => r,
+        Err(e) => return println!("  {url}: {e}"),
+    };
+    let (status, final_url) = (res.status(), res.url().to_string());
+    let html = res.text().await.unwrap_or_default();
+    let around = |needle: &str| html.find(needle).and_then(|i| html.get(i..)).map(|rest| rest.chars().take(160).collect::<String>());
+    println!("  {url}: {status}, ended at {final_url}, {} bytes", html.len());
+    println!("    title: {:?}", around("<title"));
+    println!("    canonical: {:?}", around("rel=\"canonical\""));
+    println!("    isLiveNow: {:?}", around("\"isLiveNow\""));
+    println!("    videoId: {:?}", around("\"videoId\""));
+    for marker in ["consent.youtube.com", "not a bot", "LOGIN_REQUIRED", "isLive\":true", "hlsManifestUrl"] {
+        println!("    contains {marker:?}: {}", html.contains(marker));
+    }
+}
+
 /// Channels that stream around the clock with the chat open, most reliable first.
 fn youtube_candidates() -> Vec<String> {
     ["@LofiGirl", "@chillhopdotcom", "@SkyNews", "@aljazeeraenglish"].map(String::from).to_vec()
@@ -137,6 +158,9 @@ async fn live_youtube() {
     // YouTube has no public list of live streams: try a few 24/7 streams with a busy chat. Even
     // those go offline now and then (Lofi Girl did for days in December 2026).
     // If every one of them is "not live", YouTube more likely changed its /live page.
+    if std::env::var("LIVE_YOUTUBE").is_err() {
+        describe_youtube_live_page("@LofiGirl").await;
+    }
     run(&YouTube, &pick(&YouTube, "LIVE_YOUTUBE", Some(youtube_candidates())).await, listen_for(60)).await;
 }
 
