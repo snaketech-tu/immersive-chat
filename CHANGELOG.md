@@ -2,6 +2,10 @@
 
 What changed in each version, for people using the app. The [release page](https://github.com/snaketech-tu/immersive-chat/releases) of each version has the full notes and the downloads. Versions follow [semantic versioning](https://semver.org).
 
+## 0.10.1 (2026-12-15)
+
+- **No more stray Discord window:** reading a Discord channel without a bot no longer leaves a small chat window on screen that can't be moved. The same fix applies to the hidden YouTube page used for sending, and neither takes the focus away from your game anymore.
+
 ## 0.10.0 (2026-12-12)
 
 - **Favorite emotes:** in the emote picker, <kbd>Ctrl</kbd>+<kbd>D</kbd> or a right-click adds an emote or emoji to your favorites (or removes it). Favorites are the first tab, and the picker opens on them.
