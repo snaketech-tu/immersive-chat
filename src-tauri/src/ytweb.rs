@@ -38,7 +38,64 @@ const ECHO_FORGET: Duration = Duration::from_secs(180);
 /// Close the hidden chat page when nothing was sent for this long.
 const IDLE_CLOSE: Duration = Duration::from_secs(15 * 60);
 /// Outside every monitor, but still a shown window: hidden pages get throttled.
-pub(crate) const OFFSCREEN: f64 = -20000.0;
+const OFFSCREEN: i32 = -20000;
+
+/// The address a page window is built with, before it is out of sight.
+pub(crate) const BLANK: &str = "about:blank";
+
+/// Open `url` in a page window that works like a shown one but sits outside every monitor. `b`
+/// must be built with [`BLANK`]: the page is loaded only once the window is shown, so it never
+/// starts out hidden (and throttled).
+///
+/// The position is set after the window exists: a starting position on no monitor is ignored
+/// when the window is created (it would open on screen). So the window is built hidden, then
+/// moved and shown in one native call that does not take the focus (Tauri's `show` would).
+pub(crate) async fn build_offscreen(b: WebviewWindowBuilder<'_, tauri::Wry, AppHandle>, url: &str) -> Result<WebviewWindow, String> {
+    let target: url::Url = url.parse().map_err(|e: url::ParseError| e.to_string())?;
+    let w = b.visible(false).focused(false).skip_taskbar(true).decorations(false).build().map_err(|e| e.to_string())?;
+    let hwnd = crate::focus::hwnd_of(&w);
+    crate::focus::hide_from_alt_tab(hwnd);
+    let shown = if crate::focus::AVAILABLE {
+        if crate::focus::show_inactive_at(hwnd, OFFSCREEN, OFFSCREEN) {
+            // Tauri still counts the window as hidden and hides it again when the display scale
+            // changes: show it again once that is handled.
+            let handle = w.app_handle().clone();
+            w.on_window_event(move |e| {
+                if let tauri::WindowEvent::ScaleFactorChanged { .. } = e {
+                    let _ = handle.run_on_main_thread(move || {
+                        crate::focus::show_inactive_at(hwnd, OFFSCREEN, OFFSCREEN);
+                    });
+                }
+            });
+            Ok(())
+        } else {
+            Err("the page window could not be moved out of sight".to_string())
+        }
+    } else {
+        w.set_position(tauri::PhysicalPosition::new(OFFSCREEN, OFFSCREEN)).and_then(|()| w.show()).map_err(|e| e.to_string())
+    };
+    if let Err(e) = shown.and_then(|()| w.navigate(target).map_err(|e| e.to_string())) {
+        destroy_and_wait(&w).await;
+        return Err(e);
+    }
+    Ok(w)
+}
+
+/// Close a window and wait until it is gone, so its label can be used again at once.
+async fn destroy_and_wait(w: &WebviewWindow) {
+    let (tx, rx) = oneshot::channel();
+    let tx = Mutex::new(Some(tx));
+    w.on_window_event(move |e| {
+        if let tauri::WindowEvent::Destroyed = e {
+            if let Some(tx) = tx.lock().take() {
+                let _ = tx.send(());
+            }
+        }
+    });
+    if w.destroy().is_ok() {
+        let _ = tokio::time::timeout(Duration::from_secs(5), rx).await;
+    }
+}
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -261,17 +318,7 @@ impl YtWeb {
                 *self.loaded.lock() = Some(video.to_string());
             }
             None => {
-                let w = self
-                    .window(CHAT_WIN, &url)?
-                    .title("Immersive Chat – YouTube")
-                    .inner_size(400.0, 600.0)
-                    .position(OFFSCREEN, OFFSCREEN)
-                    .decorations(false)
-                    .skip_taskbar(true)
-                    .focused(false)
-                    .build()
-                    .map_err(|e| e.to_string())?;
-                crate::focus::hide_from_alt_tab(crate::focus::hwnd_of(&w));
+                build_offscreen(self.window(CHAT_WIN, BLANK)?.title("Immersive Chat – YouTube").inner_size(400.0, 600.0), &url).await?;
                 *self.loaded.lock() = Some(video.to_string());
             }
         }
