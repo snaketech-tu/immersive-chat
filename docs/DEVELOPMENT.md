@@ -45,7 +45,7 @@ The release notes (the release's description) also go into `latest.json`: when t
 
 ### Website
 
-[`docs/index.html`](index.html) is the download page (no build step). To publish it, open **Settings → Pages** and choose *Deploy from a branch*, branch `main`, folder `/docs`. It then lives at `https://snaketech-tu.github.io/immersive-chat/`. The page picks the download for the visitor's system and links the fixed release file names above.
+[`docs/index.html`](index.html) is the download page (no build step). To publish it, open **Settings → Pages** and choose *Deploy from a branch*, branch `main`, folder `/docs`. It lives at `https://immersive-chat.snaketech.eu/`: [`docs/CNAME`](CNAME) holds the custom domain, and its DNS has a CNAME record pointing to `snaketech-tu.github.io`. The page picks the download for the visitor's system and links the fixed release file names above.
 
 ### Demo mode
 

@@ -26,7 +26,7 @@ Your chat sits right on top of your game and only you can see it. Read Twitch, Y
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-macOS-universal.dmg"><img src="https://img.shields.io/badge/macOS-7c3aed?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="Download for macOS"></a>
 <a href="https://github.com/snaketech-tu/immersive-chat/releases/latest/download/Immersive-Chat-Linux-x86_64.AppImage"><img src="https://img.shields.io/badge/Linux-7c3aed?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Download for Linux"></a>
 
-<sub>Free and open source · under 3 MB on Windows · updates itself · <a href="https://snaketech-tu.github.io/immersive-chat/">Website</a></sub><br>
+<sub>Free and open source · under 3 MB on Windows · updates itself · <a href="https://immersive-chat.snaketech.eu/">Website</a></sub><br>
 <sub>Windows gets every feature. On macOS you click back into the game after replying, and from macOS 15 on OBS's screen capture can see the overlay; on Linux OBS always can. <a href="#download">Details</a></sub>
 
 </div>
