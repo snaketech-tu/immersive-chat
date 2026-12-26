@@ -779,7 +779,7 @@ window.addEventListener(
   'keydown',
   (e) => {
     const [ctrl, scroll] = SCROLL_KEYS[e.key] ?? [];
-    if (!picker.hidden || e.altKey || e.shiftKey || scroll === undefined || ctrl !== e.ctrlKey) return;
+    if (composing(e) || !picker.hidden || e.altKey || e.shiftKey || scroll === undefined || ctrl !== e.ctrlKey) return;
     e.preventDefault();
     send('reply:scroll', scroll);
   },

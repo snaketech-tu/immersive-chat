@@ -4,7 +4,7 @@ import type { ChatState } from './bindings/ChatState';
 import type { Hotkeys } from './bindings/Hotkeys';
 import type { Lang } from './bindings/Lang';
 import type { Platform } from './bindings/Platform';
-import { all, byId, expandTemplates, keyName, onEnter, openLinksOutside, PLATFORM_NAME, PLATFORMS } from './dom.js';
+import { all, byId, composing, expandTemplates, keyName, onEnter, openLinksOutside, PLATFORM_NAME, PLATFORMS } from './dom.js';
 import { escape, translatePage, translator, type Vars } from './i18n.js';
 
 const init = await invoke('app:init');
@@ -247,7 +247,7 @@ on('auth:status', (s) => {
   if (s.status === 'error') authStatus(escape(s.message));
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !byId('device-box').hidden) byId('btn-cancel-login').click();
+  if (e.key === 'Escape' && !composing(e) && !byId('device-box').hidden) byId('btn-cancel-login').click();
 });
 
 // ------------------------------------------------------------------ overlay
