@@ -9,7 +9,7 @@ use crate::model::{now_ms, Badge, Kind, Message, Part, Platform, Removal};
 use crate::text::readable_color;
 use regex::Regex;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::LazyLock;
 use parking_lot::Mutex;
 use std::time::{Duration, Instant};
@@ -248,6 +248,11 @@ pub fn parse_actions(actions: &[Value]) -> Vec<Action> {
             out.push(Action::Remove(id.into()));
         } else if let Some(id) = a["markChatItemsByAuthorAsDeletedAction"]["externalChannelId"].as_str() {
             out.push(Action::RemoveAuthor(id.into()));
+        } else if let Some(m) = parse_item(&a["replaceChatItemAction"]["replacementItem"]) {
+            // The text of a message that was held back at first (one shown already is known).
+            out.push(Action::Message(m));
+        } else if let Some(id) = a["removeChatItemByAuthorAction"]["externalChannelId"].as_str() {
+            out.push(Action::RemoveAuthor(id.into()));
         } else if let Some(id) = a["removeChatItemAction"]["targetItemId"].as_str() {
             out.push(Action::Remove(id.into()));
         }
@@ -331,8 +336,47 @@ fn parse_item(item: &Value) -> Option<Item> {
 
 #[derive(Default)]
 pub struct YouTube {
-    /// The video read last and when (ms), to catch up after a short interruption.
-    last_read: Mutex<(String, i64)>,
+    seen: Mutex<Seen>,
+}
+
+/// What was read last, to catch up after a short interruption without showing anything twice.
+#[derive(Default)]
+struct Seen {
+    video: String,
+    /// When (ms).
+    at: i64,
+    /// The newest messages, also those that were too old to show.
+    ids: VecDeque<String>,
+}
+
+impl Seen {
+    /// The messages of a chat page that belong in the overlay: all new ones when `video` was
+    /// read a moment ago, or else the last few.
+    fn first(&mut self, video: &str, page: Vec<Action>) -> Vec<Action> {
+        let catch_up = self.video == video && now_ms() - self.at < CATCH_UP_MS;
+        if !catch_up {
+            *self = Seen { video: video.into(), ..Seen::default() };
+        }
+        let skip = if catch_up { 0 } else { page.len().saturating_sub(FIRST_MESSAGES) };
+        self.new_ones(page).into_iter().skip(skip).collect()
+    }
+
+    /// Leaves out messages that were here before.
+    fn new_ones(&mut self, actions: Vec<Action>) -> Vec<Action> {
+        self.at = now_ms();
+        let new = actions.into_iter().filter(|a| match a {
+            Action::Message(i) if !i.message.id.is_empty() && self.ids.contains(&i.message.id) => false,
+            Action::Message(i) => {
+                self.ids.push_back(i.message.id.clone());
+                true
+            }
+            _ => true,
+        });
+        let new = new.collect();
+        let extra = self.ids.len().saturating_sub(500); // a page has fewer than 100
+        self.ids.drain(..extra);
+        new
+    }
 }
 
 /// Reading again within this time shows everything the chat page still has; later, or on another
@@ -376,8 +420,8 @@ pub(super) async fn all_messages(html: &str) -> Result<Start, Option<String>> {
     match view(&token).await {
         Ok(Some(start)) => Ok(start),
         Ok(None) => {
-            log::warn!("YouTube: \"Live chat\" came without a chat, reading \"Top chat\"");
-            Err(None)
+            log::warn!("YouTube: \"Live chat\" came without a chat, reading \"Top chat\" for now");
+            Err(Some(token))
         }
         Err(e) => {
             log::warn!("YouTube: \"Live chat\": {e}; reading \"Top chat\" for now");
@@ -439,13 +483,8 @@ impl Chat for YouTube {
         report_connected(ctx, Platform::Youtube, "YouTube", &target.label, connected);
         let mut authors = HashMap::new();
         let first = parse_actions(&info.actions);
-        let catch_up = {
-            let last = self.last_read.lock();
-            last.0 == info.video && now_ms() - last.1 < CATCH_UP_MS
-        };
-        // (What was shown before is not shown twice: the hub knows the ids.)
-        let skip = if catch_up { 0 } else { first.len().saturating_sub(FIRST_MESSAGES) };
-        apply(ctx, first.into_iter().skip(skip).collect(), &mut authors);
+        let first = self.seen.lock().first(&info.video, first);
+        apply(ctx, first, &mut authors);
         let mut all_messages = info.all_messages.clone();
         let mut next_view = Instant::now() + VIEW_RETRY;
         let key = if info.key.is_empty() { String::new() } else { format!("&key={}", info.key) };
@@ -474,24 +513,24 @@ impl Chat for YouTube {
                 }
             };
             failures = 0;
-            *self.last_read.lock() = (info.video.clone(), now_ms());
             let live = &j["continuationContents"]["liveChatContinuation"];
             let Some((next, timeout)) = continuation_of(live) else {
                 ctx.system(Platform::Youtube, t("youtube.ended", &[]));
                 return Err(End::Lost);
             };
-            apply(ctx, parse_actions(live["actions"].as_array().map_or(&[][..], Vec::as_slice)), &mut authors);
+            let new = self.seen.lock().new_ones(parse_actions(live["actions"].as_array().map_or(&[][..], Vec::as_slice)));
+            apply(ctx, new, &mut authors);
             continuation = next;
             if let Some(token) = all_messages.take_if(|_| Instant::now() >= next_view) {
                 next_view = Instant::now() + VIEW_RETRY;
                 match view(&token).await {
                     Ok(Some((all, _, actions))) => {
-                        let skip = actions.len().saturating_sub(FIRST_MESSAGES);
-                        apply(ctx, parse_actions(actions.get(skip..).unwrap_or_default()), &mut authors);
+                        let mut new = self.seen.lock().new_ones(parse_actions(&actions));
+                        new.drain(..new.len().saturating_sub(FIRST_MESSAGES));
+                        apply(ctx, new, &mut authors);
                         continuation = all;
                     }
-                    Ok(None) => {}
-                    Err(_) => all_messages = Some(token),
+                    Ok(None) | Err(_) => all_messages = Some(token),
                 }
             }
             delay = Duration::from_millis(timeout.clamp(1000, 8000));
@@ -574,6 +613,24 @@ mod tests {
         let chosen = json!({ "continuationContents": { "liveChatContinuation": { "continuations": [{ "timedContinuationData": { "continuation": "C2", "timeoutMs": 900 } }], "actions": [1, 2] } } });
         let (token, timeout, actions) = initial_from_live_chat(&format!("window[\"ytInitialData\"] = {chosen};")).unwrap();
         assert_eq!((token.as_str(), timeout, actions.len()), ("C2", 900, 2));
+    }
+
+    #[test]
+    fn catches_up_without_repeating() {
+        let page = |ids: std::ops::Range<u32>| -> Vec<Action> {
+            let items: Vec<Value> = ids.map(|i| json!({ "addChatItemAction": { "item": { "liveChatTextMessageRenderer": { "id": i.to_string() } } } })).collect();
+            parse_actions(&items)
+        };
+        let ids = |a: Vec<Action>| -> Vec<String> { a.into_iter().filter_map(|a| if let Action::Message(i) = a { Some(i.message.id) } else { None }).collect() };
+        let mut seen = Seen::default();
+        assert_eq!(ids(seen.first("v", page(0..40))), (30..40).map(|i| i.to_string()).collect::<Vec<_>>());
+        assert_eq!(ids(seen.new_ones(page(39..42))), ["40", "41"]);
+        // Reconnected: what came meanwhile, not what the first connect left out.
+        assert_eq!(ids(seen.first("v", page(10..60))), (42..60).map(|i| i.to_string()).collect::<Vec<_>>());
+        // Too long ago, or another stream: only the last few.
+        seen.at -= CATCH_UP_MS + 1;
+        assert_eq!(ids(seen.first("v", page(50..90))).len(), FIRST_MESSAGES);
+        assert_eq!(ids(seen.first("w", page(0..40))).len(), FIRST_MESSAGES);
     }
 
     #[test]
