@@ -4,6 +4,8 @@ name: Live platform check
 # official API, so a change on their side can break them at any time. Every day this connects to
 # a busy live channel on each and fails when no chat arrives; a failure opens (or comments on) an
 # issue labelled `live-check`, so the breakage is known before users report it.
+# YouTube and Kick turn away GitHub's servers on many days. The run then stays green, with a
+# "Not checked" warning on its page that says what was left out.
 # Run by hand from Actions → Live platform check → Run workflow.
 
 on:
@@ -50,7 +52,8 @@ jobs:
 
   report:
     needs: check
-    if: failure()
+    # (A run by hand on another branch tests that branch; it says nothing about the released app.)
+    if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       issues: write
