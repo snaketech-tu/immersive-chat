@@ -105,8 +105,12 @@ impl Feed<'_> {
         if self.active.contains(&kind) {
             return true;
         }
-        match self.helix.subscribe(session, kind, version, cond).await {
+        // Short: Twitch waits 10 s for the first subscription, and nothing is read meanwhile.
+        let request = tokio::time::timeout(Duration::from_secs(4), self.helix.subscribe(session, kind, version, cond));
+        match request.await.unwrap_or_else(|_| Err("no answer".into())) {
             Ok(()) => self.active.push(kind),
+            // The subscription exists: only the answer to an earlier try got lost.
+            Err(e) if e.starts_with("409") => self.active.push(kind),
             Err(e) => {
                 log::warn!("EventSub {kind}: {e}");
                 if !final_no(&e) {
@@ -145,7 +149,7 @@ impl Feed<'_> {
         loop {
             let next = tokio::time::timeout_at(again.map_or(dead, |a| a.min(dead)), ws.next()).await;
             if next.is_err() && again.is_some_and(|a| a < dead) {
-                again = if self.subscribe(&session).await { None } else { Some(Instant::now() + self.next_pause()) };
+                again = self.subscribe_or_wait(&session).await;
                 if !self.subs.any() {
                     return End::Stop;
                 }
@@ -160,17 +164,13 @@ impl Feed<'_> {
                     let s = &msg["payload"]["session"];
                     keepalive = Duration::from_secs(s["keepalive_timeout_seconds"].as_u64().unwrap_or(10).min(600) + 5);
                     session = s["id"].as_str().unwrap_or_default().into();
-                    let complete = self.subscribe(&session).await;
+                    again = self.subscribe_or_wait(&session).await;
                     if !self.subs.any() {
                         return End::Stop;
                     }
                     if self.active.is_empty() {
+                        self.retries = self.retries.saturating_sub(1); // `run` counts this one
                         return End::Retry; // Twitch closes a connection without subscriptions
-                    }
-                    if complete {
-                        self.retries = 0;
-                    } else {
-                        again = Some(Instant::now() + self.next_pause());
                     }
                     dead = Instant::now() + keepalive;
                 }
@@ -192,6 +192,15 @@ impl Feed<'_> {
                 _ => {}
             }
         }
+    }
+
+    /// Subscribes to what is missing. Returns when to try again if something still is.
+    async fn subscribe_or_wait(&mut self, session: &str) -> Option<Instant> {
+        if self.subscribe(session).await {
+            self.retries = 0;
+            return None;
+        }
+        Some(Instant::now() + self.next_pause())
     }
 
     /// 2 s, doubling up to a minute.

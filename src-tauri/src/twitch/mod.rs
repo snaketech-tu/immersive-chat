@@ -167,6 +167,7 @@ impl RoomAssets {
             d.assets_room = room_id.into();
             d.third_party.clear();
             d.badges.clear();
+            d.user_emotes.clear();
         }
         d.third_party = self.lists.by_name(&d.third_party);
         let mut badges = HashMap::new();
@@ -181,7 +182,7 @@ impl RoomAssets {
             badges.extend(b.iter().map(|(k, v)| (k.clone(), v.clone())));
         }
         d.badges = badges;
-        if let (Load::Done(e), Some(_)) = (&self.emotes, &self.login) {
+        if let Load::Done(e) = &self.emotes {
             d.user_emotes.clone_from(e);
         }
     }
