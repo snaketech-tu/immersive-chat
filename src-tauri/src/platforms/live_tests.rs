@@ -149,15 +149,21 @@ async fn youtube_bot_check(channel: &str) -> bool {
 }
 
 /// A running stream of `channel` from its public list of streams, for when /live is refused.
+/// None when that list is refused too. Streams whose chat page the app cannot read are a
+/// failure: that is what this check is for.
 async fn listed_stream(channel: &str) -> Option<String> {
     let html = super::youtube::page(&format!("https://www.youtube.com/{channel}/streams")).await.ok()?;
     let mut ids: Vec<&str> = html.split("\"videoId\":\"").skip(1).filter_map(|s| s.get(..11)).collect();
     ids.dedup();
-    for id in ids.into_iter().take(5) {
-        if YouTube.lookup(id).await.is_ok() {
-            return Some(id.into());
+    ids.truncate(5); // running streams come first
+    let mut errors = vec![];
+    for id in &ids {
+        match YouTube::default().lookup(id).await {
+            Ok(_) => return Some((*id).into()),
+            Err(e) => errors.push(format!("{id}: {e}")),
         }
     }
+    assert!(errors.is_empty(), "YouTube: no listed stream has a readable chat: {errors:?}");
     None
 }
 
@@ -176,8 +182,8 @@ async fn live_youtube() {
     }
     let video = super::youtube::detect(&stream).await.unwrap_or_else(|e| panic!("YouTube: {e}"));
     let html = super::youtube::page(&format!("https://www.youtube.com/live_chat?is_popout=1&v={video}")).await.unwrap_or_else(|e| panic!("YouTube: {e}"));
-    assert!(super::youtube::all_messages(&html).await.is_some(), "YouTube: the \"Live chat\" view with all messages was not found");
-    run(&YouTube, &stream, listen_for(60)).await;
+    assert!(super::youtube::all_messages(&html).await.is_ok(), "YouTube: the \"Live chat\" view with all messages was not found");
+    run(&YouTube::default(), &stream, listen_for(60)).await;
 }
 
 /// A busy Kick chat whose numbers are known (xqc): they stay the same for a channel, so this
@@ -190,10 +196,20 @@ async fn live_kick() {
     // Without the app's hidden browser, Kick's Cloudflare turns away the channel lookup from
     // many networks (data centres especially). That is not a broken Kick.
     let blocked = |e: &str| ["403", "429"].iter().any(|code| e.contains(&format!("({code})")));
+    let mut why = "the channel lookup was refused".to_string();
     let found = match std::env::var("LIVE_KICK") {
         Ok(c) if !c.trim().is_empty() => vec![c.trim().to_string()],
-        _ => json("https://kick.com/stream/featured-livestreams/en").await.map(|j| strings(&j["data"], &["channel", "slug"])).unwrap_or_default(),
+        _ => match fetch_json("https://kick.com/stream/featured-livestreams/en", "Kick").await {
+            Ok(j) => strings(&j["data"], &["channel", "slug"]),
+            Err(e) => {
+                why = format!("the list of live channels gave an error ({e})");
+                vec![]
+            }
+        },
     };
+    if found.is_empty() && !why.contains("error") {
+        why = "the list of live channels was empty".into();
+    }
     let mut refused = 0;
     for c in found.iter().take(10) {
         match Kick::default().lookup(c).await {
@@ -208,8 +224,8 @@ async fn live_kick() {
     let (channel, id) = KNOWN_KICK_CHAT;
     let info = super::kick::Info { chatroom_id: id, channel_id: id, sub_badges: vec![] };
     let chat = listen_to(&Kick::default(), channel, &info, listen_for(60)).await;
-    let messages = if chat > 0 { "messages arrived" } else { "no message came to check (the channel may be offline)" };
-    not_checked(&format!("Kick refused the channel lookup from this network. The chat connection works; {messages}."));
+    let tested = if chat > 0 { "Connecting and reading messages works" } else { "Connecting works, but no message came (the channel may be offline), so reading messages was not tested" };
+    not_checked(&format!("Kick: {why}, so finding a channel was not tested. {tested}."));
 }
 
 /// The viewer counter against popular live channels: every source that offers a count must
@@ -254,13 +270,14 @@ async fn live_viewers() {
         Ok(c) => vec![c],
         Err(_) => first(json("https://kick.com/stream/featured-livestreams/en").await.map(|j| strings(&j["data"], &["channel", "slug"]))),
     };
-    let mut kick_counts = 0;
+    let mut kick_counts = 0_usize;
     for c in kick {
-        println!("Kick {c}: {:?}", viewers::kick(&c, None).await);
-        kick_counts += 1;
+        let r = viewers::kick(&c, None).await;
+        println!("Kick {c}: {r:?}");
+        kick_counts += usize::from(matches!(r, Ok(Some(_))));
     }
     if kick_counts == 0 {
-        not_checked("Kick refused the list of live channels from this network, so its viewer count was not tested.");
+        not_checked("Kick gave no viewer count to this network, so its counter was not tested.");
     }
     for room in first(json("https://api.live.bilibili.com/room/v1/Area/getListByAreaID?areaId=0&sort=online&pageSize=5&page=1").await.map(|j| strings(&j["data"], &["roomid"]))) {
         let info = json(&format!("https://api.live.bilibili.com/room/v1/Room/get_info?room_id={room}")).await.unwrap_or_default();

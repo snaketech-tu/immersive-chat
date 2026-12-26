@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 use parking_lot::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The video whose chat is being read right now (None while offline or stopped).
 /// Sending (`ytweb.rs`) opens the same video's chat.
@@ -255,8 +255,22 @@ pub fn parse_actions(actions: &[Value]) -> Vec<Action> {
     out
 }
 
+/// A gift ("Ann sent Vice City heart"). It has a newer shape than the other items, without a time.
+fn parse_gift(r: &Value) -> Item {
+    let mut m = Message::new(Platform::Youtube, Kind::EVENT, r["id"].as_str().unwrap_or_default());
+    m.display_name = r["authorName"]["content"].as_str().unwrap_or_default().trim().trim_start_matches('@').into();
+    m.login = m.display_name.to_lowercase();
+    m.avatar = best_thumb(&r["authorAvatar"]["avatarViewModel"]["image"]["sources"], 32);
+    m.color = readable_color("", &m.login, 0.7);
+    m.system = r["text"]["content"].as_str().unwrap_or_default().into();
+    Item { message: m, author_channel_id: String::new() }
+}
+
 fn parse_item(item: &Value) -> Option<Item> {
     let (ty, r) = item.as_object()?.iter().next()?;
+    if ty == "giftMessageViewModel" {
+        return Some(parse_gift(r));
+    }
     let kind = match ty.as_str() {
         "liveChatTextMessageRenderer" => Kind::Chat,
         "liveChatPaidMessageRenderer" | "liveChatPaidStickerRenderer" => Kind::Superchat { amount: text_of(&r["purchaseAmountText"]) },
@@ -316,7 +330,17 @@ fn parse_item(item: &Value) -> Option<Item> {
 // ---------- source ----------
 
 #[derive(Default)]
-pub struct YouTube;
+pub struct YouTube {
+    /// The video read last and when (ms), to catch up after a short interruption.
+    last_read: Mutex<(String, i64)>,
+}
+
+/// Reading again within this time shows everything the chat page still has; later, or on another
+/// stream, only its last `FIRST_MESSAGES`.
+const CATCH_UP_MS: i64 = 5 * 60_000;
+const FIRST_MESSAGES: usize = 10;
+/// How often to try "Live chat" again while only "Top chat" could be loaded.
+const VIEW_RETRY: Duration = Duration::from_secs(60);
 
 pub(super) async fn page(url: &str) -> Result<String, String> {
     let res = client().get(url).header("Accept-Language", crate::i18n::lang().accept_language()).send().await.map_err(crate::http::describe)?;
@@ -334,22 +358,30 @@ pub async fn detect(input: &str) -> Result<String, String> {
     }
 }
 
-/// The start of "Live chat" for a page that opened on "Top chat", loaded the way the menu does
-/// it. None when that is not possible: "Top chat" is still better than no chat.
-pub(super) async fn all_messages(html: &str) -> Option<(String, u64, Vec<Value>)> {
-    let found = match all_messages_token(html) {
-        Some(token) => page(&format!("https://www.youtube.com/live_chat?is_popout=1&continuation={token}")).await.map(|p| initial_from_live_chat(&p)),
-        None => Ok(None),
+type Start = (String, u64, Vec<Value>);
+
+/// The view behind a menu entry's token, loaded the way the menu does it. `Ok(None)` when the
+/// page has no chat in it.
+async fn view(token: &str) -> Result<Option<Start>, String> {
+    page(&format!("https://www.youtube.com/live_chat?is_popout=1&continuation={token}")).await.map(|p| initial_from_live_chat(&p))
+}
+
+/// Opens "Live chat" for a page that shows "Top chat". Without it, "Top chat" is still better
+/// than no chat; the token comes back when another try can help.
+pub(super) async fn all_messages(html: &str) -> Result<Start, Option<String>> {
+    let Some(token) = all_messages_token(html) else {
+        log::warn!("YouTube: no \"Live chat\" in the menu, reading \"Top chat\"");
+        return Err(None);
     };
-    match found {
-        Ok(Some(chat)) => Some(chat),
+    match view(&token).await {
+        Ok(Some(start)) => Ok(start),
         Ok(None) => {
-            log::warn!("YouTube: no \"Live chat\" view found, reading \"Top chat\"");
-            None
+            log::warn!("YouTube: \"Live chat\" came without a chat, reading \"Top chat\"");
+            Err(None)
         }
         Err(e) => {
-            log::warn!("YouTube: \"Live chat\" view: {e}; reading \"Top chat\"");
-            None
+            log::warn!("YouTube: \"Live chat\": {e}; reading \"Top chat\" for now");
+            Err(Some(token))
         }
     }
 }
@@ -361,6 +393,8 @@ pub struct Info {
     version: String,
     continuation: String,
     actions: Vec<Value>,
+    /// The token of "Live chat" while it could not be loaded: `continuation` is "Top chat" then.
+    all_messages: Option<String>,
 }
 
 /// While a chat is read, the video it belongs to (for replies and the viewer count).
@@ -393,8 +427,11 @@ impl Chat for YouTube {
         let html = page(&format!("https://www.youtube.com/live_chat?is_popout=1&v={video}")).await?;
         let (key, version) = extract_config(&html);
         let top = initial_from_live_chat(&html).ok_or_else(|| t("youtube.chatDisabled", &[]))?;
-        let (continuation, _, actions) = all_messages(&html).await.unwrap_or(top);
-        Ok(Info { video, key, version, continuation, actions })
+        let ((continuation, _, actions), all_messages) = match all_messages(&html).await {
+            Ok(start) => (start, None),
+            Err(token) => (top, token),
+        };
+        Ok(Info { video, key, version, continuation, actions, all_messages })
     }
 
     async fn session(&self, ctx: &Ctx, target: &Target, info: &Info, connected: &mut bool) -> Session {
@@ -402,8 +439,15 @@ impl Chat for YouTube {
         report_connected(ctx, Platform::Youtube, "YouTube", &target.label, connected);
         let mut authors = HashMap::new();
         let first = parse_actions(&info.actions);
-        let skip = first.len().saturating_sub(10);
+        let catch_up = {
+            let last = self.last_read.lock();
+            last.0 == info.video && now_ms() - last.1 < CATCH_UP_MS
+        };
+        // (What was shown before is not shown twice: the hub knows the ids.)
+        let skip = if catch_up { 0 } else { first.len().saturating_sub(FIRST_MESSAGES) };
         apply(ctx, first.into_iter().skip(skip).collect(), &mut authors);
+        let mut all_messages = info.all_messages.clone();
+        let mut next_view = Instant::now() + VIEW_RETRY;
         let key = if info.key.is_empty() { String::new() } else { format!("&key={}", info.key) };
         let url = format!("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?prettyPrint=false{key}");
         let mut continuation = info.continuation.clone();
@@ -430,6 +474,7 @@ impl Chat for YouTube {
                 }
             };
             failures = 0;
+            *self.last_read.lock() = (info.video.clone(), now_ms());
             let live = &j["continuationContents"]["liveChatContinuation"];
             let Some((next, timeout)) = continuation_of(live) else {
                 ctx.system(Platform::Youtube, t("youtube.ended", &[]));
@@ -437,6 +482,18 @@ impl Chat for YouTube {
             };
             apply(ctx, parse_actions(live["actions"].as_array().map_or(&[][..], Vec::as_slice)), &mut authors);
             continuation = next;
+            if let Some(token) = all_messages.take_if(|_| Instant::now() >= next_view) {
+                next_view = Instant::now() + VIEW_RETRY;
+                match view(&token).await {
+                    Ok(Some((all, _, actions))) => {
+                        let skip = actions.len().saturating_sub(FIRST_MESSAGES);
+                        apply(ctx, parse_actions(actions.get(skip..).unwrap_or_default()), &mut authors);
+                        continuation = all;
+                    }
+                    Ok(None) => {}
+                    Err(_) => all_messages = Some(token),
+                }
+            }
             delay = Duration::from_millis(timeout.clamp(1000, 8000));
         }
     }
@@ -528,10 +585,14 @@ mod tests {
                 "message": { "runs": [{ "text": "hi " }, { "emoji": { "emojiId": "😀" } }, { "emoji": { "isCustomEmoji": true, "shortcuts": [":yt:"], "image": { "thumbnails": [{ "url": "u24", "width": 24 }, { "url": "u48", "width": 48 }] } } }] }
             } } } },
             { "addChatItemAction": { "item": { "liveChatPaidMessageRenderer": { "id": "y2", "authorName": { "simpleText": "Bob" }, "purchaseAmountText": { "simpleText": "5 €" }, "bodyBackgroundColor": 4_280_191_205_u64 } } } },
-            { "markChatItemAsDeletedAction": { "targetItemId": "y1" } }
+            { "markChatItemAsDeletedAction": { "targetItemId": "y1" } },
+            { "addChatItemAction": { "item": { "giftMessageViewModel": {
+                "id": "y3", "authorName": { "content": "@Cat " }, "text": { "content": "sent Vice City heart" },
+                "authorAvatar": { "avatarViewModel": { "image": { "sources": [{ "url": "a32", "width": 32 }] } } }
+            } } } }
         ]);
         let out = parse_actions(actions.as_array().unwrap());
-        assert_eq!(out.len(), 3);
+        assert_eq!(out.len(), 4);
         let Action::Message(Item { message: m, .. }) = &out[0] else { panic!() };
         assert_eq!(m.display_name, "Ann");
         assert_eq!(m.color, "#5E84F1");
@@ -544,5 +605,8 @@ mod tests {
         assert_eq!(s.system, "Super Chat 5 €");
         assert_eq!(s.highlight_color.as_deref(), Some("rgba(30, 136, 229, 0.75)"));
         assert!(matches!(&out[2], Action::Remove(id) if id == "y1"));
+        let Action::Message(Item { message: g, .. }) = &out[3] else { panic!() };
+        assert_eq!((g.id.as_str(), g.display_name.as_str(), g.system.as_str(), g.avatar.as_str()), ("y3", "Cat", "sent Vice City heart", "a32"));
+        assert_eq!(g.kind, Kind::EVENT);
     }
 }
