@@ -4,7 +4,7 @@
 //! - messages AutoMod holds back, and the decisions about them. Needs the broadcaster or a
 //!   moderator with `moderator:manage:automod`.
 
-use super::api::Helix;
+use super::api::{refused, Helix};
 use super::Twitch;
 use crate::hub::{Ctx, Ev};
 use crate::i18n::t;
@@ -71,25 +71,39 @@ struct Feed<'a> {
     retries: u32,
 }
 
-/// What Twitch refuses is dropped, so a reconnect does not ask (and complain) again.
-async fn subscribe_all(ctx: &Ctx, helix: &Helix, session: &str, broadcaster_id: &str, subs: &mut Subs) {
+/// A refusal that a new connection does not change. (Twitch also answers 400 when the socket
+/// dropped before the request came in: "websocket transport session does not exist …".)
+fn final_no(error: &str) -> bool {
+    refused(error) && !error.contains("session")
+}
+
+/// Subscribes to what is wanted. What Twitch refuses is dropped, so a reconnect does not ask (and
+/// complain) again. `Err` for a failure that is worth another try.
+async fn subscribe_all(ctx: &Ctx, helix: &Helix, session: &str, broadcaster_id: &str, subs: &mut Subs) -> Result<(), String> {
     if subs.redemptions {
         let cond = json!({ "broadcaster_user_id": broadcaster_id });
         if let Err(e) = helix.subscribe(session, "channel.channel_points_custom_reward_redemption.add", "1", cond).await {
+            if !final_no(&e) {
+                return Err(e);
+            }
             ctx.system(Platform::Twitch, format!("Twitch: {}", t("twitch.redemptionsUnavailable", &[("detail", &e)])));
             subs.redemptions = false;
         }
     }
-    let Some(moderator) = subs.automod.clone() else { return };
+    let Some(moderator) = subs.automod.clone() else { return Ok(()) };
     let cond = json!({ "broadcaster_user_id": broadcaster_id, "moderator_user_id": moderator });
     for kind in ["automod.message.hold", "automod.message.update"] {
         if let Err(e) = helix.subscribe(session, kind, "2", cond.clone()).await {
+            if !final_no(&e) {
+                return Err(e);
+            }
             log::warn!("EventSub {kind}: {e}");
             ctx.system(Platform::Twitch, format!("Twitch: {}", t("twitch.automodUnavailable", &[("detail", &e)])));
             subs.automod = None;
-            return;
+            break;
         }
     }
+    Ok(())
 }
 
 impl Feed<'_> {
@@ -104,15 +118,18 @@ impl Feed<'_> {
             let Ok(msg) = serde_json::from_str::<Value>(&text) else { continue };
             match msg["metadata"]["message_type"].as_str().unwrap_or_default() {
                 "session_welcome" => {
-                    self.retries = 0;
                     let s = &msg["payload"]["session"];
                     keepalive = Duration::from_secs(s["keepalive_timeout_seconds"].as_u64().unwrap_or(10).min(600) + 5);
                     if subscribe {
-                        subscribe_all(self.ctx, self.helix, s["id"].as_str().unwrap_or_default(), self.broadcaster_id, &mut self.subs).await;
+                        if let Err(e) = subscribe_all(self.ctx, self.helix, s["id"].as_str().unwrap_or_default(), self.broadcaster_id, &mut self.subs).await {
+                            log::warn!("EventSub: {e}; trying again");
+                            return End::Retry;
+                        }
                         if !self.subs.any() {
                             return End::Stop;
                         }
                     }
+                    self.retries = 0; // only now: a failing subscription keeps the growing pause
                 }
                 "session_reconnect" => {
                     if let Some(u) = msg["payload"]["session"]["reconnect_url"].as_str() {
@@ -250,6 +267,13 @@ mod tests {
         assert_eq!(thousands(999, "."), "999");
         assert_eq!(thousands(1_000_000, "."), "1.000.000");
         assert_eq!(thousands(12_500, ","), "12,500");
+    }
+
+    #[test]
+    fn a_lost_socket_is_no_refusal() {
+        assert!(final_no("403: subscription missing proper authorization"));
+        assert!(!final_no("400: websocket transport session does not exist or has already disconnected"));
+        assert!(!final_no("503"));
     }
 
     #[test]

@@ -6,6 +6,15 @@ use crate::text::twitch_emote;
 use serde_json::Value;
 use std::collections::HashMap;
 
+/// Whether a request failed because Twitch said no ("403: missing scope", "Helix /users → 401"),
+/// so asking again changes nothing. A timeout, a lost connection, a rate limit (429) or an error
+/// on Twitch's side (5xx) passes on its own.
+pub fn refused(error: &str) -> bool {
+    let number = |s: Option<&str>| s.and_then(|s| s.trim().parse::<u16>().ok());
+    let status = number(error.split(':').next()).or_else(|| number(error.rsplit('→').next())).unwrap_or(0);
+    (400..500).contains(&status) && !matches!(status, 408 | 429)
+}
+
 #[derive(Clone)]
 pub struct Helix {
     pub client_id: String,
@@ -56,8 +65,14 @@ impl Helix {
         Ok(out)
     }
 
-    /// "set/version" → badge image, channel badges override globals.
-    pub async fn badges(&self, broadcaster_id: &str) -> HashMap<String, Badge> {
+    /// "set/version" → badge image, channel badges override globals. The flag says whether a
+    /// second try could find more.
+    pub async fn badges(&self, broadcaster_id: &str) -> (HashMap<String, Badge>, bool) {
+        let mut again = false;
+        let mut failed = |e: String| {
+            log::warn!("{e}");
+            again |= !refused(&e);
+        };
         let mut map = HashMap::new();
         let mut add = |j: Value| {
             for set in j["data"].as_array().into_iter().flatten() {
@@ -77,13 +92,13 @@ impl Helix {
         };
         match self.get("/chat/badges/global", &[]).await {
             Ok(j) => add(j),
-            Err(e) => log::warn!("{e}"),
+            Err(e) => failed(e),
         }
         match self.get("/chat/badges", &[("broadcaster_id", broadcaster_id)]).await {
             Ok(j) => add(j),
-            Err(e) => log::warn!("{e}"),
+            Err(e) => failed(e),
         }
-        map
+        (map, again)
     }
 
     /// People watching `login`'s stream right now; None while offline.
@@ -182,5 +197,22 @@ impl Helix {
             .await
             .map_err(crate::http::describe)?;
         Self::outcome(res).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::refused;
+
+    #[test]
+    fn tells_a_refusal_from_an_outage() {
+        assert!(refused("403: subscription missing proper authorization"));
+        assert!(refused("401"));
+        assert!(refused("Helix /users → 400"));
+        assert!(!refused("Helix /users → 502"));
+        assert!(!refused("429: Too Many Requests"));
+        assert!(!refused("503"));
+        assert!(!refused("api.twitch.tv can't be reached. Check your internet connection."));
+        assert!(!refused("error decoding response body"));
     }
 }
