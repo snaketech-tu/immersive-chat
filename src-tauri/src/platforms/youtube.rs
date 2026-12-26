@@ -347,6 +347,8 @@ struct Seen {
     at: i64,
     /// The newest messages, also those that were too old to show.
     ids: VecDeque<String>,
+    /// Channel id → login, since a ban names only the channel.
+    authors: HashMap<String, String>,
 }
 
 impl Seen {
@@ -361,9 +363,22 @@ impl Seen {
         self.new_ones(page).into_iter().skip(skip).collect()
     }
 
+    fn remember_authors(&mut self, actions: &[Action]) {
+        for a in actions {
+            let Action::Message(i) = a else { continue };
+            if !i.author_channel_id.is_empty() {
+                if self.authors.len() > 5000 {
+                    self.authors.clear();
+                }
+                self.authors.insert(i.author_channel_id.clone(), i.message.login.clone());
+            }
+        }
+    }
+
     /// Leaves out messages that were here before.
     fn new_ones(&mut self, actions: Vec<Action>) -> Vec<Action> {
         self.at = now_ms();
+        self.remember_authors(&actions);
         let new = actions.into_iter().filter(|a| match a {
             Action::Message(i) if !i.message.id.is_empty() && self.ids.contains(&i.message.id) => false,
             Action::Message(i) => {
@@ -466,6 +481,12 @@ impl Chat for YouTube {
     const ERROR_TEXT: &'static str = "youtube.retry";
     type Info = Info;
 
+    fn target(&self, ctx: &Ctx) -> Option<Target> {
+        *self.seen.lock() = Seen::default(); // the overlay was cleared: show the last messages again
+        let channel = ctx.read(|s| s.channel(Self::PLATFORM).to_string());
+        (!channel.is_empty()).then(|| Target::same(channel))
+    }
+
     async fn lookup(&self, source: &str) -> Result<Info, String> {
         let video = detect(source).await?;
         let html = page(&format!("https://www.youtube.com/live_chat?is_popout=1&v={video}")).await?;
@@ -481,10 +502,9 @@ impl Chat for YouTube {
     async fn session(&self, ctx: &Ctx, target: &Target, info: &Info, connected: &mut bool) -> Session {
         let _reading = Reading::start(info);
         report_connected(ctx, Platform::Youtube, "YouTube", &target.label, connected);
-        let mut authors = HashMap::new();
         let first = parse_actions(&info.actions);
         let first = self.seen.lock().first(&info.video, first);
-        apply(ctx, first, &mut authors);
+        self.apply(ctx, first);
         let mut all_messages = info.all_messages.clone();
         let mut next_view = Instant::now() + VIEW_RETRY;
         let key = if info.key.is_empty() { String::new() } else { format!("&key={}", info.key) };
@@ -519,7 +539,7 @@ impl Chat for YouTube {
                 return Err(End::Lost);
             };
             let new = self.seen.lock().new_ones(parse_actions(live["actions"].as_array().map_or(&[][..], Vec::as_slice)));
-            apply(ctx, new, &mut authors);
+            self.apply(ctx, new);
             continuation = next;
             if let Some(token) = all_messages.take_if(|_| Instant::now() >= next_view) {
                 next_view = Instant::now() + VIEW_RETRY;
@@ -527,7 +547,7 @@ impl Chat for YouTube {
                     Ok(Some((all, _, actions))) => {
                         let mut new = self.seen.lock().new_ones(parse_actions(&actions));
                         new.drain(..new.len().saturating_sub(FIRST_MESSAGES));
-                        apply(ctx, new, &mut authors);
+                        self.apply(ctx, new);
                         continuation = all;
                     }
                     Ok(None) | Err(_) => all_messages = Some(token),
@@ -546,27 +566,23 @@ async fn poll(url: &str, body: &Value) -> Result<Value, String> {
     r.json().await.map_err(|e| e.to_string())
 }
 
-fn apply(ctx: &Ctx, items: Vec<Action>, authors: &mut HashMap<String, String>) {
-    let hide = ctx.read(|s| s.general.hide_badges);
-    for it in items {
-        match it {
-            Action::Remove(id) => ctx.emit(Ev::Remove(Removal::Ids { platform: Platform::Youtube, ids: vec![id] })),
-            Action::RemoveAuthor(ch) => {
-                if let Some(login) = authors.get(&ch) {
-                    ctx.emit(Ev::Remove(Removal::User { platform: Platform::Youtube, login: login.clone() }));
-                }
-            }
-            Action::Message(Item { mut message, author_channel_id }) => {
-                if !author_channel_id.is_empty() {
-                    if authors.len() > 5000 {
-                        authors.clear();
+impl YouTube {
+    fn apply(&self, ctx: &Ctx, items: Vec<Action>) {
+        let hide = ctx.read(|s| s.general.hide_badges);
+        for it in items {
+            match it {
+                Action::Remove(id) => ctx.emit(Ev::Remove(Removal::Ids { platform: Platform::Youtube, ids: vec![id] })),
+                Action::RemoveAuthor(ch) => {
+                    if let Some(login) = self.seen.lock().authors.get(&ch).cloned() {
+                        ctx.emit(Ev::Remove(Removal::User { platform: Platform::Youtube, login }));
                     }
-                    authors.insert(author_channel_id, message.login.clone());
                 }
-                if hide {
-                    message.badges.clear();
+                Action::Message(Item { mut message, .. }) => {
+                    if hide {
+                        message.badges.clear();
+                    }
+                    ctx.msg(message);
                 }
-                ctx.msg(message);
             }
         }
     }
@@ -631,6 +647,22 @@ mod tests {
         seen.at -= CATCH_UP_MS + 1;
         assert_eq!(ids(seen.first("v", page(50..90))).len(), FIRST_MESSAGES);
         assert_eq!(ids(seen.first("w", page(0..40))).len(), FIRST_MESSAGES);
+    }
+
+    #[test]
+    fn bans_after_a_reconnect_and_restarts() {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let ctx = Ctx { tx, settings: std::sync::Arc::new(parking_lot::RwLock::new(crate::settings::Settings::default())) };
+        let page = || parse_actions(&[json!({ "addChatItemAction": { "item": { "liveChatTextMessageRenderer": { "id": "1", "authorName": { "simpleText": "Spam" }, "authorExternalChannelId": "UC1" } } } })]);
+        let yt = YouTube::default();
+        assert_eq!(yt.seen.lock().first("v", page()).len(), 1);
+        // The message is known after a reconnect, and so is who wrote it.
+        assert_eq!(yt.seen.lock().first("v", page()).len(), 0);
+        yt.apply(&ctx, parse_actions(&[json!({ "removeChatItemByAuthorAction": { "externalChannelId": "UC1" } })]));
+        assert!(matches!(rx.try_recv(), Ok(Ev::Remove(Removal::User { login, .. })) if login == "spam"));
+        // A restart cleared the overlay.
+        yt.target(&ctx);
+        assert_eq!(yt.seen.lock().first("v", page()).len(), 1);
     }
 
     #[test]
