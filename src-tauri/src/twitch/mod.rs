@@ -49,6 +49,8 @@ pub struct Data {
     pub state: SourceState,
     pub userstate: HashMap<String, String>,
     pub room_id: String,
+    /// The room that `third_party` and `badges` belong to (`room_id` is empty while stopped).
+    pub assets_room: String,
     pub third_party: HashMap<String, Emote>,
     pub user_emotes: Vec<Emote>,
     pub badges: HashMap<String, Badge>,
@@ -88,63 +90,100 @@ fn retry_pause(n: u32) -> Duration {
     Duration::from_secs((30u64 << n.saturating_sub(1).min(5)).min(600))
 }
 
-/// Emotes and badges of one room, and which of them still have to be loaded.
+/// Something that needs a login: still to be loaded, or done (loaded, refused or no login).
+enum Load<T> {
+    Missing,
+    Done(T),
+}
+
+impl<T: Default> Load<T> {
+    /// Takes over an answer. Returns whether another try is worth it.
+    fn take(&mut self, answer: Option<Result<T, String>>) -> bool {
+        match answer {
+            Some(Ok(v)) => *self = Load::Done(v),
+            Some(Err(e)) => {
+                log::warn!("{e}");
+                if api::refused(&e) {
+                    *self = Load::Done(T::default());
+                }
+            }
+            None => {}
+        }
+        matches!(self, Load::Missing)
+    }
+}
+
+/// Emotes and badges of one room, each loaded on its own.
 struct RoomAssets {
+    login: Option<(Helix, User)>,
     lists: emote_sources::Lists,
-    /// Set while Twitch's own badges and emotes are missing (they need a login).
-    badges: Option<Helix>,
-    emotes: Option<(Helix, User)>,
+    global_badges: Load<HashMap<String, Badge>>,
+    badges: Load<HashMap<String, Badge>>,
+    emotes: Load<Vec<Emote>>,
+}
+
+/// Runs a request that is still needed.
+async fn ask<T, R>(part: &Load<T>, request: Option<impl std::future::Future<Output = R>>) -> Option<R> {
+    match (part, request) {
+        (Load::Missing, Some(r)) => Some(r.await),
+        _ => None,
+    }
 }
 
 impl RoomAssets {
     fn new(providers: &crate::settings::Providers, login: Option<(Helix, User)>) -> RoomAssets {
-        RoomAssets { lists: emote_sources::Lists::new(providers), badges: login.as_ref().map(|(h, _)| h.clone()), emotes: login }
+        fn part<T: Default>(login: bool) -> Load<T> {
+            if login { Load::Missing } else { Load::Done(T::default()) }
+        }
+        let has = login.is_some();
+        RoomAssets { lists: emote_sources::Lists::new(providers), login, global_badges: part(has), badges: part(has), emotes: part(has) }
     }
 
     /// Loads what is missing into `tw`. Returns how much failed and is worth another try; None
     /// when `tw` is in another room by now.
     async fn load(&mut self, tw: &Twitch, room_id: &str) -> Option<usize> {
-        let badges = async {
-            match &self.badges {
-                Some(h) => Some(h.badges(room_id).await),
-                None => None,
-            }
-        };
-        let emotes = async {
-            match &self.emotes {
-                Some((h, u)) => Some(h.user_emotes(&u.user_id, room_id).await),
-                None => None,
-            }
-        };
-        let (errors, badges, emotes) = tokio::join!(self.lists.load(room_id), badges, emotes);
+        let login = self.login.as_ref();
+        let (errors, global, channel, emotes) = tokio::join!(
+            self.lists.load(room_id),
+            ask(&self.global_badges, login.map(|(h, _)| h.badges(None))),
+            ask(&self.badges, login.map(|(h, _)| h.badges(Some(room_id)))),
+            ask(&self.emotes, login.map(|(h, u)| h.user_emotes(&u.user_id, room_id))),
+        );
         if !errors.is_empty() {
             log::warn!("emote sources: {}", errors.join("; "));
         }
+        let again = [self.global_badges.take(global), self.badges.take(channel), self.emotes.take(emotes)];
         let mut d = tw.data.lock();
         if d.room_id != room_id {
             return None;
         }
-        d.third_party = self.lists.by_name();
-        if let Some((found, again)) = badges {
-            if again {
-                d.badges.extend(found); // one half may have come through now, the other before
-            } else {
-                d.badges = found;
-            }
-            self.badges = self.badges.take().filter(|_| again);
+        self.show(&mut d, room_id);
+        Some(errors.len() + again.into_iter().filter(|a| *a).count())
+    }
+
+    /// What is still missing keeps what the same room had before a restart.
+    fn show(&self, d: &mut Data, room_id: &str) {
+        if d.assets_room != room_id {
+            d.assets_room = room_id.into();
+            d.third_party.clear();
+            d.badges.clear();
         }
-        match emotes {
-            Some(Ok(found)) => {
-                d.user_emotes = found;
-                self.emotes = None;
-            }
-            Some(Err(e)) => {
-                log::warn!("{e}");
-                self.emotes = self.emotes.take().filter(|_| !api::refused(&e));
-            }
-            None => {}
+        d.third_party = self.lists.by_name(&d.third_party);
+        let mut badges = HashMap::new();
+        if let Load::Done(b) = &self.global_badges {
+            badges.clone_from(b);
         }
-        Some(errors.len() + usize::from(self.badges.is_some()) + usize::from(self.emotes.is_some()))
+        let missing = matches!(self.global_badges, Load::Missing) || matches!(self.badges, Load::Missing);
+        if missing || self.login.is_none() {
+            badges.extend(std::mem::take(&mut d.badges));
+        }
+        if let Load::Done(b) = &self.badges {
+            badges.extend(b.iter().map(|(k, v)| (k.clone(), v.clone())));
+        }
+        d.badges = badges;
+        if let (Load::Done(e), Some(_)) = (&self.emotes, &self.login) {
+            d.user_emotes.clone_from(e);
+        }
     }
 }
 
@@ -404,12 +443,12 @@ impl Twitch {
         String::new()
     }
 
-    /// Asks for the queued profile pictures until none are left. After an outage they are asked
-    /// for again, with growing pauses.
+    /// Asks for the queued profile pictures until none are left. During an outage they are asked
+    /// for again every 30 to 60 s: new chatters wait for this too.
     async fn flush_avatars(self: Arc<Self>) {
         let mut failures = 0u32;
         loop {
-            let pause = if failures == 0 { Duration::from_millis(400) } else { retry_pause(failures) };
+            let pause = if failures == 0 { Duration::from_millis(400) } else { retry_pause(failures).min(Duration::from_secs(60)) };
             tokio::time::sleep(pause).await;
             let Some((helix, logins)) = self.next_avatars() else { return };
             match helix.avatars(&logins).await {

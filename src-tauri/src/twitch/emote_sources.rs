@@ -79,8 +79,8 @@ pub fn ffz_sets(j: &Value, only: Option<&[u64]>, scope: EmoteScope) -> Vec<Emote
 fn list_url(key: &str, scope: EmoteScope, room_id: &str) -> String {
     let global = scope == EmoteScope::Global;
     match key {
-        "seventv" if global => "https://7tv.io/v3/emote-sets/global".into(),
-        "seventv" => format!("https://7tv.io/v3/users/twitch/{room_id}"),
+        "7tv" if global => "https://7tv.io/v3/emote-sets/global".into(),
+        "7tv" => format!("https://7tv.io/v3/users/twitch/{room_id}"),
         "bttv" if global => "https://api.betterttv.net/3/cached/emotes/global".into(),
         "bttv" => format!("https://api.betterttv.net/3/cached/users/twitch/{room_id}"),
         _ if global => "https://api.frankerfacez.com/v1/set/global".into(),
@@ -92,7 +92,7 @@ fn parse_list(key: &str, scope: EmoteScope, j: &Value) -> Vec<Emote> {
     let global = scope == EmoteScope::Global;
     let list = |v: &Value, one: fn(&Value, EmoteScope) -> Emote| v.as_array().into_iter().flatten().map(|e| one(e, scope)).collect::<Vec<_>>();
     match key {
-        "seventv" => list(if global { &j["emotes"] } else { &j["emote_set"]["emotes"] }, seventv),
+        "7tv" => list(if global { &j["emotes"] } else { &j["emote_set"]["emotes"] }, seventv),
         "bttv" if global => list(j, bttv),
         "bttv" => [list(&j["channelEmotes"], bttv), list(&j["sharedEmotes"], bttv)].concat(),
         _ if global => {
@@ -105,6 +105,7 @@ fn parse_list(key: &str, scope: EmoteScope, j: &Value) -> Vec<Emote> {
 
 /// One provider's global or channel emotes; `emotes` is None until they are loaded.
 struct List {
+    /// As in `Emote::provider`.
     key: &'static str,
     scope: EmoteScope,
     emotes: Option<Vec<Emote>>,
@@ -118,7 +119,7 @@ impl Lists {
     /// In the order they override each other: channel emotes win over globals, 7TV over BTTV
     /// over FFZ.
     pub fn new(enabled: &Providers) -> Lists {
-        let on = [("ffz", enabled.ffz), ("bttv", enabled.bttv), ("seventv", enabled.seventv)];
+        let on = [("ffz", enabled.ffz), ("bttv", enabled.bttv), ("7tv", enabled.seventv)];
         let of = |scope| on.into_iter().filter(|(_, on)| *on).map(move |(key, _)| List { key, scope, emotes: None });
         Lists(of(EmoteScope::Global).chain(of(EmoteScope::Channel)).collect())
     }
@@ -135,8 +136,17 @@ impl Lists {
         futures_util::future::join_all(missing).await.into_iter().filter_map(Result::err).collect()
     }
 
-    pub fn by_name(&self) -> HashMap<String, Emote> {
-        self.0.iter().filter_map(|l| l.emotes.as_ref()).flatten().map(|e| (e.name.clone(), e.clone())).collect()
+    /// All emotes. For a list that is still missing, what `old` (the same room's emotes from
+    /// before a restart) has from it.
+    pub fn by_name(&self, old: &HashMap<String, Emote>) -> HashMap<String, Emote> {
+        let mut map = HashMap::new();
+        for l in &self.0 {
+            match &l.emotes {
+                Some(list) => map.extend(list.iter().map(|e| (e.name.clone(), e.clone()))),
+                None => map.extend(old.iter().filter(|(_, e)| e.provider == l.key && e.scope == l.scope).map(|(n, e)| (n.clone(), e.clone()))),
+            }
+        }
+        map
     }
 }
 
@@ -161,15 +171,19 @@ mod tests {
         let mut lists = Lists::new(&Providers { seventv: true, bttv: true, ffz: false });
         assert_eq!(lists.0.iter().map(|l| (l.key, l.scope)).collect::<Vec<_>>(), [
             ("bttv", EmoteScope::Global),
-            ("seventv", EmoteScope::Global),
+            ("7tv", EmoteScope::Global),
             ("bttv", EmoteScope::Channel),
-            ("seventv", EmoteScope::Channel)
+            ("7tv", EmoteScope::Channel)
         ]);
-        let global = parse_list("seventv", EmoteScope::Global, &json!({ "emotes": [{ "id": "g", "name": "Hat" }, { "id": "o", "name": "Only" }] }));
+        let global = parse_list("7tv", EmoteScope::Global, &json!({ "emotes": [{ "id": "g", "name": "Hat" }, { "id": "o", "name": "Only" }] }));
         let channel = parse_list("bttv", EmoteScope::Channel, &json!({ "channelEmotes": [{ "id": "c", "code": "Hat" }], "sharedEmotes": [{ "id": "s", "code": "Shared" }] }));
         lists.0[1].emotes = Some(global);
         lists.0[2].emotes = Some(channel);
-        let map = lists.by_name(); // the two lists that failed to load are just not in it
+        let map = lists.by_name(&HashMap::new()); // the two lists that failed to load are just not in it
         assert_eq!((map.len(), map["Hat"].id.as_str(), map["Only"].id.as_str(), map["Shared"].id.as_str()), (3, "c", "o", "s"));
+        // After a restart, what a missing list had before stays; a loaded list replaces it.
+        let old = [seventv(&json!({ "id": "k", "name": "Kept" }), EmoteScope::Channel), seventv(&json!({ "id": "r", "name": "Removed" }), EmoteScope::Global)];
+        let map = lists.by_name(&old.into_iter().map(|e| (e.name.clone(), e)).collect());
+        assert_eq!((map.len(), map.contains_key("Kept"), map.contains_key("Removed")), (4, true, false));
     }
 }
