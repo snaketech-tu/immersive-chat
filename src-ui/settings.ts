@@ -8,7 +8,7 @@ import type { Settings } from './bindings/Settings';
 import type { Theme } from './bindings/Theme';
 import type { Update } from './bindings/Update';
 import type { JsonValue } from './bindings/serde_json/JsonValue';
-import { all, applyTheme, byId, el, expandTemplates, openLinksOutside, PLATFORM_NAME, PLATFORMS, renderMessage, sampleCard, sampleChat } from './dom.js';
+import { all, applyTheme, byId, el, expandTemplates, onEnter, openLinksOutside, PLATFORM_NAME, PLATFORMS, renderMessage, sampleCard, sampleChat } from './dom.js';
 import { prettyKeys, translatePage, translator, type Translate, type Vars } from './i18n.js';
 
 const init = await invoke('app:init');
@@ -113,9 +113,7 @@ for (const f of fields) {
     continue;
   }
   f.addEventListener('change', () => void commit());
-  f.addEventListener('keydown', (e) => {
-    if (e instanceof KeyboardEvent && e.key === 'Enter' && f instanceof HTMLInputElement) f.blur();
-  });
+  if (f instanceof HTMLInputElement) onEnter(f, () => { f.blur(); });
 }
 
 // ------------------------------------------------------------------ overlay buttons
@@ -270,7 +268,7 @@ function renderDiscord(): void {
     discordLink.value = d.channel && d.guild ? `https://discord.com/channels/${d.guild}/${d.channel}` : '';
   renderDiscordChannels();
 }
-discordLink.addEventListener('keydown', (e) => { if (e.key === 'Enter') discordLink.blur(); });
+onEnter(discordLink, () => { discordLink.blur(); });
 discordLink.addEventListener('change', async () => {
   const raw = discordLink.value.trim();
   // With a bot, the channel list already knows the names of the linked channel.
@@ -334,7 +332,7 @@ byId('btn-discord-connect').addEventListener('click', async () => {
   renderDiscord();
   await loadDiscordChannels();
 });
-input('discord-token').addEventListener('keydown', (e) => { if (e.key === 'Enter') byId('btn-discord-connect').click(); });
+onEnter(input('discord-token'), () => { byId('btn-discord-connect').click(); });
 byId('btn-discord-invite').addEventListener('click', () => {
   const bot = state.discord.bot;
   if (bot) send('open-external', bot.inviteUrl);

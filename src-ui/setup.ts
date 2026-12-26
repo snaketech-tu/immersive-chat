@@ -4,7 +4,7 @@ import type { ChatState } from './bindings/ChatState';
 import type { Hotkeys } from './bindings/Hotkeys';
 import type { Lang } from './bindings/Lang';
 import type { Platform } from './bindings/Platform';
-import { all, byId, expandTemplates, keyName, openLinksOutside, PLATFORM_NAME, PLATFORMS } from './dom.js';
+import { all, byId, expandTemplates, keyName, onEnter, openLinksOutside, PLATFORM_NAME, PLATFORMS } from './dom.js';
 import { escape, translatePage, translator, type Vars } from './i18n.js';
 
 const init = await invoke('app:init');
@@ -180,9 +180,7 @@ for (const pf of PLATFORMS) {
   f.addEventListener('input', () => {
     channelError.hidden = true;
   });
-  f.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') byId('btn-next').click();
-  });
+  onEnter(f, () => { byId('btn-next').click(); });
   // Connect as soon as a channel is typed, so the chat already shows in the overlay.
   f.addEventListener('change', () => void saveChannel(false));
 }
