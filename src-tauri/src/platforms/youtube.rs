@@ -134,12 +134,19 @@ pub fn continuation_of(live_chat: &Value) -> Option<(String, u64)> {
 
 pub fn initial_from_live_chat(html: &str) -> Option<(String, u64, Vec<Value>)> {
     let data = extract_json_after(html, "ytInitialData")?;
-    let lc = &data["contents"]["liveChatRenderer"];
-    if !lc.is_object() {
-        return None;
-    }
+    // The page of a view chosen in the menu calls the same thing differently.
+    let lc = [&data["contents"]["liveChatRenderer"], &data["continuationContents"]["liveChatContinuation"]].into_iter().find(|v| v.is_object())?;
     let (c, t) = continuation_of(lc)?;
     Some((c, t, lc["actions"].as_array().cloned().unwrap_or_default()))
+}
+
+/// A chat page opens on "Top chat", which leaves out what YouTube takes for spam. This is the
+/// token of the menu's second entry, "Live chat", which shows every message. The entries have
+/// no other mark than their order: the titles are translated.
+fn all_messages_token(html: &str) -> Option<String> {
+    let data = extract_json_after(html, "ytInitialData")?;
+    let menu = &data["contents"]["liveChatRenderer"]["header"]["liveChatHeaderRenderer"]["viewSelector"]["sortFilterSubMenuRenderer"]["subMenuItems"];
+    menu[1]["continuation"]["reloadContinuationData"]["continuation"].as_str().map(String::from)
 }
 
 fn text_of(t: &Value) -> String {
@@ -311,7 +318,7 @@ fn parse_item(item: &Value) -> Option<Item> {
 #[derive(Default)]
 pub struct YouTube;
 
-async fn page(url: &str) -> Result<String, String> {
+pub(super) async fn page(url: &str) -> Result<String, String> {
     let res = client().get(url).header("Accept-Language", crate::i18n::lang().accept_language()).send().await.map_err(crate::http::describe)?;
     if !res.status().is_success() {
         return Err(t("youtube.http", &[("status", &res.status().as_u16().to_string())]));
@@ -324,6 +331,26 @@ pub async fn detect(input: &str) -> Result<String, String> {
     match resolve_source(input).ok_or_else(|| t("youtube.badInput", &[]))? {
         Source::Video(v) => Ok(v),
         Source::LivePage(u) => live_video_id(&page(&u).await?).ok_or_else(|| t("youtube.notLive", &[])),
+    }
+}
+
+/// The start of "Live chat" for a page that opened on "Top chat", loaded the way the menu does
+/// it. None when that is not possible: "Top chat" is still better than no chat.
+pub(super) async fn all_messages(html: &str) -> Option<(String, u64, Vec<Value>)> {
+    let found = match all_messages_token(html) {
+        Some(token) => page(&format!("https://www.youtube.com/live_chat?is_popout=1&continuation={token}")).await.map(|p| initial_from_live_chat(&p)),
+        None => Ok(None),
+    };
+    match found {
+        Ok(Some(chat)) => Some(chat),
+        Ok(None) => {
+            log::warn!("YouTube: no \"Live chat\" view found, reading \"Top chat\"");
+            None
+        }
+        Err(e) => {
+            log::warn!("YouTube: \"Live chat\" view: {e}; reading \"Top chat\"");
+            None
+        }
     }
 }
 
@@ -365,7 +392,8 @@ impl Chat for YouTube {
         let video = detect(source).await?;
         let html = page(&format!("https://www.youtube.com/live_chat?is_popout=1&v={video}")).await?;
         let (key, version) = extract_config(&html);
-        let (continuation, _, actions) = initial_from_live_chat(&html).ok_or_else(|| t("youtube.chatDisabled", &[]))?;
+        let top = initial_from_live_chat(&html).ok_or_else(|| t("youtube.chatDisabled", &[]))?;
+        let (continuation, _, actions) = all_messages(&html).await.unwrap_or(top);
         Ok(Info { video, key, version, continuation, actions })
     }
 
@@ -473,6 +501,22 @@ mod tests {
         let (c, t, a) = initial_from_live_chat(page).unwrap();
         assert_eq!((c.as_str(), t, a.len()), ("C1", 5000, 1));
         assert_eq!(extract_config(page).0, "K1");
+    }
+
+    #[test]
+    fn finds_the_view_with_all_messages() {
+        let entry = |title: &str, token: &str| json!({ "title": title, "continuation": { "reloadContinuationData": { "continuation": token } } });
+        let page = |items: &Value| {
+            let header = json!({ "liveChatHeaderRenderer": { "viewSelector": { "sortFilterSubMenuRenderer": { "subMenuItems": items } } } });
+            format!("window[\"ytInitialData\"] = {};", json!({ "contents": { "liveChatRenderer": { "header": header } } }))
+        };
+        let both = page(&json!([entry("Top-Chat", "TOP"), entry("Livechat", "ALL")]));
+        assert_eq!(all_messages_token(&both).as_deref(), Some("ALL"));
+        assert_eq!(all_messages_token(&page(&json!([entry("Top-Chat", "TOP")]))), None);
+        assert_eq!(all_messages_token("no data here"), None);
+        let chosen = json!({ "continuationContents": { "liveChatContinuation": { "continuations": [{ "timedContinuationData": { "continuation": "C2", "timeoutMs": 900 } }], "actions": [1, 2] } } });
+        let (token, timeout, actions) = initial_from_live_chat(&format!("window[\"ytInitialData\"] = {chosen};")).unwrap();
+        assert_eq!((token.as_str(), timeout, actions.len()), ("C2", 900, 2));
     }
 
     #[test]
