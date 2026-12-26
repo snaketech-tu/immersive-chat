@@ -8,7 +8,7 @@ Requirements: [Rust](https://rustup.rs) and Node.js. WebView2 already ships with
 npm install
 npm run dev        # run (development)
 npm run build      # Windows installer in src-tauri/target/release/bundle/nsis/
-npm test           # Rust tests
+npm test           # page and Rust tests
 ```
 
 Every push to `main` builds the installer in GitHub Actions (**Actions → Build → Artifacts**). Pushing a `v*` tag creates a release.
@@ -43,7 +43,7 @@ Signing switches on by itself once its secrets exist; without them the build sta
 A signature shows who published the installer. SmartScreen can still warn at first: it goes by how often a signed file or publisher has been seen. The ways to get one (as of December 2026):
 
 - **[SignPath Foundation](https://signpath.org/terms)**: free for open-source projects, on application. The publisher shown is "SignPath Foundation", every release is approved by hand, all accounts need two-factor login, and the home and download pages need a "Code signing policy" section. The signing step for it is not in `release.yml` yet: it depends on the project settings SignPath hands out.
-- **[Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/)**: about $10 a month, already wired up in `release.yml`. Open to organizations in the USA, Canada, the EU and the UK, but to individuals only in the USA and Canada.
+- **[Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/)**: about $10 a month, already wired up in `release.yml`. Open to [organizations in many countries](https://learn.microsoft.com/azure/artifact-signing/quickstart) (the EU and the UK included), but to individuals only in the USA and Canada.
 - **A certificate from a certificate authority**: roughly $150 to $300 a year, open to anyone. It needs its own signing step.
 
 > [!WARNING]

@@ -1,4 +1,5 @@
-# One pull request a month for each kind of dependency, instead of one per package.
+# One pull request a month for each kind of dependency; only new major versions of Rust and npm
+# packages come on their own, since those can need changes in the code.
 # Security fixes come on their own, as soon as they are known (when Dependabot security updates
 # are on in the repository settings).
 version: 2
