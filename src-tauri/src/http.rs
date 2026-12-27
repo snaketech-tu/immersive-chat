@@ -5,10 +5,13 @@ use reqwest::cookie::Jar;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36";
 
 #[expect(clippy::unwrap_used, clippy::expect_used, reason = "fixed inputs, checked by every test that fetches")]
 static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
+    // reqwest brings no TLS provider of its own. An error means the updater set the same one first.
+    #[expect(deprecated, reason = "ring has no post-quantum key exchange; the updater still brings ring, and a second provider would add a large C library")]
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let jar = Arc::new(Jar::default());
     let yt: url::Url = "https://www.youtube.com".parse().unwrap();
     jar.add_cookie_str("SOCS=CAI; Domain=.youtube.com; Path=/; Secure", &yt);

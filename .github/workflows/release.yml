@@ -3,6 +3,8 @@ name: Release
 # Push a version tag (for example `git tag v0.3.0 && git push origin v0.3.0`) to build
 # Windows, macOS and Linux bundles and publish them as a GitHub Release.
 # The tag must match the version in src-tauri/tauri.conf.json.
+# Actions are pinned to a commit, since this workflow holds the updater's signing key: a tag
+# can be moved to other code, a commit cannot. Dependabot proposes the updates.
 
 on:
   push:
@@ -29,7 +31,7 @@ jobs:
     outputs:
       release_id: ${{ steps.release.outputs.id }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
       - name: Check that the tag matches the app version
@@ -81,7 +83,7 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
       - name: Linux packages for Tauri
@@ -89,14 +91,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
       - run: npm ci
@@ -117,7 +120,7 @@ jobs:
             echo "::warning::Windows build is not code-signed (no Azure Artifact Signing secrets), so SmartScreen will warn."
             exit 0
           fi
-          cargo install artifact-signing-cli --locked
+          cargo install artifact-signing-cli --version 0.12.0 --locked
           # The object form passes each argument as it is (the string form splits on spaces).
           jq -n --arg e "$ENDPOINT" --arg a "$ACCOUNT" --arg p "$PROFILE"             '{bundle: {windows: {signCommand: {cmd: "artifact-signing-cli", args: ["-e", $e, "-a", $a, "-c", $p, "%1"]}}}}' > "$RUNNER_TEMP/sign.json"
           echo "SIGN_ARGS=--config $RUNNER_TEMP/sign.json" >> "$GITHUB_ENV"
@@ -142,7 +145,7 @@ jobs:
               { echo "$v<<__EOF__"; echo "${!v}"; echo "__EOF__"; } >> "$GITHUB_ENV"
             fi
           done
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ github.token }}
           # Signs the update files (.sig) that the in-app updater checks.
@@ -160,7 +163,7 @@ jobs:
           tauriScript: npx tauri
           args: ${{ matrix.args }} ${{ env.SIGN_ARGS }}
           # latest.json is written once in the publish job, after all builds are done.
-          includeUpdaterJson: false
+          uploadUpdaterJson: false
           retryAttempts: 1
 
   publish:

@@ -26,6 +26,21 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text
   return e;
 }
 
+/** Whether a key belongs to the input method (Japanese, Chinese, Korean): Enter then picks the
+ *  word being written and must not send. WebKit (macOS, Linux) ends the composition before that
+ *  Enter arrives, so there only the key code 229 still tells. */
+export function composing(e: KeyboardEvent): boolean {
+  // eslint-disable-next-line @typescript-eslint/no-deprecated, sonarjs/deprecation -- nothing newer says it in WebKit
+  return e.isComposing || e.keyCode === 229;
+}
+
+/** Runs `act` on Enter in a text field. */
+export function onEnter(field: HTMLElement, act: () => void): void {
+  field.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !composing(e)) act();
+  });
+}
+
 /** A button that never takes the focus from the text field. */
 export function button(cls: string, label: string | Node, onClick: () => void): HTMLButtonElement {
   const b = el('button', cls);

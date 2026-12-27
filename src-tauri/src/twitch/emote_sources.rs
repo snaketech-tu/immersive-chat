@@ -76,79 +76,78 @@ pub fn ffz_sets(j: &Value, only: Option<&[u64]>, scope: EmoteScope) -> Vec<Emote
     out
 }
 
-async fn load_provider(key: &str, room_id: &str) -> (Vec<Emote>, Vec<Emote>, Vec<String>) {
-    let mut errors = vec![];
-    let mut take = |r: Result<Option<Value>, String>, what: &str| match r {
-        Ok(v) => v,
-        Err(e) => {
-            errors.push(format!("{key} {what}: {e}"));
-            None
-        }
-    };
-    let (global, channel) = match key {
-        "seventv" => {
-            let cu = format!("https://7tv.io/v3/users/twitch/{room_id}");
-            let (g, c) = tokio::join!(get_json("https://7tv.io/v3/emote-sets/global"), get_json(&cu));
-            let g = take(g, "global");
-            let c = take(c, "channel");
-            (
-                g.map(|j| j["emotes"].as_array().into_iter().flatten().map(|e| seventv(e, EmoteScope::Global)).collect()).unwrap_or_default(),
-                c.map(|j| j["emote_set"]["emotes"].as_array().into_iter().flatten().map(|e| seventv(e, EmoteScope::Channel)).collect()).unwrap_or_default(),
-            )
-        }
-        "bttv" => {
-            let cu = format!("https://api.betterttv.net/3/cached/users/twitch/{room_id}");
-            let (g, c) = tokio::join!(get_json("https://api.betterttv.net/3/cached/emotes/global"), get_json(&cu));
-            let g = take(g, "global");
-            let c = take(c, "channel");
-            (
-                g.map(|j| j.as_array().into_iter().flatten().map(|e| bttv(e, EmoteScope::Global)).collect()).unwrap_or_default(),
-                c.map(|j| {
-                    j["channelEmotes"].as_array().into_iter().flatten().chain(j["sharedEmotes"].as_array().into_iter().flatten()).map(|e| bttv(e, EmoteScope::Channel)).collect()
-                })
-                .unwrap_or_default(),
-            )
-        }
-        _ => {
-            let cu = format!("https://api.frankerfacez.com/v1/room/id/{room_id}");
-            let (g, c) = tokio::join!(get_json("https://api.frankerfacez.com/v1/set/global"), get_json(&cu));
-            let g = take(g, "global");
-            let c = take(c, "channel");
-            (
-                g.map(|j| {
-                    let defaults: Vec<u64> = j["default_sets"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
-                    ffz_sets(&j, Some(&defaults), EmoteScope::Global)
-                })
-                .unwrap_or_default(),
-                c.map(|j| ffz_sets(&j, None, EmoteScope::Channel)).unwrap_or_default(),
-            )
-        }
-    };
-    (global, channel, errors)
+fn list_url(key: &str, scope: EmoteScope, room_id: &str) -> String {
+    let global = scope == EmoteScope::Global;
+    match key {
+        "7tv" if global => "https://7tv.io/v3/emote-sets/global".into(),
+        "7tv" => format!("https://7tv.io/v3/users/twitch/{room_id}"),
+        "bttv" if global => "https://api.betterttv.net/3/cached/emotes/global".into(),
+        "bttv" => format!("https://api.betterttv.net/3/cached/users/twitch/{room_id}"),
+        _ if global => "https://api.frankerfacez.com/v1/set/global".into(),
+        _ => format!("https://api.frankerfacez.com/v1/room/id/{room_id}"),
+    }
 }
 
-/// Channel emotes override globals; 7TV wins over BTTV over FFZ.
-pub async fn load(room_id: &str, enabled: &Providers) -> (HashMap<String, Emote>, Vec<String>) {
-    let order: Vec<&str> = [("ffz", enabled.ffz), ("bttv", enabled.bttv), ("seventv", enabled.seventv)]
-        .into_iter()
-        .filter(|(_, on)| *on)
-        .map(|(k, _)| k)
-        .collect();
-    let results = futures_util::future::join_all(order.iter().map(|k| load_provider(k, room_id))).await;
-    let mut map = HashMap::new();
-    let mut errors = vec![];
-    for (g, _, e) in &results {
-        for em in g {
-            map.insert(em.name.clone(), em.clone());
+fn parse_list(key: &str, scope: EmoteScope, j: &Value) -> Vec<Emote> {
+    let global = scope == EmoteScope::Global;
+    let list = |v: &Value, one: fn(&Value, EmoteScope) -> Emote| v.as_array().into_iter().flatten().map(|e| one(e, scope)).collect::<Vec<_>>();
+    match key {
+        "7tv" => list(if global { &j["emotes"] } else { &j["emote_set"]["emotes"] }, seventv),
+        "bttv" if global => list(j, bttv),
+        "bttv" => [list(&j["channelEmotes"], bttv), list(&j["sharedEmotes"], bttv)].concat(),
+        _ if global => {
+            let defaults: Vec<u64> = j["default_sets"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
+            ffz_sets(j, Some(&defaults), scope)
         }
-        errors.extend(e.iter().cloned());
+        _ => ffz_sets(j, None, scope),
     }
-    for (_, c, _) in &results {
-        for em in c {
-            map.insert(em.name.clone(), em.clone());
+}
+
+/// One provider's global or channel emotes; `emotes` is None until they are loaded.
+struct List {
+    /// As in `Emote::provider`.
+    key: &'static str,
+    scope: EmoteScope,
+    emotes: Option<Vec<Emote>>,
+}
+
+/// The emote lists of one channel. Each loads on its own, so after an outage only the missing
+/// ones are asked for again.
+pub struct Lists(Vec<List>);
+
+impl Lists {
+    /// In the order they override each other: channel emotes win over globals, 7TV over BTTV
+    /// over FFZ.
+    pub fn new(enabled: &Providers) -> Lists {
+        let on = [("ffz", enabled.ffz), ("bttv", enabled.bttv), ("7tv", enabled.seventv)];
+        let of = |scope| on.into_iter().filter(|(_, on)| *on).map(move |(key, _)| List { key, scope, emotes: None });
+        Lists(of(EmoteScope::Global).chain(of(EmoteScope::Channel)).collect())
+    }
+
+    /// Loads what is still missing. Returns what failed.
+    pub async fn load(&mut self, room_id: &str) -> Vec<String> {
+        let missing = self.0.iter_mut().filter(|l| l.emotes.is_none()).map(|l| async move {
+            let url = list_url(l.key, l.scope, room_id);
+            // None (404) is a channel without emotes there.
+            let found = get_json(&url).await?.map(|j| parse_list(l.key, l.scope, &j));
+            l.emotes = Some(found.unwrap_or_default());
+            Ok(())
+        });
+        futures_util::future::join_all(missing).await.into_iter().filter_map(Result::err).collect()
+    }
+
+    /// All emotes. For a list that is still missing, what `old` (the same room's emotes from
+    /// before a restart) has from it.
+    pub fn by_name(&self, old: &HashMap<String, Emote>) -> HashMap<String, Emote> {
+        let mut map = HashMap::new();
+        for l in &self.0 {
+            match &l.emotes {
+                Some(list) => map.extend(list.iter().map(|e| (e.name.clone(), e.clone()))),
+                None => map.extend(old.iter().filter(|(_, e)| e.provider == l.key && e.scope == l.scope).map(|(n, e)| (n.clone(), e.clone()))),
+            }
         }
+        map
     }
-    (map, errors)
 }
 
 #[cfg(test)]
@@ -165,5 +164,26 @@ mod tests {
         let f = ffz_sets(&json!({ "sets": { "3": { "emoticons": [{ "id": 9, "name": "F", "urls": { "1": "//cdn.ffz/9/1" } }] }, "4": { "emoticons": [{ "id": 1, "name": "X", "urls": { "1": "x" } }] } } }), Some(&[3]), EmoteScope::Global);
         assert_eq!(f.len(), 1);
         assert_eq!(f[0].url, "https://cdn.ffz/9/1");
+    }
+
+    #[test]
+    fn lists_override_each_other() {
+        let mut lists = Lists::new(&Providers { seventv: true, bttv: true, ffz: false });
+        assert_eq!(lists.0.iter().map(|l| (l.key, l.scope)).collect::<Vec<_>>(), [
+            ("bttv", EmoteScope::Global),
+            ("7tv", EmoteScope::Global),
+            ("bttv", EmoteScope::Channel),
+            ("7tv", EmoteScope::Channel)
+        ]);
+        let global = parse_list("7tv", EmoteScope::Global, &json!({ "emotes": [{ "id": "g", "name": "Hat" }, { "id": "o", "name": "Only" }] }));
+        let channel = parse_list("bttv", EmoteScope::Channel, &json!({ "channelEmotes": [{ "id": "c", "code": "Hat" }], "sharedEmotes": [{ "id": "s", "code": "Shared" }] }));
+        lists.0[1].emotes = Some(global);
+        lists.0[2].emotes = Some(channel);
+        let map = lists.by_name(&HashMap::new()); // the two lists that failed to load are just not in it
+        assert_eq!((map.len(), map["Hat"].id.as_str(), map["Only"].id.as_str(), map["Shared"].id.as_str()), (3, "c", "o", "s"));
+        // After a restart, what a missing list had before stays; a loaded list replaces it.
+        let old = [seventv(&json!({ "id": "k", "name": "Kept" }), EmoteScope::Channel), seventv(&json!({ "id": "r", "name": "Removed" }), EmoteScope::Global)];
+        let map = lists.by_name(&old.into_iter().map(|e| (e.name.clone(), e)).collect());
+        assert_eq!((map.len(), map.contains_key("Kept"), map.contains_key("Removed")), (4, true, false));
     }
 }

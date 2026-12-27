@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { Message } from '../../src-ui/bindings/Message';
 import type { Part } from '../../src-ui/bindings/Part';
-import { keyName, renderMessage, renderParts } from '../../src-ui/dom.js';
+import { keyName, onEnter, renderMessage, renderParts } from '../../src-ui/dom.js';
 
 const EVIL = '<img src=x onerror="window.pwned=1"><script>window.pwned=1</script>';
 
@@ -109,4 +109,19 @@ test('keyName', () => {
   expect(keyName('Num3', false)).toBe('Num 3');
   expect(keyName('num3', true)).toBe('Num 3');
   expect(keyName('F9', false)).toBe('F9');
+});
+
+test('Enter that ends a word of the input method is not Enter for the page', () => {
+  const field = document.createElement('input');
+  const act = vi.fn();
+  onEnter(field, act);
+  const press = (init: KeyboardEventInit, code = 0): void => {
+    field.dispatchEvent(Object.defineProperty(new KeyboardEvent('keydown', init), 'keyCode', { value: code }));
+  };
+  press({ key: 'Enter', isComposing: true });
+  press({ key: 'Enter' }, 229); // WebKit: the composition is over already
+  press({ key: 'a' });
+  expect(act).not.toHaveBeenCalled();
+  press({ key: 'Enter' }, 13);
+  expect(act).toHaveBeenCalledOnce();
 });

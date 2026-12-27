@@ -64,6 +64,7 @@ pub trait Source: Send + Sync + 'static {
     /// What the lookup found out, needed to connect.
     type Info: Send + Sync + 'static;
     /// What to connect to; None leaves the source off. By default the channel in the settings.
+    /// Asked when the source is (re)started, which clears its chat, and not before a reconnect.
     fn target(&self, ctx: &Ctx) -> Option<Target> {
         let channel = ctx.read(|s| s.channel(Self::PLATFORM).to_string());
         (!channel.is_empty()).then(|| Target::same(channel))

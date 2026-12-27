@@ -6,6 +6,15 @@ use crate::text::twitch_emote;
 use serde_json::Value;
 use std::collections::HashMap;
 
+/// Whether a request failed because Twitch said no ("403: missing scope", "Helix /users → 400"),
+/// so asking again changes nothing. A timeout, a lost connection, a rate limit (429) or an error
+/// on Twitch's side (5xx) passes on its own. So does 401: the login ran out, and the app renews it.
+pub fn refused(error: &str) -> bool {
+    let number = |s: Option<&str>| s.and_then(|s| s.trim().parse::<u16>().ok());
+    let status = number(error.split(':').next()).or_else(|| number(error.rsplit('→').next())).unwrap_or(0);
+    (400..500).contains(&status) && !matches!(status, 401 | 408 | 429)
+}
+
 #[derive(Clone)]
 pub struct Helix {
     pub client_id: String,
@@ -56,34 +65,28 @@ impl Helix {
         Ok(out)
     }
 
-    /// "set/version" → badge image, channel badges override globals.
-    pub async fn badges(&self, broadcaster_id: &str) -> HashMap<String, Badge> {
-        let mut map = HashMap::new();
-        let mut add = |j: Value| {
-            for set in j["data"].as_array().into_iter().flatten() {
-                let sid = set["set_id"].as_str().unwrap_or_default();
-                for v in set["versions"].as_array().into_iter().flatten() {
-                    map.insert(
-                        format!("{sid}/{}", v["id"].as_str().unwrap_or_default()),
-                        Badge {
-                            set: sid.into(),
-                            url: v["image_url_1x"].as_str().map(String::from),
-                            url2x: v["image_url_2x"].as_str().map(String::from),
-                            title: v["title"].as_str().map(String::from),
-                        },
-                    );
-                }
-            }
+    /// "set/version" → badge image: a channel's own badges, or those of all channels.
+    pub async fn badges(&self, broadcaster_id: Option<&str>) -> Result<HashMap<String, Badge>, String> {
+        let j = match broadcaster_id {
+            Some(id) => self.get("/chat/badges", &[("broadcaster_id", id)]).await?,
+            None => self.get("/chat/badges/global", &[]).await?,
         };
-        match self.get("/chat/badges/global", &[]).await {
-            Ok(j) => add(j),
-            Err(e) => log::warn!("{e}"),
+        let mut map = HashMap::new();
+        for set in j["data"].as_array().into_iter().flatten() {
+            let sid = set["set_id"].as_str().unwrap_or_default();
+            for v in set["versions"].as_array().into_iter().flatten() {
+                map.insert(
+                    format!("{sid}/{}", v["id"].as_str().unwrap_or_default()),
+                    Badge {
+                        set: sid.into(),
+                        url: v["image_url_1x"].as_str().map(String::from),
+                        url2x: v["image_url_2x"].as_str().map(String::from),
+                        title: v["title"].as_str().map(String::from),
+                    },
+                );
+            }
         }
-        match self.get("/chat/badges", &[("broadcaster_id", broadcaster_id)]).await {
-            Ok(j) => add(j),
-            Err(e) => log::warn!("{e}"),
-        }
-        map
+        Ok(map)
     }
 
     /// People watching `login`'s stream right now; None while offline.
@@ -182,5 +185,22 @@ impl Helix {
             .await
             .map_err(crate::http::describe)?;
         Self::outcome(res).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::refused;
+
+    #[test]
+    fn tells_a_refusal_from_an_outage() {
+        assert!(refused("403: subscription missing proper authorization"));
+        assert!(!refused("401: Invalid OAuth token"));
+        assert!(refused("Helix /users → 400"));
+        assert!(!refused("Helix /users → 502"));
+        assert!(!refused("429: Too Many Requests"));
+        assert!(!refused("503"));
+        assert!(!refused("api.twitch.tv can't be reached. Check your internet connection."));
+        assert!(!refused("error decoding response body"));
     }
 }

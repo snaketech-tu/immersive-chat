@@ -7,7 +7,7 @@ import type { Message } from './bindings/Message';
 import type { Platform } from './bindings/Platform';
 import type { Removal } from './bindings/Removal';
 import type { Scroll } from './bindings/Scroll';
-import { all, button, byId, el, img, PLATFORM_NAME, renderParts } from './dom.js';
+import { all, button, byId, composing, el, img, PLATFORM_NAME, renderParts } from './dom.js';
 import { matchByName, recallIndex, sentLength, wordAt, withReplaced } from './text.js';
 import { translator, type Strings, type Translate } from './i18n.js';
 
@@ -643,6 +643,7 @@ const PICKER_KEYS: [matches: (e: KeyboardEvent) => boolean, run: (e: KeyboardEve
   [(e) => e.key === 'Tab', (e) => { cycleTab(e.shiftKey ? -1 : 1); }],
 ];
 pickerSearch.addEventListener('keydown', (e) => {
+  if (composing(e)) return;
   const move = PICKER_MOVES[e.key];
   const rule = move ? undefined : PICKER_KEYS.find(([matches]) => matches(e));
   if (!move && !rule) return;
@@ -740,6 +741,7 @@ const FIELD_KEYS: [matches: (e: KeyboardEvent) => boolean, run: (e: KeyboardEven
   [recallKey, (e) => { recall(e.key === 'ArrowUp' ? -1 : 1); }],
 ];
 input.addEventListener('keydown', (e) => {
+  if (composing(e)) return;
   if (e.key !== 'Tab' && e.key !== 'Shift') completion = null;
   const rule = FIELD_KEYS.find(([matches]) => matches(e));
   if (!rule) return;
@@ -777,7 +779,7 @@ window.addEventListener(
   'keydown',
   (e) => {
     const [ctrl, scroll] = SCROLL_KEYS[e.key] ?? [];
-    if (!picker.hidden || e.altKey || e.shiftKey || scroll === undefined || ctrl !== e.ctrlKey) return;
+    if (composing(e) || !picker.hidden || e.altKey || e.shiftKey || scroll === undefined || ctrl !== e.ctrlKey) return;
     e.preventDefault();
     send('reply:scroll', scroll);
   },

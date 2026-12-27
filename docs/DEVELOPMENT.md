@@ -8,7 +8,7 @@ Requirements: [Rust](https://rustup.rs) and Node.js. WebView2 already ships with
 npm install
 npm run dev        # run (development)
 npm run build      # Windows installer in src-tauri/target/release/bundle/nsis/
-npm test           # Rust tests
+npm test           # page and Rust tests
 ```
 
 Every push to `main` builds the installer in GitHub Actions (**Actions → Build → Artifacts**). Pushing a `v*` tag creates a release.
@@ -33,10 +33,18 @@ Repository secrets (**Settings → Secrets and variables → Actions**):
 | --- | --- |
 | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Required. Signs the update files the updater checks. |
 | `TWITCH_CLIENT_ID` | One-click Twitch login (see above). |
-| `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID` secrets and `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE` variables | Windows code signing with [Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/) (formerly Trusted Signing), so SmartScreen stops warning. Open-source projects can alternatively apply to [SignPath Foundation](https://signpath.org). |
+| `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID` secrets and `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE` variables | Windows code signing with [Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/) (formerly Trusted Signing). See [below](#windows-signing) for who can get it. |
 | `APPLE_CERTIFICATE` (base64 `.p12`), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID` | macOS signing and notarization (Apple Developer Program), so Gatekeeper lets the app start. |
 
 Signing switches on by itself once its secrets exist; without them the build stays unsigned and the job logs a warning.
+
+#### Windows signing
+
+A signature shows who published the installer. SmartScreen can still warn at first: it goes by how often a signed file or publisher has been seen. The ways to get one (as of December 2026):
+
+- **[SignPath Foundation](https://signpath.org/terms)**: free for open-source projects, on application. The publisher shown is "SignPath Foundation", every release is approved by hand, all accounts need two-factor login, and the home and download pages need a "Code signing policy" section. The signing step for it is not in `release.yml` yet: it depends on the project settings SignPath hands out.
+- **[Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/)**: about $10 a month, already wired up in `release.yml`. Open to [organizations in many countries](https://learn.microsoft.com/azure/artifact-signing/quickstart) (the EU and the UK included), but to individuals only in the USA and Canada.
+- **A certificate from a certificate authority**: roughly $150 to $300 a year, open to anyone. It needs its own signing step.
 
 > [!WARNING]
 > **Back up the updater key outside GitHub.** Every installed copy only accepts updates signed with the key behind the `pubkey` in `tauri.conf.json`. GitHub secrets cannot be read back, so if the only other copy (the `.key` file from `tauri signer generate`) is lost, no installed app can update itself again: users would have to download a new version by hand. Keep the key file and its password in a password manager.

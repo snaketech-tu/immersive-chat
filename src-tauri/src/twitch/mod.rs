@@ -49,6 +49,8 @@ pub struct Data {
     pub state: SourceState,
     pub userstate: HashMap<String, String>,
     pub room_id: String,
+    /// The room that `third_party` and `badges` belong to (`room_id` is empty while stopped).
+    pub assets_room: String,
     pub third_party: HashMap<String, Emote>,
     pub user_emotes: Vec<Emote>,
     pub badges: HashMap<String, Badge>,
@@ -81,6 +83,109 @@ enum Action {
     Pong(String),
     Reconnect,
     AuthFailed,
+}
+
+/// The pause before try number `n` + 1 to load something: 30 s, doubling up to 10 minutes.
+fn retry_pause(n: u32) -> Duration {
+    Duration::from_secs((30u64 << n.saturating_sub(1).min(5)).min(600))
+}
+
+/// Something that needs a login: still to be loaded, or done (loaded, refused or no login).
+enum Load<T> {
+    Missing,
+    Done(T),
+}
+
+impl<T: Default> Load<T> {
+    /// Takes over an answer. Returns whether another try is worth it.
+    fn take(&mut self, answer: Option<Result<T, String>>) -> bool {
+        match answer {
+            Some(Ok(v)) => *self = Load::Done(v),
+            Some(Err(e)) => {
+                log::warn!("{e}");
+                if api::refused(&e) {
+                    *self = Load::Done(T::default());
+                }
+            }
+            None => {}
+        }
+        matches!(self, Load::Missing)
+    }
+}
+
+/// Emotes and badges of one room, each loaded on its own.
+struct RoomAssets {
+    login: Option<(Helix, User)>,
+    lists: emote_sources::Lists,
+    global_badges: Load<HashMap<String, Badge>>,
+    badges: Load<HashMap<String, Badge>>,
+    emotes: Load<Vec<Emote>>,
+}
+
+/// Runs a request that is still needed.
+async fn ask<T, R>(part: &Load<T>, request: Option<impl std::future::Future<Output = R>>) -> Option<R> {
+    match (part, request) {
+        (Load::Missing, Some(r)) => Some(r.await),
+        _ => None,
+    }
+}
+
+impl RoomAssets {
+    fn new(providers: &crate::settings::Providers, login: Option<(Helix, User)>) -> RoomAssets {
+        fn part<T: Default>(login: bool) -> Load<T> {
+            if login { Load::Missing } else { Load::Done(T::default()) }
+        }
+        let has = login.is_some();
+        RoomAssets { lists: emote_sources::Lists::new(providers), login, global_badges: part(has), badges: part(has), emotes: part(has) }
+    }
+
+    /// Loads what is missing into `tw`. Returns how much failed and is worth another try; None
+    /// when `tw` is in another room by now.
+    async fn load(&mut self, tw: &Twitch, room_id: &str) -> Option<usize> {
+        let login = self.login.as_ref();
+        let (errors, global, channel, emotes) = tokio::join!(
+            self.lists.load(room_id),
+            ask(&self.global_badges, login.map(|(h, _)| h.badges(None))),
+            ask(&self.badges, login.map(|(h, _)| h.badges(Some(room_id)))),
+            ask(&self.emotes, login.map(|(h, u)| h.user_emotes(&u.user_id, room_id))),
+        );
+        if !errors.is_empty() {
+            log::warn!("emote sources: {}", errors.join("; "));
+        }
+        let again = [self.global_badges.take(global), self.badges.take(channel), self.emotes.take(emotes)];
+        let mut d = tw.data.lock();
+        if d.room_id != room_id {
+            return None;
+        }
+        self.show(&mut d, room_id);
+        Some(errors.len() + again.into_iter().filter(|a| *a).count())
+    }
+
+    /// What is still missing keeps what the same room had before a restart.
+    fn show(&self, d: &mut Data, room_id: &str) {
+        if d.assets_room != room_id {
+            d.assets_room = room_id.into();
+            d.third_party.clear();
+            d.badges.clear();
+            d.user_emotes.clear();
+        }
+        d.third_party = self.lists.by_name(&d.third_party);
+        let mut badges = HashMap::new();
+        if let Load::Done(b) = &self.global_badges {
+            badges.clone_from(b);
+        }
+        let missing = matches!(self.global_badges, Load::Missing) || matches!(self.badges, Load::Missing);
+        if missing || self.login.is_none() {
+            badges.extend(std::mem::take(&mut d.badges));
+        }
+        if let Load::Done(b) = &self.badges {
+            badges.extend(b.iter().map(|(k, v)| (k.clone(), v.clone())));
+        }
+        d.badges = badges;
+        if let Load::Done(e) = &self.emotes {
+            d.user_emotes.clone_from(e);
+        }
+    }
 }
 
 impl Twitch {
@@ -326,6 +431,7 @@ impl Twitch {
         if d.helix.is_some() {
             if d.avatars.len() > 5000 {
                 d.avatars.clear(); // a very long, very busy stream: start the cache over
+                d.avatar_queue.clear();
             }
             d.avatars.insert(login.to_string(), String::new()); // don't ask twice
             d.avatar_queue.push(login.to_string());
@@ -338,27 +444,54 @@ impl Twitch {
         String::new()
     }
 
+    /// Asks for the queued profile pictures until none are left. During an outage they are asked
+    /// for again every 30 to 60 s: new chatters wait for this too.
     async fn flush_avatars(self: Arc<Self>) {
-        tokio::time::sleep(Duration::from_millis(400)).await;
-        let (logins, helix) = {
-            let mut d = self.data.lock();
-            d.avatar_flush_scheduled = false;
-            let n = d.avatar_queue.len().min(100);
-            (d.avatar_queue.drain(..n).collect::<Vec<_>>(), d.helix.clone())
-        };
-        let (Some(helix), false) = (helix, logins.is_empty()) else { return };
-        match helix.avatars(&logins).await {
-            Ok(found) => {
-                let ctx_tx = AVATAR_SINK.lock().clone();
-                let mut d = self.data.lock();
-                for (login, url) in found {
-                    d.avatars.insert(login.clone(), url.clone());
-                    if let Some(tx) = &ctx_tx {
-                        let _ = tx.send(Ev::Avatar { platform: Platform::Twitch, login, url });
+        let mut failures = 0u32;
+        loop {
+            let pause = if failures == 0 { Duration::from_millis(400) } else { retry_pause(failures).min(Duration::from_secs(60)) };
+            tokio::time::sleep(pause).await;
+            let Some((helix, logins)) = self.next_avatars() else { return };
+            match helix.avatars(&logins).await {
+                Ok(found) => {
+                    failures = 0;
+                    self.show_avatars(found);
+                }
+                Err(e) => {
+                    log::warn!("{e}");
+                    if !api::refused(&e) {
+                        failures += 1;
+                        self.data.lock().avatar_queue.extend(logins);
                     }
                 }
             }
-            Err(e) => log::warn!("{e}"),
+        }
+    }
+
+    /// The next logins to ask for, as many as fit in one request. None ends the flush.
+    fn next_avatars(&self) -> Option<(Helix, Vec<String>)> {
+        let mut d = self.data.lock();
+        let n = d.avatar_queue.len().min(100);
+        let logins: Vec<String> = d.avatar_queue.drain(..n).collect();
+        if let (Some(helix), false, false) = (d.helix.clone(), logins.is_empty(), d.room_id.is_empty()) {
+            return Some((helix, logins));
+        }
+        // Stopped or logged out: whoever is still waiting is asked for when they write again.
+        for login in logins.into_iter().chain(std::mem::take(&mut d.avatar_queue)) {
+            d.avatars.remove(&login);
+        }
+        d.avatar_flush_scheduled = false;
+        None
+    }
+
+    fn show_avatars(&self, found: HashMap<String, String>) {
+        let ctx_tx = AVATAR_SINK.lock().clone();
+        let mut d = self.data.lock();
+        for (login, url) in found {
+            d.avatars.insert(login.clone(), url.clone());
+            if let Some(tx) = &ctx_tx {
+                let _ = tx.send(Ev::Avatar { platform: Platform::Twitch, login, url });
+            }
         }
     }
 
@@ -396,65 +529,57 @@ impl Twitch {
         msg
     }
 
+    /// Emotes and badges of the room, then what needs a login. What fails to load is tried again
+    /// with growing pauses: an emote service that was down for a minute is not gone for the stream.
     fn load_room(self: &Arc<Self>, ctx: Ctx, room_id: String) {
         let me = Arc::clone(self);
         let task = tokio::spawn(async move {
-            let s = ctx.settings();
             let (helix, user) = me.creds();
-            let third = emote_sources::load(&room_id, &s.providers);
-            let extra = async {
-                match (&helix, &user) {
-                    (Some(h), Some(u)) => {
-                        let (b, e) = tokio::join!(h.badges(&room_id), h.user_emotes(&u.user_id, &room_id));
-                        (Some(b), e.map_err(|e| log::warn!("{e}")).ok())
-                    }
-                    _ => (None, None),
-                }
-            };
-            let ((third, errors), (badges, emotes)) = tokio::join!(third, extra);
-            if !errors.is_empty() {
-                log::warn!("emote sources: {}", errors.join("; "));
-            }
-            {
-                let mut d = me.data.lock();
-                if d.room_id != room_id {
-                    return;
-                }
-                d.third_party = third;
-                if let Some(b) = badges {
-                    d.badges = b;
-                }
-                if let Some(e) = emotes {
-                    d.user_emotes = e;
-                }
-            }
+            let mut assets = RoomAssets::new(&ctx.settings().providers, helix.clone().zip(user.clone()));
+            let Some(mut failed) = assets.load(&me, &room_id).await else { return };
             ctx.emit(Ev::Emotes);
-            // Channel points: only the broadcaster may read their own redemptions.
-            // AutoMod's held messages: the broadcaster and the moderators.
-            let (Some(h), Some(u)) = (helix, user) else { return };
-            let has = |scope: &str| u.scopes.iter().any(|x| x == scope);
-            let own = u.user_id == room_id;
-            let mut subs = eventsub::Subs::default();
-            if s.twitch.redemptions && own {
-                if has("channel:read:redemptions") {
-                    subs.redemptions = true;
-                } else {
-                    ctx.system(Platform::Twitch, t("twitch.redemptionScope", &[]));
-                }
+            if let Some((h, u)) = helix.zip(user) {
+                me.start_eventsub(&ctx, h, &u, &room_id);
             }
-            if s.twitch.automod && (own || me.moderates(false)) {
-                if has(AUTOMOD_SCOPE) {
-                    subs.automod = Some(u.user_id.clone());
-                } else {
-                    ctx.system(Platform::Twitch, t("twitch.automodScope", &[]));
+            let mut tries = 0;
+            while failed > 0 {
+                tries += 1;
+                tokio::time::sleep(retry_pause(tries)).await;
+                let Some(left) = assets.load(&me, &room_id).await else { return };
+                if left < failed {
+                    ctx.emit(Ev::Emotes);
                 }
-            }
-            if subs.any() {
-                let t = tokio::spawn(eventsub::run(ctx.clone(), h, room_id.clone(), Arc::clone(&me), subs));
-                me.tasks.lock().push(t);
+                failed = left;
             }
         });
         self.tasks.lock().push(task);
+    }
+
+    fn start_eventsub(self: &Arc<Self>, ctx: &Ctx, h: Helix, u: &User, room_id: &str) {
+        let s = ctx.settings();
+        // Channel points: only the broadcaster may read their own redemptions.
+        // AutoMod's held messages: the broadcaster and the moderators.
+        let has = |scope: &str| u.scopes.iter().any(|x| x == scope);
+        let own = u.user_id == room_id;
+        let mut subs = eventsub::Subs::default();
+        if s.twitch.redemptions && own {
+            if has("channel:read:redemptions") {
+                subs.redemptions = true;
+            } else {
+                ctx.system(Platform::Twitch, t("twitch.redemptionScope", &[]));
+            }
+        }
+        if s.twitch.automod && (own || self.moderates(false)) {
+            if has(AUTOMOD_SCOPE) {
+                subs.automod = Some(u.user_id.clone());
+            } else {
+                ctx.system(Platform::Twitch, t("twitch.automodScope", &[]));
+            }
+        }
+        if subs.any() {
+            let t = tokio::spawn(eventsub::run(ctx.clone(), h, room_id.to_string(), Arc::clone(self), subs));
+            self.tasks.lock().push(t);
+        }
     }
 
     fn creds(&self) -> (Option<Helix>, Option<User>) {

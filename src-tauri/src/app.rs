@@ -1041,7 +1041,7 @@ fn setup(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         login: Mutex::new(None),
         hub: Hub::default(),
         twitch: Arc::new(Twitch::default()),
-        youtube: Runner::new(YouTube),
+        youtube: Runner::new(YouTube::default()),
         kick,
         chzzk: Runner::new(Chzzk),
         soop: Runner::new(Soop),

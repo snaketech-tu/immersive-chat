@@ -50,11 +50,18 @@ async fn pick<S: Source>(source: &S, var: &str, found: Option<Vec<String>>) -> S
 async fn run<S: Source>(source: &S, channel: &str, listen: Duration) {
     println!("{}: channel {channel}", S::NAME);
     let info = source.lookup(channel).await.unwrap_or_else(|e| panic!("{}: lookup failed: {e}", S::NAME));
+    let chat = listen_to(source, channel, &info, listen).await;
+    assert!(chat > 0, "{}: connected, but no chat message arrived", S::NAME);
+}
+
+/// Connect to a chat that was looked up and listen. Returns how many chat messages arrived;
+/// fails when the chat does not accept or does not keep the connection.
+async fn listen_to<S: Source>(source: &S, channel: &str, info: &S::Info, listen: Duration) -> usize {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let ctx = Ctx { tx, settings: Arc::new(RwLock::new(Settings::default())) };
     let mut connected = false;
     let target = Target::same(channel.to_string());
-    let end = tokio::time::timeout(listen, source.session(&ctx, &target, &info, &mut connected)).await;
+    let end = tokio::time::timeout(listen, source.session(&ctx, &target, info, &mut connected)).await;
     let (mut chat, mut events, mut system) = (0, 0, 0);
     while let Ok(ev) = rx.try_recv() {
         if let Ev::Msg(m) = ev {
@@ -80,8 +87,13 @@ async fn run<S: Source>(source: &S, channel: &str, listen: Duration) {
     };
     println!("{}: connected={connected}, {chat} chat messages, {events} other events, {system} notices, {ended}", S::NAME);
     assert!(connected, "{}: the chat never accepted the connection", S::NAME);
-    assert!(chat > 0, "{}: connected, but no chat message arrived", S::NAME);
     assert!(matches!(end, Err(_) | Ok(Err(End::Now))), "{}: the connection dropped", S::NAME);
+    chat
+}
+
+/// Say on the workflow run's page, not only in the log, that a green check left something out.
+fn not_checked(what: &str) {
+    println!("::warning title=Not checked::{what}");
 }
 
 async fn json(url: &str) -> Option<Value> {
@@ -128,17 +140,31 @@ async fn live_bilibili() {
 
 /// True when YouTube answers this network with its "Sign in to confirm you're not a bot" page
 /// instead of the channel's /live page. It does that to GitHub's servers: the page then has no
-/// stream in it and the app would wrongly call the channel offline. Not checked then, like Kick
-/// behind Cloudflare; at home the page comes through.
+/// stream in it and the app would wrongly call the channel offline. At home it comes through.
 async fn youtube_bot_check(channel: &str) -> bool {
     let Some(super::youtube::Source::LivePage(url)) = super::youtube::resolve_source(channel) else { return false };
     let Ok(res) = crate::http::client().get(&url).send().await else { return false };
     let html = res.text().await.unwrap_or_default();
-    let blocked = html.contains("\"LOGIN_REQUIRED\"") && html.contains("not a bot");
-    if blocked {
-        println!("::warning::YouTube asked this network to sign in to confirm it is not a bot; YouTube not checked.");
+    html.contains("\"LOGIN_REQUIRED\"") && html.contains("not a bot")
+}
+
+/// A running stream of `channel` from its public list of streams, for when /live is refused.
+/// None when that list is refused too. Streams whose chat page the app cannot read are a
+/// failure: that is what this check is for.
+async fn listed_stream(channel: &str) -> Option<String> {
+    let html = super::youtube::page(&format!("https://www.youtube.com/{channel}/streams")).await.ok()?;
+    let mut ids: Vec<&str> = html.split("\"videoId\":\"").skip(1).filter_map(|s| s.get(..11)).collect();
+    ids.dedup();
+    ids.truncate(5); // running streams come first
+    let mut errors = vec![];
+    for id in &ids {
+        match YouTube::default().lookup(id).await {
+            Ok(_) => return Some((*id).into()),
+            Err(e) => errors.push(format!("{id}: {e}")),
+        }
     }
-    blocked
+    assert!(errors.is_empty(), "YouTube: no listed stream has a readable chat: {errors:?}");
+    None
 }
 
 #[tokio::test]
@@ -146,25 +172,43 @@ async fn youtube_bot_check(channel: &str) -> bool {
 async fn live_youtube() {
     // A 24/7 stream with a busy chat; its handle finds the running stream.
     let channel = std::env::var("LIVE_YOUTUBE").ok().filter(|c| !c.trim().is_empty()).unwrap_or_else(|| "@LofiGirl".into());
-    if youtube_bot_check(channel.trim()).await {
-        return;
+    let mut stream = channel.trim().to_string();
+    if youtube_bot_check(&stream).await {
+        let Some(id) = listed_stream(&stream).await else {
+            return not_checked("YouTube asked this network to sign in to confirm it is not a bot, so nothing about YouTube was tested.");
+        };
+        not_checked("YouTube refused the channel's /live page to this network, so finding a channel's stream was not tested. Reading its chat was.");
+        stream = id;
     }
-    run(&YouTube, channel.trim(), listen_for(60)).await;
+    let video = super::youtube::detect(&stream).await.unwrap_or_else(|e| panic!("YouTube: {e}"));
+    let html = super::youtube::page(&format!("https://www.youtube.com/live_chat?is_popout=1&v={video}")).await.unwrap_or_else(|e| panic!("YouTube: {e}"));
+    assert!(super::youtube::all_messages(&html).await.is_ok(), "YouTube: the \"Live chat\" view with all messages was not found");
+    run(&YouTube::default(), &stream, listen_for(60)).await;
 }
+
+/// A busy Kick chat whose numbers are known (xqc): they stay the same for a channel, so this
+/// one needs no lookup.
+const KNOWN_KICK_CHAT: (&str, u64) = ("xqc", 668);
 
 #[tokio::test]
 #[ignore = "needs the network and a live Kick channel"]
 async fn live_kick() {
     // Without the app's hidden browser, Kick's Cloudflare turns away the channel lookup from
-    // many networks (data centres especially). That is not a broken Kick: say so and stop.
+    // many networks (data centres especially). That is not a broken Kick.
     let blocked = |e: &str| ["403", "429"].iter().any(|code| e.contains(&format!("({code})")));
+    let mut why = "the channel lookup was refused".to_string();
     let found = match std::env::var("LIVE_KICK") {
         Ok(c) if !c.trim().is_empty() => vec![c.trim().to_string()],
-        _ => json("https://kick.com/stream/featured-livestreams/en").await.map(|j| strings(&j["data"], &["channel", "slug"])).unwrap_or_default(),
+        _ => match fetch_json("https://kick.com/stream/featured-livestreams/en", "Kick").await {
+            Ok(j) => strings(&j["data"], &["channel", "slug"]),
+            Err(e) => {
+                why = format!("the list of live channels gave an error ({e})");
+                vec![]
+            }
+        },
     };
-    if found.is_empty() {
-        println!("Kick: no channel to try (the featured list was refused here); set LIVE_KICK to test one");
-        return;
+    if found.is_empty() && !why.contains("error") {
+        why = "the list of live channels was empty".into();
     }
     let mut refused = 0;
     for c in found.iter().take(10) {
@@ -174,11 +218,14 @@ async fn live_kick() {
             Err(e) => println!("  skipping {c}: {e}"),
         }
     }
-    if refused > 0 {
-        println!("Kick: Cloudflare refused the lookup from this network ({refused}x); the app uses its hidden browser then. Not checked.");
-        return;
-    }
-    panic!("Kick: no featured channel could be looked up; set LIVE_KICK");
+    assert!(found.is_empty() || refused > 0, "Kick: no featured channel could be looked up; set LIVE_KICK");
+    // The chat itself is not behind Cloudflare. A key that Kick switched off, or a new
+    // connection protocol, still shows here; the channel may be offline, so silence is no failure.
+    let (channel, id) = KNOWN_KICK_CHAT;
+    let info = super::kick::Info { chatroom_id: id, channel_id: id, sub_badges: vec![] };
+    let chat = listen_to(&Kick::default(), channel, &info, listen_for(60)).await;
+    let tested = if chat > 0 { "Connecting and reading messages works" } else { "Connecting works, but no message came (the channel may be offline), so reading messages was not tested" };
+    not_checked(&format!("Kick: {why}, so finding a channel was not tested. {tested}."));
 }
 
 /// The viewer counter against popular live channels: every source that offers a count must
@@ -216,15 +263,21 @@ async fn live_viewers() {
                 missing.push(format!("YouTube {yt}"));
             }
         }
-        Err(_) if youtube_bot_check(&yt).await => {}
+        Err(_) if youtube_bot_check(&yt).await => not_checked("YouTube asked this network to sign in to confirm it is not a bot, so its viewer count was not tested."),
         Err(e) => missing.push(format!("YouTube {yt}: {e}")),
     }
     let kick = match std::env::var("LIVE_KICK") {
         Ok(c) => vec![c],
         Err(_) => first(json("https://kick.com/stream/featured-livestreams/en").await.map(|j| strings(&j["data"], &["channel", "slug"]))),
     };
+    let mut kick_counts = 0_usize;
     for c in kick {
-        println!("Kick {c}: {:?}", viewers::kick(&c, None).await);
+        let r = viewers::kick(&c, None).await;
+        println!("Kick {c}: {r:?}");
+        kick_counts += usize::from(matches!(r, Ok(Some(_))));
+    }
+    if kick_counts == 0 {
+        not_checked("Kick gave no viewer count to this network, so its counter was not tested.");
     }
     for room in first(json("https://api.live.bilibili.com/room/v1/Area/getListByAreaID?areaId=0&sort=online&pageSize=5&page=1").await.map(|j| strings(&j["data"], &["roomid"]))) {
         let info = json(&format!("https://api.live.bilibili.com/room/v1/Room/get_info?room_id={room}")).await.unwrap_or_default();
